@@ -10,6 +10,42 @@ module.exports=async function checkFoes(open,snap){
  const ready=()=>p.waitForFunction(()=>!document.querySelector('#game').inert&&!document.querySelector('.dealt-back'))
  const saved=()=>p.evaluate(()=>JSON.parse(localStorage['spire.game.v2.guest']).run)
  try{
+  // Те же данные читают плашка под ХП, окно статуса, Словарь и намерение.
+  for(const [id,n,key,value] of [['cellarOgre',14,'unguarded','4'],['mirrorGolem',2,'mirror','Навык'],['smelter',4,'pressDie','Атака']]){
+   const s=createRun({runId:'tactics',seed:'encounter-'+n,date:'2026-03-20',hero:'keeper'})
+   s.act=ENEMIES[id].act
+   makeMap(s)
+   const node=s.map.find(v=>v.y===(id==='smelter'?15:8))
+   node.type=ENEMIES[id].type
+   s.path=[s.map.find(v=>v.next.includes(node.id)).id]
+   act(s,{type:'node',id:node.id})
+   assert.equal(s.battle.enemies[0].id,id)
+   if(key!=='unguarded')act(s,{type:'play',index:s.battle.hand.findIndex(c=>c.id===(key==='mirror'?'guard':'strike')),target:0})
+   await p.evaluate(run=>{
+    const key='spire.game.v2.guest',profile=JSON.parse(localStorage[key])
+    profile.run=run
+    profile.story.current=null
+    localStorage[key]=JSON.stringify(profile)
+   },s)
+   await p.reload()
+   await p.waitForSelector('.battle')
+   await ready()
+   const badge=one('status:'+key)
+   assert.equal((await badge.textContent()).trim(),value)
+   assert((await badge.getAttribute('aria-label')).endsWith(' '+value))
+   await badge.tap()
+   const text=await p.locator('.sheet-body').innerText()
+   assert(text.includes(key==='unguarded'?'Чтобы закрыть брешь':key==='mirror'?'сыграть Атаку':'сыграть Навык'))
+   assert.doesNotMatch(text,/рыси|голему|навык добора/i)
+   await snap('status-'+key,p)
+   await tap('back')
+   await tap('dictionary')
+   assert((await one('explain:'+key).textContent()).endsWith(' · '+value))
+   await tap('back')
+   await tap('intent:0')
+   assert((await p.locator('.sheet').innerText()).includes(' · '+value))
+   await tap('back')
+  }
   for(const id of ['dealer','smelter','bellringer']){
    const def=ENEMIES[id]
    const s=createRun({hero:'keeper',seed:'bosses-4',date:'2026-03-19',ascension:4,runId:'enemy-'+id})

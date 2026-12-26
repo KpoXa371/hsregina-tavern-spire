@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createRun,act,available,canPlay,cardInfo,CARDS,RELICS,HEROES,POTIONS,intent} from '../docs/js/engine.mjs'
-import {spirits,echoFactor,huntPower,leaps,spiritPower} from '../docs/js/pack.mjs'
+import {spirits,echoFactor,huntPower,leaps,spiritPower,spiritInfo} from '../docs/js/pack.mjs'
 import {forecast} from '../docs/js/forecast.mjs'
 import {cardTerms,terms} from '../docs/js/glossary.mjs'
 import {spiritLore,cardLore,relicLore} from '../docs/js/lore.mjs'
@@ -22,12 +22,12 @@ const play=(s,id,spirit=0,gold=false)=>{
 const end=s=>act(s,{type:'end'})
 const drink=s=>{s.potions=['rivender'];return act(s,{type:'potion',index:0})}
 const roundTrip=s=>JSON.parse(JSON.stringify(s))
-test('Пятая школа. 38 карт, 4 ветви, персональные предметы и открываемые записи',()=>{
+test('Пятая школа. 39 карт, 4 ветви, персональные предметы и открываемые записи',()=>{
  assert.equal(HEROES.pack.deck.length,10)
  const cards=Object.values(CARDS).filter(c=>c.hero==='pack')
- assert.equal(cards.length,38)
+ assert.equal(cards.length,39)
  const branches=cards.filter(c=>!c.basic)
- assert.equal(branches.length,36)
+ assert.equal(branches.length,37)
  assert(branches.every(c=>c.build))
  assert.equal(new Set(branches.map(c=>c.build)).size,4)
  for(const c of cards){
@@ -262,4 +262,21 @@ test('Логово сразу защищает даже без духов. Оп�
   assert.equal(b.block-before,defense)
   assert.equal(b.status.goldDen,boost)
  }
+})
+
+test('Подсказки Стаи различают первое Перерождение, возврат духа ★ и унаследованные прыжки',()=>{
+ const s=enter(),b=s.battle
+ assert.match(cardInfo('ashNest').desc,/первому духу без этой метки/)
+ assert.match(cardInfo({id:'ashNest',gold:true}).desc,/первым двум духам без этой метки/)
+ assert.match(cardInfo('spiritRecall',s).desc,/Волка с 9 ХП/)
+ play(s,'leapSpirit')
+ play(s,'falseDeath',1)
+ assert.match(spiritInfo(b,b.pack[0]),/прыгающий Хрип и даёт ему 2 ХП/)
+ play(s,'falseDeath',1)
+ assert.match(spiritInfo(b,b.pack[0]),/2 прыгающих Хрипа/)
+ play(s,'feastSpirit',1)
+ const before=structuredClone(s)
+ assert.match(cardInfo('spiritRecall',s).desc,/Прыгучего Духа ★ с 6 ХП/)
+ assert.equal(spiritInfo(b,b.pack[0]).includes('3 прыгающих Хрипа'),true)
+ assert.deepEqual(s,before)
 })

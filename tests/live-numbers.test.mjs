@@ -22,7 +22,7 @@ function amounts(fx,type,target=0){
 
 test('Вне боя остаются базовые формулы, скидки относятся к текущей версии карты',()=>{
   const s=game('keeper',['ratchet'])
-  assert.match(cardInfo('bash').desc,/текущий блок/)
+  assert.match(cardInfo('bash').desc,/текущий Блок/)
   assert.match(cardInfo('supernova').desc,/за каждую единицу энергии/)
   for(const [c,baseCost,cost] of [[card('stew'),2,1],[card('stew',true),1,1],[card('allin'),3,2]]){
     const info=cardInfo(c,s)
@@ -81,7 +81,7 @@ test('Мультиудар меняет каждое попадание. Мол�
   b.enemies[0].status.vuln=1
   const info=cardInfo('jolt',s)
   assert.match(info.desc,/11 × 2 урона/)
-  assert.match(info.desc,/Молния на 5 всем/)
+  assert.match(info.desc,/Молния наносит всем 5 урона/)
   assert.deepEqual(colored(info),[['11',1]])
   const fx=cast(s,card('jolt'))
   assert.deepEqual(amounts(fx,'damage'),[11,11])
@@ -156,7 +156,13 @@ test('Для всех карт и улучшений текст склеивае
       for(const info of [cardInfo(c),cardInfo(c,s),cardInfo(c,s,0),cardInfo(c,s,b.enemies[1])]){
         assert.equal(info.desc,info.description)
         assert.equal(info.parts.map(p=>p.text).join(''),info.desc)
-        assert.doesNotMatch(info.desc,/NaN|undefined|<[^>]+>/)
+        assert.doesNotMatch(info.desc,/NaN|undefined|Infinity|<[^>]+>|\.\.|#/,id)
+        assert.match(info.desc,/\S\.$/,id)
+        if(info.briefParts){
+          const brief=info.briefParts.map(p=>p.text).join('')
+          assert.ok(brief.trim(),id)
+          assert.doesNotMatch(brief,/NaN|undefined|Infinity|<[^>]+>|\.\.|#/,id)
+        }
         for(const p of info.parts){
           assert([0,1,-1].includes(p.change))
           if(p.change)assert.match(p.text,/^\d+$/)
@@ -166,4 +172,66 @@ test('Для всех карт и улучшений текст склеивае
   }
   assert.deepEqual(s,before)
   assert.deepEqual(actions,journal)
+})
+
+test('Обычная карта, ★ и Триплет дают чистый текст в руке своего героя даже на замороженном состоянии',()=>{
+  function freeze(obj){
+    if(!obj||typeof obj!=='object'||Object.isFrozen(obj))return obj
+    Object.freeze(obj)
+    Object.values(obj).forEach(freeze)
+    return obj
+  }
+  const fights=new Map()
+  assert.ok(Object.keys(CARDS).length>=257)
+  for(const {id,hero} of Object.values(CARDS)){
+    const owner=hero==='all'?'keeper':hero
+    if(!fights.has(owner)){
+      const s=game(owner),b=s.battle
+      Object.assign(b.status,{str:3,dex:2,weak:1,thorns:3,delayedDraw:2,delayedGuard:1,storm:2,nextEnergy:2})
+      Object.assign(b.enemies[0].status,{vuln:2,poison:5})
+      if(owner==='pirate')b.doubloons=5
+      fights.set(owner,freeze(s))
+    }
+    const s=fights.get(owner)
+    for(const c of [card(id),card(id,true),{...card(id,true),triplet:true,temp:true}]){
+      const state=freeze({...s,battle:{...s.battle,hand:[c,...s.battle.hand]}})
+      const info=cardInfo(c,state,state.battle.enemies[0])
+      assert.equal(info.parts.map(p=>p.text).join(''),info.desc,id)
+      for(const parts of [info.parts,info.briefParts??info.parts]){
+        for(const p of parts){
+          assert.equal(typeof p.text,'string',id)
+          assert.ok([-1,0,1].includes(p.change),id)
+        }
+        assert.doesNotMatch(parts.map(p=>p.text).join(''),/NaN|undefined|Infinity|\.\.|#/,id)
+      }
+      assert.deepEqual(cardInfo(c,state,0),info,id)
+    }
+  }
+})
+
+test('Описания объясняют срок, источник карт и порядок применения эффекта',()=>{
+  const base=id=>cardInfo(id).desc
+  const gold=id=>cardInfo(card(id,true)).desc
+  for(const id of ['omen','pendulum','backbeat']){
+    for(const text of [base(id),gold(id)]){
+      assert.match(text,/В начале следующего хода/)
+      assert.doesNotMatch(text,/через ход/i)
+    }
+  }
+  assert.match(base('retinue'),/временную копию случайной карты из руки/)
+  assert.match(gold('retinue'),/2 временные копии/)
+  assert.match(gold('goldleaf'),/★ 2 карты в руке на этот бой/)
+  assert.match(base('hour'),/враги пропускают следующий ход/)
+  assert.match(gold('hour'),/следующие 2 хода/)
+  assert.match(base('sift'),/до 3 проклятий и статусов в руке/)
+  assert.match(gold('salvage'),/из сброса 2 самые редкие карты.*стоят 0/)
+  assert.match(base('supernova'),/до оплаты карты/)
+  assert.match(base('outbreak'),/сразу срабатывает 1 раз/)
+  assert.match(gold('outbreak'),/сразу срабатывает 2 раза/)
+  const s=game('mech')
+  const compact=()=>cardInfo('reserveCell',s).briefParts.map(p=>p.text).join('')
+  assert.equal(compact(),'+2 карты без щита')
+  s.battle.status.nextEnergy=3
+  assert.equal(compact(),'+5 карт и щит за Запас')
+  assert.match(cardInfo('reserveCell',s).desc,/Божественный щит.*5 карт/)
 })

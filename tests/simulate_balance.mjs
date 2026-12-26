@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { parentPort, Worker, workerData } from 'node:worker_threads'
 import { availableParallelism } from 'node:os'
 import { spawnSync } from 'node:child_process'
-import {enemyTuning,targetIndices,potionOptions,createRun,act,available,canShard,canChoose,eventTargets,canPlay,intent,cardInfo,score,HEROES,CARDS,EVENTS,ENEMIES,RELICS,POTIONS} from '../docs/js/engine.mjs'
+import {enemyTuning,encounterPace,targetIndices,potionOptions,createRun,act,available,canShard,canChoose,eventTargets,canPlay,intent,playCost,score,HEROES,CARDS,EVENTS,ENEMIES,RELICS,POTIONS} from '../docs/js/engine.mjs'
 import {createHash} from 'node:crypto'
 import {potionSlots,removable,shardPrice,cardOptions} from '../docs/js/engine.mjs'
 import {echoFactor,huntPower,leaps,spiritPower} from '../docs/js/pack.mjs'
@@ -154,10 +154,11 @@ function pickAction(s){
   }
   const choice=max(b.hand,(c,i)=>{
     if(!canPlay(s,i))return -Infinity
-    const info=cardInfo(c,s,e), cost=info.cost
+    // Боту нужны только цена и операции. Разметка описания и прогноз для интерфейса здесь не используются.
+    const info=CARDS[c.id], cost=playCost(c,s)
     let a=0,def=0,v=0
     const str=p.str||0
-    for(const [k,x,y] of info.triplet?[...info.ops,...info.ops]:info.ops){
+    for(const [k,x,y] of c.triplet?[...info.ops,...info.ops]:info.ops){
       const n=c.gold?y:x
       switch(k){
         case 'vaultRam':a+=n+str+(p.reserve||0);def+=Math.floor((p.reserve||0)/2);break
@@ -190,6 +191,10 @@ function pickAction(s){
         case 'retort':v+=n*2+Math.max(7,6*living.length)+(p.nightBrew||0);break
         case 'elixirKit':v+=Math.max(7,Math.min(12,danger)*1.6)+(p.nightBrew||0);break
         case 'venomSpine':a+=n+str+(p.thorns||0)+(e.status.poison||0)+4*(b.mixtures||0);break
+        case 'goldRain':a+=n+str+2*s.deck.filter(d=>d.gold).length+5*(b.merges||0);v+=(living.length-1)*a;break
+        case 'silentStorm':a+=n+str+4*(b.zero||0);v+=(living.length-1)*a;break
+        case 'ironSun':a+=n+str+5*(p.overheat||0);v+=(living.length-1)*a;break
+        case 'arcBank':def+=n+4*((p.nextEnergy||0)+firepower('energy'))+(p.dex||0);break
         case 'carpetFly':a+=n+str+firepower('attack')+(p.overheat||0);v+=(living.length-1)*a;break
         case 'flagCarrier':v+=(5-drones.length)*(6+(p.overheat||0));break
         case 'moduleFusion':{
@@ -247,9 +252,9 @@ function pickAction(s){
         case 'regen':case 'heal':v+=Math.min(n*2,s.maxHp-hp)*2;break
         case 'draw':v+=n*(b.energy-cost?3:1);break
         case 'lightning':a+=n;v+=n*(living.length-1);break
-        case 'bash':a+=n+b.block+str;break
+        case 'bash':a+=n+b.block+str+(c.id==='gateCrash'?def:0);break
         case 'combo':a+=n+b.plays*3+str;break
-        case 'pike':a+=n+2*(p.thorns||0)+str;break
+        case 'pike':a+=n+2*((p.thorns||0)+(c.id==='roseQueen'?info.ops[0][c.gold?2:1]:0))+str;break
         case 'sting':a+=n+(e.status.poison||0)+str;break
         case 'surge':a+=n*b.energy+str;v+=a*(living.length-1);break
         case 'gilded':a+=n+3*s.deck.filter(c=>c.gold).length+str;break
@@ -276,6 +281,11 @@ function pickAction(s){
         default:v+=info.type==='power'?7:4
       }
     }
+    // При полной руке с запасом бесплатных навыков выгоднее сначала
+    // сыграть атаку. Иначе «Разлом секунд» может бесконечно добирать себя.
+    if(c.id==='rift'&&b.hand.length===10&&p.nextFree>=2)v-=32
+    // Дирижёр защищается от серии навыков. Сначала расходуем Эхо на атаку.
+    if(e.status.magnetism&&p.echo&&info.type==='attack')v+=18
     if(s.hero==='pirate')v+=pirateRating(s,c,e,danger)
     if(e.status.wager&&cost>=2)v-=Math.min(6,a)
     if(e.status.pressDie===(info.type==='attack'?1:info.type==='skill'?2:-1))v-=e.phase===2?9:4
@@ -413,7 +423,7 @@ export function simulateSecret(count=200,base=2000){
       const s=createRun({runId:String(i),seed,date:'2026-01-01',hero,mode:'normal'})
       let n=0
       while(s.phase!=='result'){
-        assert(++n<=5500,JSON.stringify([hero,i,s.phase,s.floor]))
+        if(++n>5500)assert.fail(JSON.stringify([hero,i,s.phase,s.floor]))
         act(s,decideSecret(s))
         verify(s)
       }
@@ -450,7 +460,7 @@ function verify(s){
   assert(Number.isSafeInteger(points)&&points>=0&&points<=32500&&s.totalFloor<=47)
   if(s.battle){
     const b=s.battle
-    assert(b.turn<=120&&b.hand.length<=10&&b.energy>=0&&Number.isFinite(b.energy))
+    assert(b.turn<=120&&b.hand.length<=10&&b.energy>=0&&Number.isFinite(b.energy),JSON.stringify({seed:s.seed,hero:s.hero,ascension:s.ascension,act:s.act,floor:s.floor,enemy:b.enemies.map(e=>[e.id,e.hp,e.block]),turn:b.turn,energy:b.energy,hand:b.hand.map(c=>c.id)}))
     for(const n of [b.turn,b.chain,b.plays,b.spent,b.mixtures,b.circuits,b.broken,b.rebirths,b.choirPaid,b.choirCount,b.pulses,b.gems,b.merges]){
       if(n!==undefined)assert(Number.isSafeInteger(n)&&n>=0)
     }
@@ -474,7 +484,7 @@ function verify(s){
     }
   }
 }
-function simulate(N,base,ascension=0){
+export function simulate(N,base,ascension=0){
 assert(Number.isInteger(N)&&N>0&&Number.isInteger(base))
 const batch={},cards={},bosses={},potions={},relics={},events={},enemies={},played={},archetypes={},branches={}
 const count=(obj,id)=>obj[id]=(obj[id]||0)+1
@@ -486,7 +496,7 @@ for(const hero of process.env.SIM_HERO?[process.env.SIM_HERO]:Object.keys(HEROES
     const used=new Map(),tools=new Set()
     let n=0
     while(s.phase!=='result'){
-      assert(++n<=5500,JSON.stringify([hero,i,s.phase,s.floor]))
+      if(++n>5500)assert.fail(JSON.stringify([hero,base+i,ascension,s.act,s.floor,s.phase,s.battle?.turn]))
       const action=decide(s)
       if(s.battle){
         const b=s.battle
@@ -602,7 +612,7 @@ if(process.argv[2]&&process.env.TUNE)Object.assign(enemyTuning,JSON.parse(proces
 if(process.argv[2]){
   const pilot=simulate(+process.argv[2],+(process.argv[3]||0),+(process.env.A||0));if(process.argv[4])writeFileSync(process.argv[4],JSON.stringify(pilot));
 }else{
-const checks=spawnSync(process.execPath,['--test',...['engine','arsenal','season','foes'].map(name=>fileURLToPath(new URL('./'+name+'.test.mjs',import.meta.url)))],{encoding:'utf8'})
+const checks=spawnSync(process.execPath,['--test',...['engine','arsenal','season','foes','smart-draft','rarity','legends'].map(name=>fileURLToPath(new URL('./'+name+'.test.mjs',import.meta.url)))],{encoding:'utf8'})
 if(checks.status!==0)throw new Error(checks.error?.message||checks.stdout+checks.stderr)
 // Не более одного боя в комнате и пяти боссов даже с двойной вершиной и Архонтом.
 // Для верхней оценки считаем каждый этаж одновременно элитным и безупречным.
@@ -611,6 +621,8 @@ assert(scoreBound<=32500)
 delete process.env.SIM_HERO
 const all=await series()
 const report={
+  version:'4.2',draft:'Smart Synergy Draft',
+  pace:Object.fromEntries(Object.keys(HEROES).map(hero=>[hero,[0,5,10,15].map(ascension=>encounterPace({hero,ascension,act:2,version:4}))])),
   mode:'normal',ascension:0,seed:'SHA256(tavern-test-<integer index>)',
   policy:'Scripted heuristic. No hidden information or search of future outcomes.',
   engineTests:'passed',coverage:{cards:Object.keys(CARDS).length,variants:Object.keys(CARDS).length*2,enemies:Object.keys(ENEMIES).length,relics:Object.keys(RELICS).length,potions:Object.keys(POTIONS).length,events:Object.keys(EVENTS).length},

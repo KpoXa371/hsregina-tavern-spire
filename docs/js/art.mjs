@@ -1081,7 +1081,15 @@ const looseFlame=(c='ice')=>p('M-3 -28Q23 -9 18 2L22 -5Q29 19 0 25Q-26 20 -19 -1
  f('M-2 -9Q15 16 0 20Q-11 20 -11 6L-7 10Z',ivory)
 const press=p('M-23 -22H23V-13H-23ZM-5 -13H5V-6H-5ZM-16 -6H16V2H-16ZM-24 15H24V23H-24Z','brass',2.4)+
  l('M-19 -12V14M19 -12V14','metal',4)+e(0,9,13,'sun',2,ink,4)
+const pocketVial=c=>p('M-5-10H5V-6Q14 0 8 11H-8Q-14 0-5-6Z',c,2.4)+
+ p('M-5-16H5V-11H-5Z','wood',1.8)+p('M-7-12H7V-7H-7Z','sun',1.8)+l('M-4-2-6 2',glint,2.5)
 Object.assign(trophies,{
+ potionBag:p('M-24 9C-24-34 24-45 24 6L18 5C17-35-16-26-18 9Z','wood',2.6)+
+   p('M-23 0Q0-11 23 0L26 19Q23 29 0 27T-26 19Z','dusk',2.8)+
+   at(-11,-9,.98,pocketVial('mint'),-15)+at(9,-10,1.08,pocketVial('ruby'),13)+
+   p('M-24-1Q0 6 24-1L22 17Q0 28-22 17Z','wood',2.5)+
+   l('M-20 4Q0 10 20 4',gold,2.2)+pair(e(18,13,2.3,'sun',1.4))+
+   p('M-6 2H6V19L0 24-6 19Z','wine',2.1)+jewel(0,12,10,'sun')+jewel(0,12,6,'violet')+stars([[20,-14,6]],ivory),
  reactor:ringCore('ice')+at(0,0,.84,bolt(0,0,1,-7)),
  buckle:p('M-28 -13H28V13H-28Z','wood')+p('M-19 -20H19V20H-19Z','sun')+p('M-13 -13H13V13H-13Z','night')+l('M-17 0H4',gold,6)+e(4,0,4,'red',1.8),
  match:at(0,1,1,p('M-3 29V-10H3V29Z','bone')+e(0,-8,6,'red')+at(0,-15,.59,fire),37)+gleam,
@@ -1775,6 +1783,111 @@ function pirate(){
  at(57,171,1.4,scope,18)+at(67,178,.79,fist('wood'),-20)+
  stars([[25,102,8],[42,80,5],[204,255,5],[216,167,10],[28,190,7]])
 }
+
+// Легенды Шпиля. В центре поля 160 × 100 оставляем силуэт, который виден
+// даже за гребнем и рубином миниатюры. Новая галерея не смещает фоны старых карт.
+const bastionWheel=e(0,0,14,'black',3)+e(0,0,10,'brass',2)+
+ wheel(5,0,0,l('M0 0V-9',ink,2.1),18)+e(0,0,5,'sun',2)
+const rampartTower=p('M-16 0V-26L-20-30V-42H-12V-35H-4V-42H4V-35H12V-42H20V-30L16-26V0Z','metal',3)+
+ p('M-18-31H18V-25H-18Z','sun',2)+l('M-15-12H15M8-25V-12M-11-12V0','#4b4d7b',1.8)+
+ p('M-5-4V-17L0-21 5-17V-4Z','night',2)+f('M-2-5V-16L0-18 2-16V-5Z',gold)
+const fallingCoin=(x,y,k,tilt)=>at(x,y,k,
+ f('M-16-2L-9-67 4-24 13-84 16 2Z','#ffba3966')+l('M-7-16-6-44M8-22 8-53',ivory,2)+
+ e(0,4,20,'brass',3)+e(0,0,20,'sun',2.4)+e(0,0,15,'brass',1.8,ivory)+badgeStar(0,0,12,8)+
+ stars([[-12,-14,8]],glint),tilt)
+gallery(['wine','#ffda7e','#41183e'],{
+ gateCrash:()=>l('M-70 8H-47M-57 17H-75M-43 28H-64',ivory,2.5)+
+   p('M-12-8V-45',ivory,3)+p('M-11-45Q-28-50-47-39L-36-35-44-27Q-29-33-11-29Z','red',2.7)+
+   badgeStar(-25,-38,7,-12)+at(-26,12,1.04,rampartTower)+at(9,8,.95,rampartTower)+
+   p('M-46 6H21L34 16 27 26H-40Z','wood',3)+rivets(-39,12,4,11)+
+   at(-27,27,1.04,bastionWheel,25)+at(13,27,1.04,bastionWheel)+
+   p('M-2 0H43V16H-2Z','brass',2.8)+p('M2-4H11V20H2ZM31-5H44V21H31Z','sun')+
+   p('M43-4L62-1 67 5V13L60 18 43 20Z','metal',2.6)+l('M58 0V17M45 8H54',ink,2.4)+
+   f('M46-2L55-1 54 3 46 3Z',glint)+jewel(37,8,7),
+ goldRain:()=>fallingCoin(-42,10,.64,26)+fallingCoin(43,-15,.57,28)+
+   fallingCoin(25,23,.81,32)+fallingCoin(-7,-3,1.22,27)+
+   stars([[-27,29,12],[13,-24,8],[50,10,9],[-52,-19,8]],glint)
+})
+gallery(['night','#8edfff','#3c2875'],{
+ silentStorm:()=>pair(lightning('M18-7L44-23 39-12 69-26 48-5 55-4 23 14','#9586ff'))+
+   at(0,0,1,e(0,0,32,'sun',3,ink,43)+e(0,0,22,'blue',2.5,ink,33)+
+    e(0,0,18,'night',2,ink,29)+repeat(2,i=>at(0,0,1,
+     l('M-27 4L-27-4M-23-15L-25-18M-18-25L-20-28M-10-33L-11-35','#964334',2.8),i*180)),16)+
+   p('M17-44L-25 8-5 5-19 44 26-11 5-7Z','ice',3)+
+   f('M10-32L-19 5-3 1-12 31 16-6 0-3Z',glint)+stars([[-22,-24,9],[26,18,8]])
+})
+
+const briarArc=p('M-7 37Q21 27 32 9L46 13 40-1 48-12 42-10Q42-18 35-24L42-36 29-31Q18-38 8-33L20-25Q36-17 30-7L16-12 25 0Q15 18-13 25Z','leaf',2.9)+
+ l('M6 27Q39 12 36-10','#99f59a',2.4)
+gallery(['pine','#acff8b','#231a42'],{
+ roseQueen:()=>pair(at(0,1,1.14,briarArc))+
+   p('M0-17C-19-47-49-20-27 6L0 34 27 6C49-20 19-47 0-17Z','ruby',3.3)+
+   p('M0-8Q18-33 26-13Q31-3 0 25Q-31-3-26-13Q-18-33 0-8Z','red',1.8,'#96113d')+
+   l('M-22-9Q-19-21-9-13',glint,4)+f('M0 23L6-2 24-9Q22 1 0 23Z','#af133c')+
+   at(-1,5,1.04,briarArc,14)+at(-30,20,.47,rose,-12)+at(26,-25,.69,rose,9)+
+   stars([[2,-2,10],[-12,8,4],[33,-31,5]],glint)
+})
+
+const fluxWing=c=>p('M23-26H49Q67-26 67 0T49 26H23V10H45Q50 10 50 0T45-10H23Z',c,3)+
+ p('M21-28H33V-8H21ZM21 8H33V28H21Z','metal',2.5)+l('M44-20Q59-22 60-7',ivory,2.6)
+const arcColumn=p('M-19 27L-16-24H16L19 27Z','blue',2.8)+
+ pair(p('M13-15H21L26-5V20H15Z','brass',2.6)+l('M21 5V15',gold,2.6))+
+ p('M-20 22H20L29 32V39H-29V32Z','metal',3)+rivets(-17,32,5,8.5)+
+ repeat(3,i=>e(0,-24+i*7,23,'sun',2.3,ink,6))+at(0,8,.64,bolt(0,0,1))
+gallery(['night','#79e5ff','#572e55'],{
+ twinPoles:()=>at(0,0,1,fluxWing('red')+g('scale(-1 1)',fluxWing('blue')),-11)+
+   l('M-46 6Q-25 46 35 15M-35-14Q25-46 46-6','#9ad9ff',2.3)+
+   at(0,0,1,wheel(4,0,0,p('M-8-5L0-35 8-5Z','sun',2.1),45)+
+    p('M0-46L10-10 34 0 10 10 0 46-10 10-34 0-10-10Z','sun',2.8)+
+    f('M0-40V0L-8-10Z M0 40V0L8 10Z M-28 0H0L-9 7Z M28 0H0L9-7Z',glint)+jewel(0,0,15,'ice'),8),
+ arcBank:()=>pair(p('M39 32V-3H47V24H56V34Z','metal',2.5)+e(43,-3,8,'brass')+
+    lightning('M6-29L30-39 25-26 51-22 42-5M20 6L31 1 33 12 47 5 54 11','#63deff'))+
+   arcColumn+e(0,-32,13,'ice',2.7)+l('M-8-32Q-8-39-2-40',glint,3)+stars([[5,-29,7],[41,-6,9],[-42,-2,8]])
+})
+gallery(['dusk','#ff9f3c','#371a39'],{
+ ironSun:()=>pair(p('M25 14Q20-11 53-32L49-10 65-19Q68 3 43 20Z','hair',2.6)+
+   p('M-5 19H60L46 31H32L39 43H-5Z','black',2.8))+
+   at(0,-6,1,wheel(10,0,0,p('M-10-23Q-2-28 1-41L9-24Z','brass',2.6))+
+    e(0,0,29,'hair',3)+e(0,0,23,'sun',2.5,'#bc3c1b')+
+    l('M-17 0Q-15-20 7-16M3 16Q13 14 17 4',ivory,3)+stars([[0,-2,15]],glint))+
+   pair(p('M25 31L43 1 48 10 62 3 56 24 31 39Z','metal',3)+e(40,23,5,'sun',2))+
+   f('M-13 10Q-6 24 2 14L10 9 10 33Q5 40 4 25L-1 24V40Q-7 48-8 37V22Z','sun')
+})
+
+const howlingWisp=c=>p('M0 25Q23 19 13-1L9-13 6-37 23-26 34-28 37-24 54-36 60-28 52-16 40-12 34-4 44 3 33 6 39 12Q18 14 8 26Z',c,2.8)+
+ f('M10-31L21-21 15-15Z M34-3L39-14 54-18 44-7 39-2Z','#20576f')+
+ p('M19-17L32-21 29-14 24-13Z',ivory,2.1)+f('M25-16L28-18 26-14Z',ink)+
+ p('M50-33L56-39 62-34 59-28Z','night',2)+
+ p('M35-6L53-19 59-17 49-9Z','wisp',2.1)+
+ l('M8 18Q21 16 21 5L27 5 23 0M36-20L45-25',glint,2.2)
+gallery(['pine','#6effd8','#132748'],{
+ spiritFeast:()=>e(0,-14,27,'sun',2.7)+e(0,-14,21,'none',1.5,ivory)+
+   at(0,-1,.98,howlingWisp('wisp'))+g('scale(-1 1)',at(0,-1,.98,howlingWisp('ice')))+
+   p('M-9 16Q-23-4-10-8L-11 0Q1-11 0-30Q26-2 10 16Z','mint',2.6)+
+   stars([[0,-3,12]],glint)+at(0,6,.95,altarBase)+pair(at(43,25,.4,soulLamp,9)+
+    p('M6 26L12 30 18 25 15 36H10Z','pine',1.8))
+})
+const tradeScroll=p('M-9-19H11V19H-9Z','bone',2.2)+e(1,-19,10,'bone',2.5,ink,5)+
+ e(2,-19,5,'brass',1.5,ink,2.4)+p('M-10-3H12V5H-10Z','red',2.4)+jewel(1,1,6,'ruby')
+gallery(['pine','#ffe18e','#302045'],{
+ royalCache:()=>p('M-36 1V-22Q-36-37-22-37H21Q36-37 36-22V1Z','sun',3.1)+
+   p('M-29 0V-22Q-29-31-20-31H20Q29-31 29-22V0Z','wine',2.4)+
+   at(0,-19,.51,nautical.anchor)+at(-33,-9,1,tradeScroll,-27)+at(37,-10,1.2,tradeScroll,22)+
+   repeat(5,i=>at(-24+i*12,-6+(i%2)*4,.51,nautical.coin,(i-2)*18))+
+   p('M-41 0H41L37 35H-37Z','wood',3)+l('M-37 16H37M-37 26H37',dark,2)+
+   pair(p('M21 1H32L30 35H21Z','sun',2)+e(26,17,2,ink,0))+
+   p('M-43 0H43V9H-43Z','sun',2.4)+jewel(0,10,16,'wisp')+
+   at(-41,24,.75,nautical.coin,-20)+at(36,31,.54,nautical.coin,7)+stars([[28,-18,10],[-15,-13,7],[6,9,7]],glint)
+})
+gallery(['cloth','#e3b2ff','#331752'],{
+ starMap:()=>at(0,0,1,p('M-40-33H39L42 34H-40Z','bone',3)+p('M-35-28H35V29H-35Z','night',2)+
+   e(0,0,24,'none',1.7,'#9375c2')+l('M-34 0H34M0-28V28','#9375c2',1.8)+
+   repeat(2,i=>at(0,0,1,p('M36-33Q30-19 36 34H48Q42 1 48-33Z','bone',2.5)+e(42,-33,6,'sun',2,ink,4)+
+    l('M41-25Q37-8 40 20',ivory,2),i*180))+
+   l('M-29 14L-20-7-2 6 14-17 27-9 22 17-2 6','#7cdcff',2.7)+
+   stars([[-29,14,7],[-20,-7,8],[-2,6,9],[14,-17,8],[27,-9,6],[22,17,6]],glint)+
+   badgeStar(14,-17,10)+at(-40,-20,.68,nautical.compass)+stars([[39,12,9],[-19,21,4],[-8,-19,5]],gold),-9)
+})
 
 const sceneIds=Object.keys(scene)
 const backdrops=[

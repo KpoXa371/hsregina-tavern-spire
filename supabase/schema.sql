@@ -36,7 +36,7 @@ update public.players set hero_ascension=hero_ascension || '{"pack":0}'::jsonb
 update public.players set hero_ascension=hero_ascension || '{"pirate":0}'::jsonb
   where not (hero_ascension ? 'pirate');
 
--- Только итоговые счётчики. Ключ установки, исходный Telegram ID, initData и состояние боя не хранятся.
+-- Итоговые счётчики и короткая сводка колоды. Ключ установки, исходный Telegram ID, initData и состояние боя не хранятся.
 create table if not exists private.spire_runs (
   player_id bigint not null references public.players(player_id) on delete cascade,
   run_id uuid not null,
@@ -94,6 +94,11 @@ alter table public.alltime_leaderboard add constraint alltime_leaderboard_hero_c
   check (hero in ('keeper','chrono','alchemist','mech','pack','pirate'));
 create index if not exists hall_spire_top on public.alltime_leaderboard(score desc,finished_at,player_id);
 
+-- Старые результаты сохраняют NULL. У каждой записи своя сборка, включая лучший итог недели.
+alter table private.spire_runs add column if not exists loadout jsonb;
+alter table public.daily_leaderboard add column if not exists loadout jsonb;
+alter table public.alltime_leaderboard add column if not exists loadout jsonb;
+
 create table if not exists private.spire_limits (
   minute_bucket bigint primary key,
   accepted integer not null
@@ -126,6 +131,52 @@ begin
     raise sqlstate 'PT400' using message='За пределами допустимых значений: ' || field_name;
   end if;
   return n;
+end;
+$$;
+
+-- Отдаём в рейтинг только короткие идентификаторы и признаки улучшений.
+-- Снимок необязателен. Более старые клиенты не присылают его вообще.
+create or replace function private.spire_loadout(snapshot jsonb)
+returns jsonb language plpgsql immutable set search_path = '' as $$
+declare
+  item jsonb;
+  deck_size int;
+  id_pattern constant text := '^[A-Za-z0-9_]{1,40}$';
+begin
+  if snapshot is null or snapshot='null'::jsonb then return null; end if;
+  if jsonb_typeof(snapshot)<>'object' or octet_length(snapshot::text)>2048 then
+    raise sqlstate 'PT400' using message='Некорректная сборка.';
+  end if;
+  if not (snapshot ?& array['build','deckSize','cards','relics'])
+     or (snapshot - array['build','deckSize','cards','relics']) <> '{}'::jsonb
+     or jsonb_typeof(snapshot->'cards') is distinct from 'array'
+     or jsonb_typeof(snapshot->'relics') is distinct from 'array'
+     or (snapshot->'build'<>'null'::jsonb and
+         (jsonb_typeof(snapshot->'build')<>'string' or (snapshot->>'build') collate "C" !~ id_pattern)) then
+    raise sqlstate 'PT400' using message='Неверный формат сборки.';
+  end if;
+  deck_size := private.spire_number(snapshot,'deckSize',0,999);
+  if jsonb_array_length(snapshot->'cards') > least(4,deck_size)
+     or jsonb_array_length(snapshot->'relics')>24 then
+    raise sqlstate 'PT400' using message='Превышен размер подборки карт или реликвий.';
+  end if;
+  for item in select value from jsonb_array_elements(snapshot->'cards') loop
+    if jsonb_typeof(item->'id') is distinct from 'string'
+       or (item->>'id') collate "C" !~ id_pattern
+       or jsonb_typeof(item->'gold') is distinct from 'boolean'
+       or jsonb_typeof(item->'triplet') is distinct from 'boolean' then
+      raise sqlstate 'PT400' using message='Неверный формат карты.';
+    end if;
+    if (item - array['id','gold','triplet']) <> '{}'::jsonb then
+      raise sqlstate 'PT400' using message='Лишние поля карты.';
+    end if;
+  end loop;
+  for item in select value from jsonb_array_elements(snapshot->'relics') loop
+    if jsonb_typeof(item)<>'string' or (item #>> '{}') collate "C" !~ id_pattern then
+      raise sqlstate 'PT400' using message='Неверный идентификатор реликвии.';
+    end if;
+  end loop;
+  return snapshot;
 end;
 $$;
 
@@ -171,6 +222,7 @@ declare
   v_seed text := p_run->>'seed';
   v_daily bytea;
   v_stats jsonb := p_run->'stats';
+  v_loadout jsonb;
   v_level int;
   v_regular_floor int;
   v_regular_bosses int;
@@ -203,6 +255,7 @@ begin
     or jsonb_typeof(p_run->'seed') is distinct from 'string' or v_seed !~ '^[0-9a-f]{64}$' then
     raise sqlstate 'PT400' using message='Некорректные данные забега.';
   end if;
+  v_loadout := private.spire_loadout(p_run -> 'loadout');
   v_run := (p_run->>'runId')::uuid;
   v_win := (p_run->>'won')::boolean;
   if jsonb_typeof(v_shards) is distinct from 'array' or
@@ -309,8 +362,8 @@ begin
       (select ctid from private.spire_runs where finished_at<v_now-interval '35 days' limit 1000);
   end if;
 
-  insert into private.spire_runs(player_id,run_id,payload_hash,finished_at,mode,hero,floor,win,score,ascension)
-    values(v_player,v_run,v_hash,v_now,v_mode,v_hero,v_floor,v_win,v_score,v_level);
+  insert into private.spire_runs(player_id,run_id,payload_hash,finished_at,mode,hero,floor,win,score,ascension,loadout)
+    values(v_player,v_run,v_hash,v_now,v_mode,v_hero,v_floor,v_win,v_score,v_level,v_loadout);
   update public.players set nickname=v_name, last_result_at=v_now, true_ending=true_ending or v_true,
     peak=peak or (v_win and v_level=15),
     hero_ascension=case when v_win and v_mode='normal'
@@ -319,22 +372,23 @@ begin
       else hero_ascension end,
     runs=runs+1,wins=wins+case when v_win then 1 else 0 end where player_id=v_player;
   if v_mode='daily' then
-    insert into public.daily_leaderboard as best(run_date,player_id,hero,floor,win,score,finished_at)
-      values(v_date,v_player,v_hero,v_floor,v_win,v_score,v_now)
+    insert into public.daily_leaderboard as best(run_date,player_id,hero,floor,win,score,finished_at,loadout)
+      values(v_date,v_player,v_hero,v_floor,v_win,v_score,v_now,v_loadout)
     on conflict(run_date,player_id) do update set
-      hero=excluded.hero,floor=excluded.floor,win=excluded.win,score=excluded.score,finished_at=excluded.finished_at
+      hero=excluded.hero,floor=excluded.floor,win=excluded.win,score=excluded.score,
+      finished_at=excluded.finished_at,loadout=excluded.loadout
     where excluded.score>best.score;
   end if;
-  insert into public.alltime_leaderboard as best(player_id,hero,floor,win,score,finished_at,ascension)
-    values(v_player,v_hero,v_floor,v_win,v_score,v_now,v_level)
+  insert into public.alltime_leaderboard as best(player_id,hero,floor,win,score,finished_at,ascension,loadout)
+    values(v_player,v_hero,v_floor,v_win,v_score,v_now,v_level,v_loadout)
   on conflict(player_id) do update set hero=excluded.hero,floor=excluded.floor,ascension=excluded.ascension,
-    win=excluded.win,score=excluded.score,finished_at=excluded.finished_at
+    win=excluded.win,score=excluded.score,finished_at=excluded.finished_at,loadout=excluded.loadout
   where excluded.score>best.score;
   return jsonb_build_object('ok',true,'score',v_score,'duplicate',false,'verified',p_verified);
 end;
 $$;
 
-create or replace function private.spire_board(p_period text, p_player_key text, p_verified boolean)
+create or replace function private.spire_leaderboard(p_period text, p_player_key text, p_verified boolean)
 returns jsonb language plpgsql stable set search_path = '' as $$
 declare
   v_today date := (statement_timestamp() at time zone 'Europe/Moscow')::date;
@@ -350,17 +404,17 @@ begin
     v_fingerprint := private.spire_fingerprint(p_player_key,p_verified);
   end if;
   with weekly as (
-    select distinct on (r.player_id) r.player_id,r.hero,r.floor,r.win,r.score,r.finished_at,r.ascension
+    select distinct on (r.player_id) r.player_id,r.hero,r.floor,r.win,r.score,r.finished_at,r.ascension,r.loadout
     from private.spire_runs r
     where p_period='week' and r.finished_at>=v_monday
     order by r.player_id,r.score desc,r.finished_at,r.run_id
   ), candidates as (
-    select player_id,hero,floor,win,score,finished_at,ascension from public.daily_leaderboard
+    select player_id,hero,floor,win,score,finished_at,ascension,loadout from public.daily_leaderboard
       where p_period='day' and run_date=v_today
     union all
-    select player_id,hero,floor,win,score,finished_at,ascension from public.alltime_leaderboard where p_period='all'
+    select player_id,hero,floor,win,score,finished_at,ascension,loadout from public.alltime_leaderboard where p_period='all'
     union all
-    select player_id,hero,floor,win,score,finished_at,ascension from weekly
+    select player_id,hero,floor,win,score,finished_at,ascension,loadout from weekly
   ), top_list as (
     select c.*,p.nickname,p.verified,p.true_ending,p.peak,coalesce(p.fingerprint=v_fingerprint,false) as me
     from candidates c join public.players p using(player_id)
@@ -369,11 +423,17 @@ begin
   )
   select coalesce(jsonb_agg(jsonb_build_object(
       'name',nickname,'hero',hero,'floor',floor,'win',win,'score',score,'me',me,'verified',verified,
-      'crown',true_ending,'peak',peak,'ascension',ascension
+      'crown',true_ending,'peak',peak,'ascension',ascension,'loadout',loadout
     ) order by score desc,finished_at,player_id),'[]'::jsonb)
   into v_items from top_list;
   return jsonb_build_object('date',to_char(v_today,'YYYY-MM-DD'),'items',v_items);
 end;
+$$;
+
+-- Совместимость с предыдущим именем внутренней функции.
+create or replace function private.spire_board(p_period text, p_player_key text, p_verified boolean)
+returns jsonb language sql stable set search_path = '' as $$
+  select private.spire_leaderboard(p_period,p_player_key,p_verified);
 $$;
 
 -- Только эти функции опубликованы через /rest/v1/rpc/. Статус проверки задаётся самой функцией.
@@ -389,12 +449,12 @@ $$;
 
 create or replace function public.get_leaderboard(p_period text default 'day',p_player_key text default null)
 returns jsonb language sql stable security definer set search_path = '' as $$
-  select private.spire_board(p_period,p_player_key,false);
+  select private.spire_leaderboard(p_period,p_player_key,false);
 $$;
 
 create or replace function public.get_telegram_leaderboard(p_period text,p_player_key text)
 returns jsonb language sql stable security definer set search_path = '' as $$
-  select private.spire_board(p_period,p_player_key,true);
+  select private.spire_leaderboard(p_period,p_player_key,true);
 $$;
 
 create or replace function public.keepalive()
@@ -405,7 +465,7 @@ $$;
 
 revoke all on function private.spire_number(jsonb,text,bigint,bigint), private.spire_daily_hero(bytea),
   private.spire_fingerprint(text,boolean), private.spire_submit(text,jsonb,boolean,text),
-  private.spire_board(text,text,boolean),
+  private.spire_board(text,text,boolean), private.spire_leaderboard(text,text,boolean), private.spire_loadout(jsonb),
   public.submit_run_score(text,jsonb), public.get_leaderboard(text,text), public.keepalive(),
   public.submit_telegram_score(text,text,jsonb), public.get_telegram_leaderboard(text,text)
   from public, anon, authenticated, service_role;

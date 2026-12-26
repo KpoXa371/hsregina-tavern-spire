@@ -67,7 +67,7 @@ test('Бастион переносит только остаток блока. 
   assert.equal(b.block,8)
   b.status.dex=2
   const next=cardInfo('rampart',s)
-  assert.match(next.desc,/\+10 блока/)
+  assert.match(next.desc,/\+10 Блока/)
   assert.match(next.desc,/Всем 15 урона/)
   const hp=foe(s).hp
   cast(s,'rampart')
@@ -117,7 +117,7 @@ test('Бесплатные карты разгоняют напряжение в
   const b=s.battle
   cast(s,'staticLoop')
   for(let k=1;k<=3;k++){
-    assert(cardInfo('dagger',s).desc.includes('Разряд '+k+' всем'))
+    assert(cardInfo('dagger',s).desc.includes('Разряд наносит всем '+k+' урона'))
     const fx=cast(s,'dagger')
     assert(fx.some(e=>e.type==='lightning'&&e.value===k))
   }
@@ -169,13 +169,13 @@ test('Огранка растёт с +1/+1 до +4/+4. Реактор трати
   const s=setup('alchemist')
   const b=s.battle
   cast(s,'cut')
-  assert.equal(cardInfo('gem',s).desc,'Сила 2. Ловкость 2. +4 блока. Сжигание.')
+  assert.equal(cardInfo('gem',s).desc,'+2 Силы. +2 Ловкости. +4 Блока. Сжигание.')
   cast(s,'crystal')
-  assert.equal(cardInfo('gem',s).desc,'Сила 4. Ловкость 4. +4 блока. Сжигание.')
+  assert.equal(cardInfo('gem',s).desc,'+4 Силы. +4 Ловкости. +4 Блока. Сжигание.')
   cast(s,'prism');cast(s,'gem')
   assert.equal(b.status.str,4)
   assert.equal(b.status.dex,4)
-  assert.match(cardInfo('gem',s).desc,/Сила 5/)
+  assert.match(cardInfo('gem',s).desc,/\+5 Силы/)
   b.status.shield=1
   cast(s,'briarSong')
   const hp=s.hp
@@ -306,13 +306,13 @@ const deal=(s,...ids)=>{
  return b
 }
 const use=(s,index=0,choice)=>act(s,{type:'play',index,target:0,choice})
-test('Сцены Шпиля и Золотой Флот · 86 карт с артом, словарём и прогнозом обеих версий',()=>{
+test('Сцены Шпиля и Золотой Флот · 91 карта с артом, словарём и прогнозом обеих версий',()=>{
  const original=Object.keys(buildEffects).filter(id=>CARDS[id])
  const fleet=Object.values(arsenal).filter(c=>c.hero==='pirate').map(c=>c.id)
- assert.equal(original.length,50)
- assert.equal(fleet.length,36)
+ assert.equal(original.length,54)
+ assert.equal(fleet.length,37)
  const ids=[...original,...fleet]
- assert.equal(new Set(ids).size,86)
+ assert.equal(new Set(ids).size,91)
  assert.equal(new Set(ids.map(id=>CARDS[id].build)).size,24)
  const art=new Set()
  for(const hero in HEROES){
@@ -345,6 +345,30 @@ test('Сцены Шпиля и Золотой Флот · 86 карт с арт�
    }
  }
 })
+test('Текст карты показывает число шагов и зарядов, а теги поясняют особые случаи',()=>{
+ const desc=(id,gold=false)=>cardInfo({id,gold}).desc
+ for(const [id,base,star] of [
+  ['circuitRun','1 дополнительный шаг','2 дополнительных шага'],
+  ['retort','4 Шипа','6 Шипов'],
+  ['emp','на 1 ход','на 2 хода'],
+  ['longLeap','1 прыжок','2 прыжка'],
+  ['funeralPyre','1 раз','2 раза'],
+  ['reserveCell','2 карты','3 карты']
+ ]){
+  assert(desc(id).includes(base),desc(id))
+  assert(desc(id,true).includes(star),desc(id,true))
+ }
+ assert.match(desc('doubleWall'),/Удваивает.*Блок.*3 Блока.*4 урона/)
+ assert.match(desc('vaultRam'),/не тратя его/)
+ assert.doesNotMatch(desc('sixStars'),/Дешевеет/)
+ assert.match(desc('tapUp'),/Дешевеет/)
+ assert.doesNotMatch(desc('dueNow'),/следующего хода/)
+ assert.match(terms.soulChoir.desc,/ходу врага.*следующего хода/)
+ assert.match(terms.moduleFusion.desc,/не хватает.*щитовые/)
+ for(const {desc,example} of Object.values(buildEffects)){
+  assert.doesNotMatch(desc+example,/undefined|NaN|#|\.\.|\bN\b/)
+ }
+})
 test('Таверна · выбор карты не тратит энергию до подтверждения. Уровень меняет цену, стол и редкость раскопок',()=>{
  const s=setup(),b=deal(s,'signetMark','guard','tapUp','houseDraft')
  b.triplets.guard=1
@@ -374,7 +398,7 @@ test('Крепость, рикошет и скидки · показанный �
  const s=setup(),b=deal(s,'doubleWall','burnish','guard')
  b.block=9;b.status.dex=2;b.status.weak=1;foe(s).status.vuln=1
  const v=cardInfo(b.hand[0],s)
- assert.match(v.desc,/14 блока.*30 урона/)
+ assert.match(v.desc,/14 Блока.*30 урона/)
  use(s)
  assert.equal(b.block,23);assert.equal(foe(s).hp,4970)
  use(s)
@@ -549,7 +573,7 @@ test('Забрало вызывает импульс после слияния, 
  b.drones=[{type:'attack',power:5},{type:'shield',power:3}]
  const snapshot=structuredClone(s)
  assert.equal(forecast(s,0)[0].damage,8)
- assert.match(cardInfo(b.hand[0],s).desc,/Импульс сразу · 8 урона/)
+ assert.match(cardInfo(b.hand[0],s).desc,/Сразу наносит 8 урона/)
  assert.deepEqual(s,snapshot)
  const hp=foe(s).hp
  flashed(s,use(s),'weldMask')
@@ -563,7 +587,7 @@ test('Забрало вызывает импульс после слияния, 
  end(s)
  assert.equal(b.energy,6)
  b.drones=[{type:'shield',power:2},{type:'shield',power:4}]
- assert.match(cardInfo('moduleFusion',s).desc,/Импульс сразу · 6 Блока/)
+ assert.match(cardInfo('moduleFusion',s).desc,/Сразу даёт 6 Блока/)
  flashed(s,cast(s,'moduleFusion'),'weldMask')
  assert.equal(b.block,6)
 })

@@ -308,9 +308,8 @@ nav button:nth-child(2) .ico{color:#ffd651}
 .endbtn{font-size:14px;width:auto;min-height:42px;padding:0 14px;font-weight:750;border-radius:13px}
 .hand{display:flex;align-items:center;justify-content:center;position:relative;height:clamp(128px,21dvh,193px);flex:none;overflow:visible}
 .handcard{position:absolute;touch-action:none;width:23cqw;left:calc(50% + var(--dx));z-index:var(--z);top:50%;
- transform:translate(-50%,calc(-51% + var(--dy))) rotate(var(--rot));border-radius:11px}
+ transform:translate(-50%,calc(-51% + var(--dy) + var(--dip,0px))) rotate(var(--rot));border-radius:11px}
 .handcard.chosen{z-index:25;transform:translate(-50%,-61%) scale(1.055);box-shadow:0 0 19px #ffdc67}
-.handcard.tired .card{filter:saturate(.34) brightness(.77)}
 .handcard.chosen .card{outline:2px solid #ffe57e;outline-offset:1px}
 .piles{justify-content:space-between;position:relative;z-index:3;flex:none;padding:0 13px 5px;background:linear-gradient(transparent,#0b0716 40%)}
 .piles button{min-height:38px;font-size:12px;gap:6px;color:#d5c7ef}
@@ -478,9 +477,44 @@ progress::-webkit-progress-value{background:linear-gradient(90deg,#9b56f2,#ffc35
 .listcard.upgraded:after{content:'';position:absolute;inset:3px;border:1px solid #ffdc64;border-radius:10px 13px 13px 10px;pointer-events:none}
 .card.golden .card-title,.listcard.upgraded b{color:#edff94;text-shadow:0 1px 2px #221315}
 .card.golden .card-desc,.listcard.upgraded small{color:#caffb3}
-.handcard.tired .card{filter:brightness(.85)}
 .card:is(.curse,.burnt-status) .illustration{filter:saturate(.6) sepia(.25)}
 .card:is(.curse,.burnt-status) .card-title{color:#ffadad}
+.rowplay .goldBtn:disabled{
+ filter:none;opacity:1;color:#ffb5c1;font-size:clamp(11px,3.1cqw,13px);
+ background:#32182a;border-color:#92405a;box-shadow:none
+}
+.rowplay .goldBtn:disabled:after{display:none}
+.rowplay .targetprompt.unavailable{color:#ffb5c1}
+.triplet-badge{
+ position:absolute;z-index:4;right:4px;top:5px;border:1px solid #fff2a1;border-radius:6px;padding:1px 3px;
+ background:#ffcf53;color:#321924;font:800 11px/1.1 Inter,sans-serif;box-shadow:0 1px 3px #100c1e
+}
+/* Обесцвечиваем только оформление. Цена и изменившиеся числа остаются цветными.
+   Серебристый кант показывает выбор для осмотра, без свечения готовой атаки. */
+.handcard.tired .triplet-badge{background:#d3d4dc;border-color:#fbfbff;color:#23232d}
+.handcard.tired{--dip:clamp(0px,5dvh - 35px,3px)}
+.handcard.tired .card{
+ --edge:#757682;--glint:#c3c4cf;--bed:#383941;--night:#14151b;
+ --split:linear-gradient(transparent,transparent);
+ border-color:var(--edge);outline:none;box-shadow:inset 0 0 0 1px #121319,0 3px 4px #0e091bb3
+}
+.handcard.tired:is(.chosen,.aim-source){box-shadow:none;outline:none}
+.handcard.tired:is(.chosen,.aim-source) .card{outline:2px solid #d5d9e3;outline-offset:1px}
+.handcard.tired .card-foil,.handcard.tired .card.epic:before{display:none}
+.handcard.tired .golden:after{box-shadow:inset 0 0 0 1px #a0a5b484}
+.handcard.tired .card :is(.illustration,.crest){filter:grayscale(1) brightness(.66)}
+.handcard.tired .stone{filter:none;--stone:#80828d;--shade:#484a54;--glint:#c5c6cf}
+.handcard.tired .card .card-title{color:#efeff5;text-shadow:none}
+.handcard.tired .card .card-desc{color:#dedee7}
+.handcard.tired .live-num{text-shadow:none}
+.handcard.tired .pip{
+ color:#fff;background:radial-gradient(ellipse at top,#696c7c,#252733 90%);border-color:#b9bbc9;
+ box-shadow:0 1px 3px #100c1e;text-shadow:0 1px 2px #160619;z-index:4
+}
+.handcard.tired.no-mana .pip{
+ background:radial-gradient(ellipse at 42% 5%,#f24151,#a40c31 60%,#610d28);
+ border-color:#ff9b9f;box-shadow:0 0 0 1px #5d0c28,0 2px 3px #160a18
+}
 .thumbnail .stone{bottom:1px}
 .thumbnail .crest{width:68%;top:-8px}
 @media(prefers-reduced-motion:reduce){.card-foil{display:none}}

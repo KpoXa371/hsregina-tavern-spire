@@ -1,6 +1,11 @@
+import {form} from './words.mjs'
+
 // Монеты Лавки живут в походе, Дублоны и заряженные орудия — только в бою.
 const cargo=['hiddenStash','flareGun','spareDagger','sparePlanks']
-export const coin=n=>n+' '+(n%100>=11&&n%100<=14?'Дублонов':n%10===1?'Дублон':n%10>=2&&n%10<=4?'Дублона':'Дублонов')
+export const coin=n=>n+' '+form(n,'Дублон','Дублона','Дублонов')
+const cards=n=>n+' '+form(n,'карту','карты','карт')
+const barrels=n=>n+' '+form(n,'бочку','бочки','бочек')
+const shots=n=>n+' '+form(n,'залп','залпа','залпов')
 const caliber=b=>7+(b.status.salvo||0)
 export const trophyGold=b=>Math.min(12,Math.floor((b.earnedDoubloons||0)/3))
 export const powderDamage=(b,mult=1)=>5*(b.kegs||0)*mult
@@ -34,34 +39,40 @@ export function pirateBonus(b,k){
 }
 export function pirateText(k,n,b){
  switch(k){
-  case 'doubloons':return '+'+coin(n)
-  case 'smuggling':return n===1?'Купите Контрабанду за 1 Дублон':'Купите до двух карт Контрабанды по 1 Дублону'
-  case 'goldMarket':return 'Купите до '+n+' карт Контрабанды ★ по 1 Дублону'
-  case 'bribeCrew':return 'За 2 Дублона ещё +1 энергия'
-  case 'cashback':return 'Первая покупка в ход даёт 1 энергию и добор '+n
-  case 'plunder':return 'Первая атака хода даёт ещё '+coin(n)
-  case 'paidShot':return n+' урона. Потратьте до 3 Дублонов на +3 за каждый'
-  case 'stripArmor':return 'Снять до '+n+' блока цели'
-  case 'scatterShot':return 'Всем '+n+' урона. Потратьте до 3 Дублонов на +2 всем за каждый'
-  case 'fireGuns':return n===1?'Залп за 2 Дублона':'До двух залпов по 2 Дублона'
-  case 'salvo':return 'Залпы наносят на '+n+' больше'
-  case 'spentShot':return 'Всем '+n+' урона и по 1 за каждый потраченный в бою Дублон'
-  case 'paidArmor':return n+' блока. Потратьте до 3 Дублонов на +3 за каждый'
-  case 'salvoWave':return 'Всем '+n+' урона и ещё по 5 за каждый залп'
-  case 'seize':return 'Украсть до '+n+' блока'
-  case 'flurry':return 'Три удара по '+n
-  case 'disarm':return 'Украсть до '+n+' Силы'
-  case 'raid':return 'Каждая вторая атака хода даёт '+n+' Силы'
-  case 'plank':return n+' урона. Вдвое больше по Слабости или Уязвимости'
-  case 'twinHooks':return 'Два удара по '+n+'. Каждый на 3 сильнее за атаку этого хода'
-  case 'kegs':return (n===1?'1 бочка бьёт':n+' бочки бьют')+' всех на '+5*n+' в конце хода'
-  case 'detonate':return b?.kegs?'Взрыв бочек на '+powderDamage(b,n)+' всем':'Взорвите все бочки с уроном ×'+n
-  case 'kegFuse':return 'Первый навык хода даёт '+(n===1?'бочку':n+' бочки')
-  case 'flagGuard':return n+' блока и ещё 3 за каждый залп'
-  case 'buyShield':return 'За 2 Дублона получите Божественный щит'
-  case 'flagship':return 'Сразу и в начале хода получите '+n+' бочки'
-  case 'kegImpact':return n+' урона и ещё 4 за бочку'
-  case 'bulwark':return 'Каждый залп даёт '+n+' блока'
+  case 'doubloons':return 'Даёт '+coin(n)
+  case 'smuggling':case 'goldMarket':{
+   if(b&&!b.doubloons)return 'Для покупки Контрабанды нужен Дублон'
+   if(n===1)return 'Тратит 1 Дублон на случайную карту Контрабанды. Её можно сыграть бесплатно'
+   return 'Покупает до '+n+' случайных карт Контрабанды'+(k==='goldMarket'?' ★':'')+' по 1 Дублону. Каждую можно сыграть бесплатно'
+  }
+  case 'bribeCrew':return b&&b.doubloons<2?'Для дополнительной энергии нужно 2 Дублона':'Если есть 2 Дублона, меняет их на 1 энергию'
+  case 'cashback':return 'При первой покупке Контрабанды за ход вы получаете 1 энергию и берёте '+cards(n)
+  case 'plunder':return 'Первая атака каждого хода приносит ещё '+coin(n)
+  case 'paidShot':return n+' урона. Тратит до 3 Дублонов и добавляет по 3 урона за каждый'
+  case 'stripArmor':return 'Снимает у врага до '+n+' Блока'
+  case 'scatterShot':return 'Всем по '+n+' урона. Тратит до 3 Дублонов. Каждый добавляет по 2 урона всем врагам'
+  case 'fireGuns':
+   if(b&&b.doubloons<2)return 'Для залпа нужно 2 Дублона'
+   return n===1?'Если есть 2 Дублона, тратит их на Бортовой залп':'Даёт до '+n+' Бортовых залпов, тратя по 2 Дублона на каждый'
+  case 'salvo':return 'Каждый Бортовой залп наносит на '+n+' урона больше'
+  case 'spentShot':return 'Всем по '+n+' урона и ещё по 1 за каждый потраченный в этом бою Дублон'
+  case 'paidArmor':return 'Даёт '+n+' Блока. Тратит до 3 Дублонов и добавляет по 3 Блока за каждый'
+  case 'salvoWave':return 'Всем по '+n+' урона и ещё по 5 за каждый Бортовой залп с начала боя'
+  case 'seize':return 'Крадёт у врага до '+n+' Блока'
+  case 'flurry':return 'Наносит три удара по '+n+' урона'
+  case 'disarm':return n===1?'Крадёт у врага 1 единицу Силы':'Крадёт у врага до '+n+' единиц Силы'
+  case 'raid':return 'Каждая вторая атака за ход повышает вашу Силу на '+n
+  case 'plank':return n+' урона. Если у врага есть Слабость или Уязвимость, удар вдвое сильнее'
+  case 'twinHooks':return 'Два удара по '+n+' урона. Каждая предыдущая атака в этом ходу усиливает оба удара на 3'
+  case 'kegs':return 'Даёт '+barrels(n)+'. В конце хода взрыв наносит всем врагам по 5 урона за бочку'
+  case 'detonate':return b?.kegs?'Сразу взрывает все бочки и наносит каждому врагу '+powderDamage(b,n)+' урона':
+    'Сразу взрывает все бочки и наносит всем врагам по '+5*n+' урона за бочку'
+  case 'kegFuse':return 'Первый навык каждого хода даёт '+barrels(n)
+  case 'flagGuard':return 'Даёт '+n+' Блока и ещё 3 за каждый Бортовой залп с начала боя'
+  case 'buyShield':return b&&b.doubloons<2?'Для Божественного щита нужно 2 Дублона':'Если есть 2 Дублона, тратит их на Божественный щит'
+  case 'flagship':return 'Даёт '+barrels(n)+' сразу и ещё столько же в начале каждого вашего хода'
+  case 'kegImpact':return n+' урона и ещё 4 за каждую бочку, включая новую'
+  case 'bulwark':return 'Каждый Бортовой залп даёт вам '+n+' Блока'
  }
 }
 
@@ -236,44 +247,45 @@ export function pirateBrief(c,b,steps,values,invoice,sash=false){
  const count=invoice?.cost||0
  const guns=invoice?.shots||0
  const price=count?' за '+coin(count):''
- const barrels=n===1?'1 бочка':n+' бочки'
+ const gunsText=guns===1?'. Залп':guns?'. '+shots(guns):''
  const first=!b.attacks?1+(b.status.plunder||0)+Number(sash):0
  switch(c.id){
   case 'pirateStrike':return line(live(),' урона',first?'. +'+coin(first):'')
-  case 'pirateGuard':return line(live(),' блока')
+  case 'pirateGuard':return line(live(),' Блока')
   case 'prizeRaid':return line(live(),' урона. +',coin(m+first))
-  case 'pocketMarket':return line(live(),' блока. Контрабанда',price||' за Дублоны')
-  case 'bribe':return line('Добор ',n,'. За 2 Дублона +1 энергия')
-  case 'treasureChart':case 'rumTrade':case 'hiddenStash':return line('+',coin(n),'. Добор ',m)
-  case 'quartermaster':return line('Первая покупка в ход даёт 1⚡ и добор ',n)
+  case 'royalCache':return line(live(),' Блока. ',count?'Контрабанда ★ ×'+count:'Нет покупки')
+  case 'pocketMarket':return line(live(),' Блока. ',count?'Контрабанда'+price:'Без Контрабанды')
+  case 'bribe':return line('Возьмите ',cards(n),count?'. +'+invoice.energy+'⚡'+price:'')
+  case 'treasureChart':case 'rumTrade':case 'hiddenStash':return line('+',coin(n),'. Возьмите ',cards(m))
+  case 'quartermaster':return line('За первую покупку в ход +1⚡ и ',n,form(n,' карта',' карты',' карт'))
   case 'luckyPurse':return line('За первую атаку хода +',coin(n))
-  case 'smugglersCove':return line('До ',n,' карт Контрабанды ★ по 1 Дублону')
-  case 'roundShot':return line(live(),' урона',price,guns?'. Залп':'')
-  case 'chainShot':return line('Снять до ',n,' блока. ',live(1),' урона')
-  case 'grapeshot':return line('Всем ',live(),' урона',price,guns?'. Залп':'')
-  case 'powderCharge':return line('Всем ',live(),' урона. ',guns>1?guns+(guns>=5?' залпов':' залпа'):'Залп',price||' за 2 Дублона')
+  case 'smugglersCove':return line(count?'Контрабанда ★'+price:'Нужен Дублон на Контрабанду ★')
+  case 'roundShot':return line(live(),' урона',price,gunsText)
+  case 'chainShot':return line('Снимает до ',n,' Блока. ',live(1),' урона')
+  case 'grapeshot':return line('Всем ',live(),' урона',price,gunsText)
+  case 'powderCharge':return line('Всем ',live(),' урона. ',guns?shots(guns)+price:'Без залпов')
   case 'guncrew':return line('Залпы сильнее на ',n,'. +',coin(m))
   case 'mortarVolley':return line('Всем ',live(),' урона с учётом трат')
-  case 'ironclad':return line(live(),' блока',price,guns?'. Залп':'')
-  case 'seaStorm':return line('Всем ',live(),' урона. +5 за залп')
+  case 'ironclad':return line(live(),' Блока',price,gunsText)
+  case 'seaStorm':return line('Всем ',live(),' урона с учётом залпов')
   case 'flareGun':return line('Всем ',live(),' урона и Слабость ',m)
-  case 'hookSwipe':return line('Украсть до ',n,' блока. ',live(1),' урона')
+  case 'hookSwipe':return line('Крадёт до ',n,' Блока. ',live(1),' урона')
   case 'cutlassDance':return line('Три удара по ',live())
-  case 'ropeSwing':return line(live(),' урона. Добор ',m)
-  case 'deckDuel':return line('Украсть до ',n,' Силы. ',live(1),' урона')
-  case 'redFlag':return line('За каждую 2-ю атаку хода +',n,' Силы')
+  case 'ropeSwing':return line(live(),' урона. Возьмите ',cards(m))
+  case 'deckDuel':return line('Крадёт ',n===1?'1':'до '+n,' Силы. ',live(1),' урона')
+  case 'redFlag':return line('За каждую 2-ю атаку хода +',n,' к Силе')
   case 'plankWalk':return line(live(),' урона. ×2 по слабым или уязвимым')
-  case 'boardingParty':return line('Два удара по ',live(),'. +3 за атаку хода')
+  case 'boardingParty':return line('Бьёт дважды по ',live(),' с учётом атак')
   case 'captainsMark':return line('Слабость ',n,', Уязвимость ',m,'. +2 Дублона')
   case 'spareDagger':return line('Два удара по ',live())
-  case 'powderKeg':return line(live(1),' блока. ',barrels,' на ',5*n,' всем')
-  case 'fireTrail':return line(live(),' урона. ',b.kegs?'Взрыв на '+powderDamage(b,m)+' всем':'Взрыв бочек ×'+m)
-  case 'signalFlags':return line('За первый навык хода +',barrels)
-  case 'deckArmor':return line(live(),' блока. +3 за залп')
-  case 'repairCrew':return line(live(),' блока. Щит за 2 Дублона')
-  case 'goldenFleet':return line(barrels,' сразу и каждый ход')
+  case 'powderKeg':return line(live(1),' Блока. ',n,' бочки бьют всех на ',5*n)
+  case 'fireTrail':return line(live(),' урона. ',b.kegs?'Взрыв бьёт всех на '+powderDamage(b,m):'Взрыв бочек ×'+m)
+  case 'signalFlags':return line('Первый навык хода даёт ',barrels(n))
+  case 'deckArmor':return line(live(),' Блока с учётом залпов')
+  case 'repairCrew':return line(live(),' Блока. ',count?'Щит'+price:'Не хватит на щит')
+  case 'goldenFleet':return line(n,' бочки сразу и каждый ход')
   case 'barrelRoll':return line('1 бочка. ',live(1),' урона с учётом бочек')
-  case 'admiralOrder':return line('Каждый залп даёт ',n,' блока')
-  case 'sparePlanks':return line(live(),' блока и 1 бочка')
+  case 'admiralOrder':return line('Каждый залп даёт ',n,' Блока')
+  case 'sparePlanks':return line(live(),' Блока и 1 бочка')
  }
 }

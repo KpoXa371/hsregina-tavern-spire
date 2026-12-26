@@ -87,6 +87,28 @@ test('Идентификатор и ник берутся только из по
   assert.equal(calls[2].params.p_username,null)
 })
 
+test('Сборка забега доходит до SQL и возвращается с результатом каждого рейтинга', async () => {
+  const initData = signed()
+  const loadout = {build:'broadside',deckSize:18,cards:[{id:'paidShot',gold:true,triplet:false}],relics:['brassFuse']}
+  const p_run = {hero:'pirate',score:420,loadout}
+  assert.equal((await post({initData,p_run})).status,200)
+  assert.deepEqual(calls[0].params.p_run.loadout,loadout)
+  const items = [{...p_run,name:'@spire_member'},{hero:'keeper',score:140,loadout:null}]
+  globalThis.fetch = async (url,{body}) => {
+    assert.equal(url.pathname,'/rest/v1/rpc/get_telegram_leaderboard')
+    return Response.json({period:JSON.parse(body).p_period,items})
+  }
+  for(const p_period of ['day','week','all']){
+    const result = await post({initData,p_period})
+    assert.equal(result.status,200)
+    assert.deepEqual(await result.json(),{period:p_period,items})
+  }
+  globalThis.fetch = async () => Response.json({code:'PT400',message:'Некорректная сборка.'},{status:400})
+  const bad = await post({initData,p_run:{...p_run,loadout:{...loadout,cards:[null]}}})
+  assert.equal(bad.status,400)
+  assert.equal((await bad.json()).code,'PT400')
+})
+
 test('Новый серверный ключ не передаётся в Bearer или в ответе клиенту', async () => {
   const secret = 'sb_secret_' + randomBytes(32).toString('hex')
   config.SUPABASE_SECRET_KEYS = JSON.stringify({default:secret})

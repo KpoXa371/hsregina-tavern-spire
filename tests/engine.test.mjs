@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createRun,act,available,canShard,canChoose,canPlay,intent,cardInfo,score,makeMap,HEROES,CARDS,EVENTS,POTIONS,RELICS,ENEMIES,STATUS} from '../docs/js/engine.mjs'
+import {createRun,act,available,potionSlots,canShard,canChoose,canPlay,intent,cardInfo,score,makeMap,HEROES,CARDS,EVENTS,POTIONS,RELICS,ENEMIES,STATUS} from '../docs/js/engine.mjs'
 import {decide,decideSecret} from './simulate_balance.mjs'
 import {secretSeeds} from './secret-seeds.mjs'
 
@@ -129,10 +129,11 @@ test('Срабатывают все реликвии, включая магаз�
   check(bells,{type:'end'})
   assert.equal(rat.hp,72)
   assert.ok(seen.has('bell')&&seen.has('glassBell'))
-  for(const id of ['anvil','ruby']){
+  for(const id of ['anvil','ruby','potionBag']){
     const s=run()
     s.phase='shop';s.shop={items:[{type:'relic',id,price:1,sold:false}]}
     check(s,{type:'buy',index:0})
+    if(id==='potionBag')assert.equal(s.potions.length,2)
     if(id==='ruby')assert.equal(s.hp,HEROES.keeper.hp+10)
     if(id==='anvil')assert.equal(s.deck.filter(c=>c.gold).length,2)
   }
@@ -217,7 +218,7 @@ test('Все ветки и варианты событий, траты и дох
         assert.ok(s.event.outcome)
         outcomes.add(s.event.outcome)
         assert.ok(!canChoose(s,index))
-        assert.ok(s.hp>0&&s.gold>=0&&s.potions.length<=3)
+        assert.ok(s.hp>0&&s.gold>=0&&s.potions.length<=potionSlots(s))
         act(s,{type:'continue'})
         assert.equal(s.phase,'map')
         finite(s)
@@ -251,9 +252,15 @@ test('Матрица карты, детерминизм суточных наг�
       act(state,{type:'leave'})
     }
     assert.equal(s.gold,t.gold)
-    t.relics.push('ring','needle','kettle')
-    node(s,'shop');node(t,'shop')
-    assert.deepEqual(s.shop.items.map(x=>x.id),t.shop.items.map(x=>x.id))
+    node(s,'shop')
+    const relics=state=>state.shop.items.filter(x=>x.type==='relic')
+    const [taken]=relics(s)
+    t.relics.push(taken.id)
+    node(t,'shop')
+    const stock=state=>state.shop.items.map(x=>x.type==='relic'?x.type:x.id)
+    assert.deepEqual(stock(s),stock(t))
+    assert.equal(relics(t).length,2)
+    assert(relics(t).every(x=>!x.sold&&!t.relics.includes(x.id)))
   }
 })
 
@@ -274,7 +281,7 @@ test('Триплет, разряд, самоцветы, магнетизм, пе
     }else if(hero==='alchemist'){
       assert.ok(b.hand.some(c=>c.id==='gem'))
       const block=b.block
-      const bonus=Number(cardInfo('gem',s).desc.match(/\+(\d+) блока/)[1])
+      const bonus=Number(cardInfo('gem',s).desc.match(/\+(\d+) Блока/)[1])
       withCard(s,card('gem'))
       assert.equal(b.status.str,1)
       assert.equal(b.status.dex,1)

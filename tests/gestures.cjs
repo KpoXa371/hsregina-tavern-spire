@@ -6,16 +6,17 @@ module.exports=async function gestures(open,snap){
  const p=await open(390,844)
  const client=await p.context().newCDPSession(p)
  const tap=cmd=>p.locator('[data-a="'+cmd+'"]').first().tap()
- const ready=()=>p.waitForFunction(()=>!document.querySelector('#game').inert)
+ const ready=()=>p.waitForFunction(()=>!!document.querySelector('.battle')&&!document.querySelector('#game').inert&&!document.querySelector('.dealt-back'))
  const read=()=>p.evaluate(()=>JSON.parse(localStorage['spire.game.v2.guest']).run)
  const start=async s=>{
   await p.evaluate(run=>{
    const k='spire.game.v2.guest',profile=JSON.parse(localStorage[k])
    profile.run=run
    profile.story.current=null
+   profile.profile.tutorial={seen:[],skipped:true}
    localStorage[k]=JSON.stringify(profile)
   },s)
-  await p.reload();await p.waitForSelector('.battle')
+  await p.reload();await ready()
  }
  const s=createRun({seed:'gesture-2',runId:'ui-2',hero:'keeper',date:'2026-01-03'})
  act(s,{type:'node',id:'a1f1x0'})
@@ -157,7 +158,7 @@ module.exports=async function gestures(open,snap){
  assert.equal(await value(buff),'10')
  assert.equal(await value('[data-hand="2"] .live-num.up'),'4')
  await tap('select:2')
- assert.match(await value('.actionbar .action-text'),/4 блока/)
+ assert.match(await value('.actionbar .action-text'),/4 Блока/)
  await snap('gem-small',p)
  await tap('cast');await ready()
  await p.waitForFunction(()=>document.querySelector('[data-hand="1"] .live-num.up')?.textContent==='6')

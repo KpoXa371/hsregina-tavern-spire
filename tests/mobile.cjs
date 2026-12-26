@@ -70,7 +70,7 @@ async function run(){
    if(!tour)await p.addInitScript(()=>{
     const skipTour=()=>document.querySelector('.coach [data-a="coachSkip"]')?.click()
     new MutationObserver(records=>{
-     if(records.some(r=>[...r.addedNodes].some(n=>n.classList?.contains('coach'))))requestAnimationFrame(skipTour)
+     if(records.some(r=>r.target.classList?.contains('coach')||[...r.addedNodes].some(n=>n.classList?.contains('coach'))))requestAnimationFrame(skipTour)
     }).observe(document,{subtree:true,childList:true})
    })
    if(intro)await p.addInitScript(()=>{
@@ -115,6 +115,36 @@ async function run(){
    await page.screenshot({path:out+'/'+name+'.png'})
   }
   const only=process.argv.slice(2).find(arg=>arg.endsWith('-only'))
+  if(!only||only==='--manual-only')await require('./manual.cjs')(open,snap)
+  if(only==='--manual-only'){
+   assert.deepEqual(failures,[])
+   console.log('Six hero manuals, full potion belts, shop and event passed')
+   return
+  }
+  if(!only||only==='--features-only')await require('./features.cjs')(open,snap)
+  if(only==='--features-only'){
+   assert.deepEqual(failures,[])
+   console.log('Revival, haptics, leaderboard and inspection at 390×844 passed')
+   return
+  }
+  if(!only||only==='--rarity-only')await require('./rarity.cjs')(open,snap)
+  if(only==='--rarity-only'){
+   assert.deepEqual(failures,[])
+   console.log('Boss and elite rewards, shop tiers and legendary inspection at 390×844 passed')
+   return
+  }
+  if(!only||only==='--draft-only')await require('./draft.cjs')(open,snap)
+  if(only==='--draft-only'){
+   assert.deepEqual(failures,[])
+   console.log('Synergy draft, reward and shop at 390×844 passed')
+   return
+  }
+  if(!only||only==='--hand-only')await require('./hand.cjs')(open,snap)
+  if(only==='--hand-only'){
+   assert.deepEqual(failures,[])
+   console.log('Hand availability, prices and card inspection passed')
+   return
+  }
   if(only==='--transfer-only'){
    await transfer(browser,snap,failures)
    assert.deepEqual(failures,[])
@@ -453,6 +483,8 @@ async function transfer(browser,snap,failures){
  const tap=name=>a.locator('[data-a="'+name+'"]').first().tap()
  await tap('skip');await tap('hero:chrono');await tap('normal')
  await toChoices(a);await tap('reply:1');await tap('advance');await tap('coachSkip');await tap('node:a1f1x0')
+ await a.waitForSelector('.coach[data-step="hero:chrono:1"]')
+ await tap('coachSkip')
  await tap('select:0')
  await a.evaluate(()=>window.pressBack())
  await tap('end')

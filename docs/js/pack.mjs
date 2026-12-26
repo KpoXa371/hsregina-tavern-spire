@@ -1,3 +1,5 @@
+import {form} from './words.mjs'
+
 // Духи живут в данных боя. У каждого собственный sid, который остаётся прежним при Перерождении.
 export const spirits={
   wolf:{name:'Призрачный Волк',hp:9,power:12},
@@ -14,39 +16,55 @@ export const spiritPower=(b,d)=>spirits[d.kind].power*(d.gold&&!d.fused?2:1)+
   (['wolf','phoenix'].includes(d.kind)?(b.status.packPower||0)+d.bonus:0)
 export const spiritHp=(b,kind,n=1,gold=false)=>spirits[kind].hp*(gold?2:1)+n-1+(b?.status.packWard||0)+(b?.growth||0)
 export const huntPower=(b,d)=>b.huntBase+(b.status.packPower||0)+d.bonus+(d.gold?5:0)+(b.status.goldDen||0)*(b.pack?.filter(x=>x.gold).length||0)
+const summonNames={wolf:'Призрачного Волка',frog:'Прыгучего Духа',phoenix:'Пепельного Феникса',bear:'Костяного Медведя'}
 export function spiritInfo(b,d){
   const n=spiritPower(b,d), times=leaps(d)
   const base={
-    wolf:'Бьёт первую доступную цель на '+n+', затем +1 к Силе Стаи.',
-    phoenix:'Наносит всем врагам '+n+' урона.',
-    bear:'Даёт '+n+' Блока и '+(d.gold&&!d.fused?4:2)+' Шипа.',
+    wolf:'Наносит первому доступному врагу '+n+' урона и повышает Силу Стаи на 1.',
+    phoenix:'Наносит каждому врагу '+n+' урона.',
+    bear:'Даёт вам '+n+' Блока и '+(d.gold&&!d.fused?4:2)+' Шипа.',
     frog:''
   }
-  return [d.fused?'Хрип ×2 до Эха.':'',d.spring?'При возврате +'+d.spring+' ХП и атаки.':'',base[d.kind],times?'Прыжки ×'+times+'. Каждый даёт соседу +'+(d.kind==='frog'?n:2)+' ХП и передаёт прыгающий Хрип (до 8).':''].filter(Boolean).join(' ')
+  const details=[]
+  if(d.fused)details.push('Слияние удваивает Хрип. Эхо повторяет уже двойной Хрип.')
+  if(base[d.kind])details.push(base[d.kind])
+  if(times){
+    const hp=d.kind==='frog'?n:2
+    details.push(times===1?'Передаёт соседу прыгающий Хрип и даёт ему '+hp+' ХП.':
+      'Передаёт соседу '+times+' '+form(times,'прыгающий Хрип','прыгающих Хрипа','прыгающих Хрипов')+' и даёт ему по '+hp+' ХП за каждый.')
+  }
+  if(d.spring)details.push('При Перерождении дух получит ещё '+d.spring+' ХП и +'+d.spring+' к атаке.')
+  return details.join(' ')
 }
 export function packText(k,n,b){
-  if(calls[k])return spirits[calls[k]].name+' · '+spiritHp(b,calls[k],n)+' ХП'+(k==='callBird'?' и Перерождение':'')
+  if(calls[k]){
+    const kind=calls[k]
+    return 'Призывает '+summonNames[kind]+' с '+spiritHp(b,kind,n)+' ХП'+(k==='callBird'?' и Перерождением':'')
+  }
   switch(k){
-    case 'feign':return 'Хрип ×'+n+' без гибели'
-    case 'chorus':return 'Все Хрипы без гибели'
-    case 'toll':return 'Хрип первого духа без гибели'
-    case 'release':return 'Принести в жертву всю Стаю'
-    case 'leapGift':return 'Духу +'+n+' ХП и прыгающий Хрип'
-    case 'recall':return b?(b.lastSpirit?'Вернуть духа ★ · '+spiritNames[b.lastSpirit]+' · '+spiritHp(b,b.lastSpirit,1,true)+' ХП':'Пока никто не погиб. Призыв Волка · '+spiritHp(b,'wolf')+' ХП'):'Вернуть последнего погибшего духа ★. Если таких нет, призвать Волка'
-    case 'mendPack':return 'Стае +'+n+' ХП'
-    case 'swapFront':return 'В начало строя'
-    case 'allReborn':return 'Перерождение всей Стае'
-    case 'devour':return 'Жертва духа. +2 энергии и добор '+n
-    case 'leapBite':return n+' урона + 3 за каждый прыгающий Хрип'
-    case 'claw':return n+' урона + 2 за каждый Хрип за бой'
-    case 'packBite':return n+' урона + Сила Стаи и 2 за духа'
-    case 'reborn':return 'Дать духу Перерождение'
-    case 'rattleEcho':return 'Эхо Хрипов +'+n+' (до ×3)'
-    case 'packLeader':return 'За Хрип будущим духам +'+n+' ХП и урона'
-    case 'packFury':return 'Каждый ход +'+n+' Силы Стаи'
-    case 'packHatch':return 'Перерождение для '+n+(n===1?' духа':' духов')+' в начале хода'
-    case 'packWard':return 'Будущим духам +'+n+' ХП'
-    case 'soulNet':return 'За Хрип +'+n+' блока'
+    case 'feign':return 'Вызывает Хрип выбранного духа'+(n===1?'':' дважды')+'. Дух остаётся в строю'
+    case 'chorus':return 'Вызывает Хрипы всей Стаи. Все духи остаются в строю'
+    case 'toll':return 'Вызывает Хрип первого духа, не жертвуя им'
+    case 'release':return 'Приносит в жертву всех духов и вызывает их Хрипы'
+    case 'leapGift':return 'Даёт выбранному духу +'+n+' ХП и прыгающий Хрип'
+    case 'recall':
+      if(!b)return 'Возвращает последнего погибшего духа в золотом виде ★. Если никто не погиб, призывает обычного Волка'
+      if(!b.lastSpirit)return 'Пока никто не погиб. Призывает Волка с '+spiritHp(b,'wolf')+' ХП'
+      return 'Возвращает '+summonNames[b.lastSpirit]+' ★ с '+spiritHp(b,b.lastSpirit,1,true)+' ХП'
+    case 'mendPack':return 'Каждый дух получает +'+n+' ХП'
+    case 'swapFront':return 'Ставит его первым в строю'
+    case 'allReborn':return 'Даёт Перерождение всем духам'
+    case 'devour':return 'Приносит выбранного духа в жертву. Вы получаете 2 энергии и берёте '+n+' '+form(n,'карту','карты','карт')
+    case 'leapBite':return n+' урона и ещё 3 за каждый прыгающий Хрип в Стае'
+    case 'claw':return n+' урона и ещё 2 за каждый Хрип, сработавший в этом бою'
+    case 'packBite':return n+' урона. Добавляет к удару Силу Стаи и по 2 урона за каждого духа'
+    case 'reborn':return 'Даёт выбранному духу Перерождение'
+    case 'rattleEcho':return 'Каждый Хрип срабатывает ещё '+n+' '+form(n,'раз','раза','раз')+' (всего до трёх раз)'
+    case 'packLeader':return 'Каждый Хрип даёт всем будущим духам +'+n+' ХП и +'+n+' к атаке'
+    case 'packFury':return 'В начале каждого вашего хода Сила Стаи растёт на '+n
+    case 'packHatch':return 'В начале каждого вашего хода даёт Перерождение '+(n===1?'первому духу':'первым двум духам')+' без этой метки'
+    case 'packWard':return 'Все новые духи получают +'+n+' ХП'
+    case 'soulNet':return 'Каждый Хрип даёт вам '+n+' Блока'
   }
 }
 export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){

@@ -179,6 +179,7 @@ export function burst(fx, buzz){
   if(k==='relic'){
    document.querySelectorAll('[data-relic]').forEach(x=>{if(x.dataset.relic===e.id)x.classList.add('flashed')});continue
   }
+  if(k==='drone'){buzz('medium');continue}
   if(k==='draw')continue
   const spirit=e.target==='pack'
   const dest=spirit?'.spirit-slot[data-spirit="'+e.sid+'"]':e.target==='hero'?'#fighter':'#foe'+Number(e.target)

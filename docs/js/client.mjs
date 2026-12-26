@@ -3,7 +3,8 @@ import {hasCloud,readCloud,writeCloud} from './cloud.mjs'
 import {remote,summary,moscowDay,daily,record,localTop,playerName} from './records.mjs'
 import {heroIds,migrateLadder} from './limits.mjs'
 import {score} from './engine.mjs'
-export {telegram,buzz,nav} from './telegram.mjs'
+import {createHaptics} from './haptics.mjs'
+export {telegram,nav} from './telegram.mjs'
 export {account,persist,restore,save,start,top,syncLabel,refreshDay,board}
 
 const tg=window.Telegram?.WebApp
@@ -27,9 +28,10 @@ const isPreReset=v=>!!(v&&v.updatedAt>=1700000000000&&v.epoch!==SAVE_EPOCH)
 const account={
  version:2,epoch:SAVE_EPOCH,revision:0,updatedAt:0,playerKey:randomHex(32),guest:!user,
  run:null,history:[],queue:[],unlocked:[],profile:{
-  name:nickname,powerSaving:false,runs:0,wins:0,best:0,ascension:0,unlocks:[],cards:[],achievements:[],badges,challenges
+  name:nickname,powerSaving:false,haptics:true,runs:0,wins:0,best:0,ascension:0,unlocks:[],cards:[],achievements:[],badges,challenges
  }
 }
+export const buzz=createHaptics({enabled:()=>account.profile.haptics!==false,app:()=>tg})
 let message=()=>{},refresh=()=>{},cloudTimer,retryTimer,writing=false,sending=false,readyForCloud=false,blocked=false,localOK=true,synced=-1
 function valid(v){
  return v?.version===2&&Number.isSafeInteger(v.revision)&&Number.isSafeInteger(v.updatedAt)&&/^[a-f0-9]{64}$/.test(v.playerKey)&&
@@ -42,6 +44,7 @@ function adopt(v){
  account.guest=!user
  account.profile.name=nickname
  account.profile.powerSaving=account.profile.powerSaving===true
+ account.profile.haptics=account.profile.haptics!==false
 }
 function newer(a,b){return a.revision>b.revision||a.revision===b.revision&&a.updatedAt>b.updatedAt}
 function cache(){
@@ -178,14 +181,14 @@ function save(run){
  if(finished&&!account.history.some(v=>v.runId===run.runId)){
   const points=score(run),time=Date.now()
   account.unlocked=record(account.profile,run,points)
-  const item={runId:run.runId,hero:run.hero,name:account.profile.name,mode:run.mode,
+  const result=summary(run,points)
+  const item={loadout:result.loadout,runId:run.runId,hero:run.hero,name:account.profile.name,mode:run.mode,
    peak:account.profile.achievements.includes('peak'),ascension:run.ascension,crown:!!run.trueEnding,score:points,win:run.won,floor:run.totalFloor,date:run.mode==='daily'?run.date:moscowDay(time),time,me:true}
   account.history.unshift(item)
   // Храним последние походы и лучшие 50 результатов для каждого периода.
   const retain=new Set(['all','day','week'].flatMap(p=>localTop(account.history,p).items.map(v=>v.runId)))
   account.history=account.history.filter((v,i)=>i<100||retain.has(v.runId))
   if(board.canSubmit){
-   const result=summary(run,points)
    if(user&&!VERIFY_TELEGRAM)result.displayName=nickname
    account.queue.push(result)
    if(account.queue.length>50)account.queue.shift()

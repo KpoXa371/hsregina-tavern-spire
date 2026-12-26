@@ -22,7 +22,3 @@ export function telegram(back){
 export function nav(visible){
  if(ok('6.1'))visible?tg.BackButton.show():tg.BackButton.hide()
 }
-export function buzz(level='light'){
- if(ok('6.1') && tg.initData)tg.HapticFeedback.impactOccurred(level)
- else if(navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate({light:9,medium:19,heavy:37}[level])
-}

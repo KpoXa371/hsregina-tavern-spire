@@ -1,4 +1,8 @@
-import {buildEffects,levelOf,goldBeasts} from './builds.mjs'
+import {removeDeckCard,selectOffers,offerSlots,startingSlots} from './draft.mjs'
+export {buildAffinity,draftWeights,weightedPick} from './draft.mjs'
+import {handBrief} from './card-brief.mjs'
+import {form} from './words.mjs'
+import {buildEffects,buildText,levelOf,goldBeasts} from './builds.mjs'
 import {pirateBrief,pirateRules,pirateText,pirateStrikes,pirateDefenses,pirateArea,pirateBonus,trophyGold,quote,coin} from './pirate.mjs'
 import {packRules,needsSpirit,packText,leaps,huntPower} from './pack.mjs'
 import {bossPools,chargeKey,chargeLimit,readyEnemy,updateClock,tactic,ringing} from './foes.mjs'
@@ -39,15 +43,41 @@ const bad=id=>['curse','status'].includes(CARDS[id].type)
 const startCard=c=>CARDS[c.id]?.basic===true&&!c.gold
 const asc=(s,l)=>s.ascension>=l
 const risen=(s,l)=>s?.version>=3&&asc(s,l)
-export const potionSlots=s=>risen(s,11)?2:3
+export const potionSlots=s=>(risen(s,11)?2:3)+(s.relics?.includes('potionBag')?1:0)
 export const removable=c=>!!c&&c.id!=='crownBurden'
-export const shardPrice=s=>risen(s,9)?69:60
+const shopDiscount=s=>own(s,'coin') ? .75:1
+export const shardPrice=s=>Math.floor((risen(s,9)?69:60)*shopDiscount(s))
 const lootRelics=keys(RELICS).filter(id=>!RELICS[id].starter&&(!RELICS[id].tier||RELICS[id].tier==='normal'))
 export const classLoot=s=>lootRelics.filter(id=>!RELICS[id].set||RELICS[id].set===s.hero)
 const cardPools={}
 for(const c of values(CARDS))if(!c.token)(cardPools[c.rarity]??=[]).push(c)
 const foes=values(ENEMIES)
-// Один набор коэффициентов на акт для всех героев. Раскладка боссов независима от пути игрока.
+// Общая базовая шкала. Раскладка боссов независима от пути игрока.
+// Сборки выходят на полную мощность в актах II и III. Поправки заданы
+// для класса на весь поход. Ни состав колоды, ни серия побед на врагов не влияют.
+// Опорные ступени 0, V, X, XV. Между ними поправка к ХП меняется плавно.
+const encounterHealth={
+  keeper:[1.18,1.39,1.34,1.32],
+  chrono:[1.22,1.19,1.16,1.19],
+  alchemist:[1.25,1.31,1.27,1.38],
+  mech:[0.90,1.04,1.08,0.98],
+  pack:[1.08,1.10,1.14,1.14],
+  pirate:[1.06,0.98,0.88,0.94]
+}
+export function encounterPace(s){
+  if(!(s.version>=3)||(s.act!==2&&s.act!==3))return [1,1]
+  const rank=s.ascension||0,curve=encounterHealth[s.hero]
+  if(!curve)return [1,1]
+  const i=Math.floor(rank/5),step=rank%5
+  const hp=step?curve[i]+(curve[i+1]-curve[i])*step/5:curve[i]
+  const early=Math.min(rank,5)/5
+  const late=Math.max(0,rank-5)/10
+  const damage={
+    keeper:1+Math.min(.21,.24*late),chrono:1+.15*early,alchemist:1+.12*late,
+    mech:1,pack:1-.04*Math.min(1,2*late),pirate:1-.02*early
+  }
+  return [hp,damage[s.hero]]
+}
 export const enemyTuning={hp:[1.08,1.22,1.38,2.25],damage:[1.07,1.19,1.32,1.4]}
 export function bossFor(s,act=s.act){
   const pool=bossPools[act]
@@ -68,23 +98,24 @@ export function canTarget(s,i){
 export function targetIndices(s){
   return s.battle?.enemies.flatMap((e,i)=>canTarget(s,i)?[i]:[])||[]
 }
-function pool(s,rarity){
+export function pool(s,rarity){
   return cardPools[rarity].filter(c=>(c.hero==='all'||c.hero===s.hero)&&(!c.unlock||s.mode==='daily'||s.unlocks.includes(c.unlock)))
 }
-function rarity(r,boost){
-  const n=r()-(boost?0.17:0)
-  return n<.025?'legendary':n<.13?'epic':n<.43?'rare':'common'
+export function draft(s,r,n,source='fight'){
+  // В старых вызовах true означало повышенную редкость, false — обычный бой.
+  if(typeof source==='boolean')source=source?'elite':'fight'
+  const groups={}
+  const group=tier=>groups[tier]??=pool(s,tier)
+  const slots=offerSlots(source,s.act,n,r,group)
+  const offers=selectOffers(s,slots,group(source==='boss'?'legendary':'rare'),n>=3,source)
+  need(offers.length===n,'Не хватило разных карт для награды')
+  return offers.map(c=>c.id)
 }
-function draft(s,r,n,boost=false){
-  const list=[]
-  for(let i=0;i<n;i++){
-    let tier=rarity(r,boost)
-    const unused=c=>!list.includes(c.id)
-    let group=pool(s,tier).filter(unused)
-    if(!group.length)group=pool(s,'rare').filter(unused)
-    list.push(pick(group,r).id)
-  }
-  return list
+function discoverCards(s,r,tier,exclude){
+  const poolFor=key=>pool(s,key).filter(c=>c.id!==exclude)
+  const group=poolFor(tier)
+  const slots=Array.from({length:3},()=>({group,roll:r()}))
+  return selectOffers(s,slots,tier==='rare'?group:poolFor('rare'),false)
 }
 function dailyRelics(s){
   // Один трофей на каждый возможный элитный этаж. Лавки и события не расходуют этот запас.
@@ -99,11 +130,52 @@ function dailyRelics(s){
   }
   return {bag,trophies}
 }
-function newRelic(s,r,skip=[],source='event'){
+// Активные эффекты проверяет own(). История запрещает повторную выдачу даже
+// после расходования или обмена. В старом сохранении известен только текущий пояс.
+const obtained=(s,id)=>own(s,id)||!!s.obtainedRelics?.includes(id)
+function rememberRelic(s,id){
+  s.obtainedRelics=[...new Set([...(s.obtainedRelics||[]),...s.relics,id])]
+}
+function removeRelic(s,id){
+  rememberRelic(s,id)
+  s.relics.splice(s.relics.indexOf(id),1)
+}
+function newRelic(s,r,source='event'){
   const daily=s.mode==='daily'&&dailyRelics(s)
-  if(daily&&source==='battle')return daily.trophies[s.totalFloor]
-  const pool=daily?daily.bag:classLoot(s)
-  return pick(pool.filter(id=>(daily&&source==='shop'||!own(s,id))&&!skip.includes(id)),r)||null
+  if(daily&&source==='battle'){
+    const fixed=daily.trophies[s.totalFloor]
+    if(fixed&&!obtained(s,fixed))return fixed
+  }
+  return pick(eventRelics(s,1,false,daily),r)||null
+}
+function shopRelics(s){
+  const daily=s.mode==='daily'&&dailyRelics(s)
+  const seen=s.seenShopRelics||[]
+  const free=classLoot(s).filter(id=>!obtained(s,id))
+  const fresh=free.filter(id=>!seen.includes(id))
+  const selected=[]
+  for(let i=0;i<2&&i<free.length;i++){
+    const unseen=fresh.filter(id=>!selected.includes(id))
+    if(!unseen.length){
+      // После полного круга возвращаем на прилавок самый давний пропуск.
+      selected.push(seen.find(id=>free.includes(id)&&!selected.includes(id)))
+      continue
+    }
+    const roll=rng(s,'shop-relic'+i)()
+    const draw=list=>list[Math.floor(roll*list.length)]
+    if(!daily){
+      selected.push(draw(unseen))
+      continue
+    }
+    // В Забеге дня исходный кандидат общий. Заменяем только недоступный
+    // товар и берём из резерва трофеев лишь при исчерпании свободного запаса.
+    const bag=daily.bag.filter(id=>!selected.includes(id))
+    const preferred=bag.filter(id=>unseen.includes(id))
+    const first=draw(bag)
+    selected.push(preferred.includes(first)?first:draw(preferred.length?preferred:unseen))
+  }
+  s.seenShopRelics=seen.filter(id=>!selected.includes(id)).concat(selected)
+  return selected
 }
 export function makeMap(s,layout=s.layout??4){
   if(s.act===3&&risen(s,15)&&(s.floor===16||s.floor===15&&s.phase==='map')){
@@ -173,7 +245,10 @@ export function createRun({runId,seed,date,mode='normal',hero,ascension=0,unlock
     deck:h.deck.map(id=>fresh(id)),relics:[h.relic],potions:[h.potion],path:[],history:[],
     battle:null,shop:null,event:null,reward:null,removals:0,log:[],
     stats:{fights:0,elites:0,bosses:0,perfect:0,kills:0,cardsPlayed:0,goldEarned:0}}
+  s.starterSlots=startingSlots(s)
   if(mode==='daily')applyPacts(s)
+  s.obtainedRelics=[...s.relics]
+  s.seenShopRelics=[]
   if(risen(s,14))s.maxHp=Math.floor(s.maxHp*.87)
   if(risen(s,6))s.hp=Math.ceil(s.maxHp*.98)
   if(risen(s,10))s.deck.push(fresh('crownBurden'))
@@ -186,64 +261,109 @@ export function score(s){
   return s.version>=3?Math.floor(base*(100+10*s.ascension)/100):Math.floor(base*(10+s.ascension)/10)
 }
 
-const areaStrike=k=>pirateArea.includes(k)||['carpetFly','sixStars','supercell'].includes(k)||k==='all'||k==='surge'||k==='rampart'
+const areaStrike=k=>pirateArea.includes(k)||['carpetFly','sixStars','supercell','goldRain','silentStorm','ironSun'].includes(k)||k==='all'||k==='surge'||k==='rampart'
 function hasTarget(k){return strikes.has(k)&&!areaStrike(k)||['weak','vuln','poison','multiply'].includes(k)}
 function ops(c,s){
   const list=CARDS[c.id].ops
   const bonus=c.id==='gem'&&s?.battle?count(pp(s),'enrich'):0
   return list.map(([k,a,b])=>[k,(c.gold?b:a)+bonus])
 }
+const cardsToDraw=n=>n+' '+form(n,'карту','карты','карт')
+const turns=n=>n+' '+form(n,'ход','хода','ходов')
+const times=n=>n+' '+form(n,'раз','раза','раз')
+const gemsInHand=(n,gold)=>'Кладёт в руку '+n+' '+form(n,'Кровавый самоцвет','Кровавых самоцвета','Кровавых самоцветов')+(gold?' ★':'')
+const nextTurn='В начале следующего хода '
 function text(k,n){
-  if(buildEffects[k])return buildEffects[k].formula.replaceAll('#',n)
+  if(buildEffects[k])return buildText(k,n)
   switch(k){
     case 'hit':return n+' урона'
-    case 'pair':return 'Два удара по '+n
+    case 'pair':return 'Два удара по '+n+' урона'
     case 'all':return 'Всем '+n+' урона'
-    case 'block':return '+'+n+' блока'
-    case 'draw':return 'Добор '+n
+    case 'block':return '+'+n+' Блока'
+    case 'draw':return 'Возьмите '+cardsToDraw(n)
     case 'energy':return '+'+n+' энергии'
-    case 'heal':return 'Лечение '+n
-    case 'clean':return 'Снять эффектов: '+n
-    case 'copy':return 'Копий случайной карты руки: '+n+' (на раз)'
-    case 'polish':return 'Улучшить карт в руке до конца боя: '+n
-    case 'bash':return n+' урона + текущий блок'
-    case 'weakAll':return 'Всем Слабость '+n
-    case 'gilded':return n+' урона + 3 за каждую ★ в колоде'
-    case 'lightning':return 'Молния на '+n+' всем'
-    case 'combo':return n+' урона + 3 за каждую предыдущую карту этого хода'
-    case 'rewind':return 'Вернуть стартовую энергию и руку хода, сохранив урон и баффы'+(n?'. +1 энергия':'')
-    case 'surge':return 'Всем '+n+' урона за каждую единицу энергии до розыгрыша'
-    case 'extra':return 'Пропусков хода врагов: '+n
-    case 'poisonAll':return 'Яд '+n+' всем'
-    case 'gem':return 'Самоцветов в руку: '+n
-    case 'multiply':return 'Яд на цели ×'+n
-    case 'pike':return n+' урона + двойные Шипы'
-    case 'sting':return n+' урона + Яд цели'
-    case 'prime':return 'Золотых самоцветов: '+n
-    case 'rampart':return 'Всем '+n+' урона + половина блока'
-    case 'aureole':return n+' урона + 6 за Божественный щит'
-    case 'flare':return 'Разбить щит, всем '+n+' урона'
-    case 'fortune':return n+' урона. Дешевле за ★ и триплеты'
-    case 'prospect':return n+' урона + 3 за ★ в руке и 5 за триплет'
-    case 'conductor':return n+' урона + 3 за бесплатную карту хода'
-    case 'sift':return 'Сжечь мусорных карт: '+n
-    case 'salvage':return 'Лучших карт из сброса за 0: '+n
-    case 'delayedBolt':return 'Через ход всем 6 × '+n+' молнией'
-    case 'delayedGuard':return 'Через ход 5 × '+n+' блока'
-    case 'delayedDraw':return 'Через ход добор '+n
-    case 'outbreak':return 'Всем урон от Яда × '+n
-    case 'crystal':return 'Удвоить бонус самоцветов'
-    case 'bloodshot':return n+' урона + 4 за сыгранный самоцвет'
-    case 'price':return '−'+n+' здоровья (до 1)'
-    case 'balmHeal':return 'Лечение за Шипы до '+n
-    case 'swarmFire':return n+' урона + 3 за дрона'
-    case 'rail':return n+' урона + мощность орбиты'
-    case 'arcWelder':return n+' урона + 3 за заряд в запасе и дронах'
-    case 'fuse':return 'Разряд энергодронов и +'+n+' энергии'
-    case 'magnet':return 'Магнетизм '+n+' и щит'
+    case 'heal':return 'Восстанавливает '+n+' ХП'
+    case 'clean':return 'Снимает с вас '+(n===1?'один негативный эффект':'до '+n+' негативных эффектов')
+    case 'copy':return n===1?'Создаёт временную копию случайной карты из руки':
+      'Создаёт '+n+' '+form(n,'временную копию','временные копии','временных копий')+'. Для каждой случайно выбирает карту из руки'
+    case 'polish':return 'Улучшает до ★ '+cardsToDraw(n)+' в руке на этот бой'
+    case 'bash':return n+' урона плюс весь ваш текущий Блок'
+    case 'weakAll':return 'Ослабляет всех врагов на '+turns(n)
+    case 'gilded':return n+' урона и ещё по 3 за каждую карту ★ в колоде'
+    case 'lightning':return 'Молния наносит всем '+n+' урона'
+    case 'combo':return n+' урона и ещё по 3 за каждую карту, уже сыгранную в этот ход'
+    case 'rewind':return 'Возвращает руку и энергию к началу этого хода'+(n?' и даёт ещё 1 энергию':'')+'. Урон и усиления сохраняются'
+    case 'surge':return 'Каждому врагу по '+n+' урона за каждую единицу энергии, которая у вас есть до оплаты карты'
+    case 'extra':return 'Все враги пропускают '+(n===1?'следующий ход':'следующие '+turns(n))
+    case 'poisonAll':return 'Накладывает на всех врагов '+n+' Яда'
+    case 'gem':case 'prime':return gemsInHand(n,k==='prime')
+    case 'multiply':return n===2?'Удваивает Яд на цели':'Утраивает Яд на цели'
+    case 'pike':return n+' урона и ещё по 2 за каждый ваш Шип'
+    case 'sting':return n+' урона плюс весь Яд на цели'
+    case 'rampart':return 'Всем '+n+' урона плюс половина вашего Блока'
+    case 'aureole':return n+' урона и ещё по 6 за каждый Божественный щит'
+    case 'flare':return 'Разбивает ваш Божественный щит и наносит всем '+n+' урона. Без щита урона нет'
+    case 'fortune':return n+' урона. Стоит на 1 меньше за каждые две карты ★ в колоде и за каждый Триплет в этом бою'
+    case 'prospect':return n+' урона, ещё по 3 за каждую другую карту ★ в руке и по 5 за каждый Триплет в этом бою'
+    case 'conductor':return n+' урона и ещё по 3 за каждую бесплатную карту, уже сыгранную в этот ход'
+    case 'sift':return 'Сжигает до '+n+' проклятий и статусов в руке'
+    case 'salvage':return n===1?'Возвращает из сброса самую редкую карту. В этот ход она стоит 0':
+      'Возвращает из сброса '+n+' самые редкие карты. В этот ход они стоят 0'
+    case 'delayedBolt':return nextTurn+'молния бьёт всех врагов '+times(n)+' по 6 урона'
+    case 'delayedGuard':return nextTurn+'даёт '+n+' × 5 Блока'
+    case 'delayedDraw':return nextTurn+'вы берёте ещё '+cardsToDraw(n)
+    case 'outbreak':return 'Яд на всех врагах сразу срабатывает '+times(n)
+    case 'crystal':return 'Удваивает прибавку к урону и Блоку от обычных Кровавых самоцветов. Самоцветы ★ тоже получают этот прирост'
+    case 'bloodshot':return n+' урона и ещё по 4 за каждый сыгранный в бою Самоцвет'
+    case 'price':return 'Вы теряете '+n+' ХП, но у вас останется хотя бы 1 ХП'
+    case 'balmHeal':return 'Восстанавливает по 1 ХП за каждый ваш Шип, максимум '+n+' ХП'
+    case 'swarmFire':return n+' урона и ещё по 3 за каждого вашего дрона'
+    case 'rail':return n+' урона плюс общая мощность ваших дронов'
+    case 'arcWelder':return n+' урона. Каждая единица Запаса и каждая единица мощности энергодронов добавляют по 3 урона'
+    case 'fuse':return 'Сразу забирает всю энергию из энергодронов и даёт ещё '+n+' '+(n===1?'энергию':'энергии')
+    case 'magnet':return 'Магнетизм усиливает всех дронов на '+n+' и даёт Божественный щит'
+    case 'weak':case 'vuln':return 'Накладывает на цель '+STATUS[k].name+' на '+turns(n)
+    case 'poison':return 'Накладывает на цель '+n+' Яда'
+    case 'str':return '+'+n+' Силы'
+    case 'dex':return '+'+n+' Ловкости'
+    case 'thorns':return '+'+n+' '+form(n,'Шип','Шипа','Шипов')
+    case 'shield':return n===1?'Даёт Божественный щит':'Даёт '+n+' Божественных щита'
+    case 'evade':return 'Отменяет '+(n===1?'следующий негативный эффект':'следующие '+n+' негативных эффекта')
+    case 'armor':return 'В начале каждого хода даёт '+n+' Блока'
+    case 'ritual':return 'В начале каждого хода даёт +'+n+' Силы'
+    case 'hold':return n===1?'Сохраняет весь оставшийся Блок на следующий ход':'Сохраняет остаток Блока ещё '+turns(n)
+    case 'regen':return 'В начале хода лечит на '+n+' ХП, затем каждый ход на 1 ХП меньше'
+    case 'echo':return n===1?'Следующая атака сработает дважды':'Следующие '+n+' атаки сработают дважды'
+    case 'nextEnergy':return '+'+n+' энергии на следующий ход'
+    case 'nextFree':return n===1?'В этот ход следующая платная карта, кроме атаки, стоит 0':'В этот ход следующие '+n+' платные карты, кроме атак, стоят 0'
+    case 'storm':return 'В начале каждого хода Гроза бьёт всех врагов на '+n
+    case 'spring':return 'В начале каждого хода вы берёте ещё '+cardsToDraw(n)
+    case 'venom':return 'Каждая ваша атака накладывает на цель '+n+' Яда'
+    case 'acid':return 'Каждый сыгранный Самоцвет накладывает на всех врагов '+n+' Яда'
+    case 'reserve':return 'В начале каждого хода сохраняет до '+n+' Блока'
+    case 'resonance':return 'Когда вы теряете Божественный щит, возьмите '+cardsToDraw(n)+' и получите 1 энергию'
+    case 'backflash':return 'Когда вы теряете Божественный щит, молния наносит всем '+n+' урона'
+    case 'hallmark':return 'Первая карта ★ в каждом ходу даёт вам '+cardsToDraw(n)+' и 1 энергию'
+    case 'voltage':return 'Бесплатные карты бьют всех молнией. Первая за ход наносит '+n+' урона, каждая следующая на '+n+' больше'
+    case 'ashWard':return 'За каждую сожжённую карту вы получаете '+n+' Блока'
+    case 'flux':return 'За каждую сожжённую карту вы получаете '+n+' '+(n===1?'энергию':'энергии')
+    case 'wisp':return 'За каждую сожжённую карту вы получаете '+n+' '+form(n,'временный редкий навык','временных редких навыка','временных редких навыков')
+    case 'carrier':return 'Когда отравленный враг погибает, каждый из оставшихся получает весь его Яд и ещё '+n+' Яда'
+    case 'enrich':return 'До конца боя каждый Самоцвет даёт на '+n+' больше Силы и Ловкости'
+    case 'prism':return 'Каждый сыгранный Самоцвет добавляет всем следующим по '+n+' Силы и Ловкости'
+    case 'balm':return 'Каждый ответный удар Шипами лечит вас на '+n+' ХП'
+    case 'botGun':return 'Запускает '+(n===1?'ударный дрон':n+' ударных дрона')
+    case 'botGuard':return 'Запускает '+(n===1?'щитовой дрон':n+' щитовых дрона')
+    case 'botCell':return 'Запускает '+(n===1?'энергодрон':n+' энергодрона')
+    case 'assembly':return 'В начале каждого хода запускает '+(n===1?'ударный дрон':n+' ударных дрона')
+    case 'turbine':return 'В начале каждого хода запускает '+(n===1?'энергодрон':n+' энергодрона')
+    case 'sortie':return 'Все ваши дроны срабатывают '+(n===1?'сразу':'сразу '+times(n))
+    case 'inductor':return 'В начале каждого чётного хода Магнетизм усиливает дронов на '+n+' и даёт Божественный щит'
+    case 'capacitor':return 'Каждый разряд энергодрона даёт '+n+' Блока'
     default:return pirateText(k,n)??packText(k,n)??STATUS[k].name+' '+n
   }
 }
+export const playCost=(c,s)=>costOf(c,s.battle,s)
 function costOf(c,b,s,pay=false){
   const def=CARDS[c.id]
   let cost=c.triplet?Math.min(3,def.better+1):c.gold?def.better:def.cost
@@ -272,8 +392,8 @@ function costOf(c,b,s,pay=false){
 const strikes=new Set([...pirateStrikes,'hit','pair','all','bash','gilded','combo','surge','pike','sting','rampart','aureole',
   'fortune','prospect','conductor','bloodshot','swarmFire','rail','arcWelder','packBite','leapBite','claw',
   'vaultRam','shardCount','sixStars','ashComet','supercell','feverBurst','rubySalvo','thornLash','venomSpine',
-  'carpetFly','plasmaCut','scrapJet','sunriseFang'])
-const defenses=new Set([...pirateDefenses,'block','doubleWall','highTable','cloudBank','bileShell','gearTracks'])
+  'carpetFly','plasmaCut','scrapJet','sunriseFang','goldRain','silentStorm','ironSun'])
+const defenses=new Set([...pirateDefenses,'block','doubleWall','highTable','cloudBank','bileShell','gearTracks','arcBank'])
 function rawDefense(b,k,n){
   if(pirateDefenses.includes(k))return n+pirateBonus(b,k)
   switch(k){
@@ -281,6 +401,7 @@ function rawDefense(b,k,n){
     case 'highTable':return n+2*levelOf(b)
     case 'cloudBank':return n+count(b.status,'storm')
     case 'bileShell':return n+Math.floor(b.enemies.reduce((v,e)=>v+(e.hp>0?count(e.status,'poison'):0),0)/2)
+    case 'arcBank':return n+4*(fleetPower(b,'energy')+count(b.status,'nextEnergy'))
     case 'gearTracks':return n+2*count(b.status,'overheat')
     default:return n
   }
@@ -294,6 +415,9 @@ function strikeValue(s,k,n,e,energy,played,preview){
   switch(k){
     case 'paidShot':case 'scatterShot':case 'spentShot':case 'salvoWave':case 'twinHooks':case 'kegImpact':n+=pirateBonus(b,k);break
     case 'plank':if(st.weak||st.vuln)n*=2;break
+    case 'goldRain':n+=2*(s.deck||[]).filter(v=>v.gold).length+5*(b.merges||0);break
+    case 'silentStorm':n+=4*(b.zero||0);break
+    case 'ironSun':n+=5*count(p,'overheat');break
     case 'vaultRam':n+=count(p,'reserve');break
     case 'shardCount':n+=4*(b.broken||0);break
     case 'sixStars':n+=4*levelOf(b);break
@@ -420,17 +544,24 @@ export function cardInfo(c,s,targetEnemy){
   function special(k,n){
     const p=b.status
     switch(k){
-      case 'dejaVu':return repeat?'Повтор на '+CARDS[repeat.id].name:'Добор 1'
-      case 'lastRoot':return '+'+(n*(s.hp*2<=s.maxHp?2:1))+' Шипов'
-      case 'reserveCell':return 'Потратить Запас. Добор '+(n+count(p,'nextEnergy'))+(p.nextEnergy?' и щит':'')
-      case 'tapUp':return 'Таверна '+levelOf(b)+' → '+Math.min(6,levelOf(b)+n)
-      case 'houseDraft':return 'За 0 на ход · 1 из 3 '+(levelOf(b)>=4?'легендарных':levelOf(b)>=2?'эпических':'редких')+(levelOf(b)===6?' ★':'')+'. Временная'
-      case 'circuitRun':return 'Цепь +'+n+' и звено за карту'
-      case 'hotLaunch':return 'Разборка, Вылет и добор 1'
+      case 'dejaVu':return repeat?'Повторяет карту «'+CARDS[repeat.id].name+'»':'Нет карты для повтора. Возьмите 1 карту'
+      case 'lastRoot':return text('thorns',n)
+      case 'reserveCell':return p.nextEnergy?
+        'Тратит весь Запас и даёт Божественный щит. Возьмите '+cardsToDraw(n+p.nextEnergy):
+        'Возьмите '+cardsToDraw(n)+'. Без Запаса щита не будет'
+      case 'tapUp':{
+        const level=levelOf(b)
+        const effect=level<6?'Повышает Уровень Таверны с '+level+' до '+Math.min(6,level+n):'Таверна уже на высшем уровне'
+        return effect+(c.id==='tapUp'?'. Дешевеет на 1 каждый ход и за каждый Триплет':'')
+      }
+      case 'houseDraft':{
+        const level=levelOf(b),tier=level>=4?'легендарных':level>=2?'эпических':'редких'
+        return 'Выберите 1 из 3 '+tier+' карт'+(level===6?' ★':'')+'. Она временная и в этот ход стоит 0'
+      }
       case 'moduleFusion':{
         const {power,type}=fusionResult(b)
-        const pulse=type==='shield'?' Блока':' урона'
-        return 'Мега-дрон, мощность '+power+' и щит'+(own(s,'weldMask')?'. Импульс сразу · '+power+pulse:'')
+        const pulse=type==='shield'?'Сразу даёт '+power+' Блока':'Сразу наносит '+power+' урона'
+        return 'Объединяет первых двух дронов в '+(type==='shield'?'щитовой':'ударный')+' мега-дрон мощностью '+power+' и даёт Божественный щит'+(own(s,'weldMask')?'. '+pulse:'')
       }
     }
   }
@@ -442,42 +573,48 @@ export function cardInfo(c,s,targetEnemy){
     else parts.push({text,change})
   }
   const line=t=>append((parts.length?'. ':'')+t)
-  if(c.triplet)line(b?'Триплет ×2':'Триплет ×2. Срабатывает дважды')
+  if(c.triplet)line('Триплет ×2')
   if(echo)line('Эхо ×2')
   if(b?.status.duplicate)line('Удвоение ×2')
   steps.forEach(([k,n],i)=>{
+    if(c.id==='moonPact'&&(k==='callWolf'||k==='callFrog'))return
+    if(c.id==='goldDen'&&k==='block'&&!b)return line('Сразу +'+n+' Блока')
     if(c.id==='gem'&&b?.status.enrich){
-      line(STATUS[k].name+' ');append(String(n),1);return
+      line('+');append(String(n),1);append(k==='str'?' Силы':' Ловкости');return
     }
     const amounts=values[i]
     if(!amounts){
-      if(b&&k==='delayedBolt'&&steps[i+1]?.[0]==='dueNow')return
+      if(k==='delayedBolt'&&steps[i+1]?.[0]==='dueNow')return
       if(b&&k==='dueNow'){
-        line('Сейчас всем ');append(String(timerBolt()),Math.sign(timerBolt()-1));append(' × 6 молнией')
-        if(timerBlock()){line('+');append(String(timerBlock()),1);append(' блока')}
-        if(b.status.delayedDraw)line('Добор '+b.status.delayedDraw)
+        line('Молния сразу бьёт всех ');append(String(timerBolt()),Math.sign(timerBolt()-1));append(' '+form(timerBolt(),'раз','раза','раз')+' по 6 урона')
+        if(timerBlock()){line('+');append(String(timerBlock()),1);append(' Блока')}
+        if(b.status.delayedDraw)line('Возьмите '+cardsToDraw(b.status.delayedDraw))
         return
       }
       if(b&&k==='stampede'){
-        line('Атака всей Стаи · ');append(String(squad()),Math.sign(squad()))
-        if(b.pack?.length>1)append(' ('+b.pack.map(d=>huntPower(b,d)).join(' + ')+')')
+        line('Атака всей Стаи наносит ');append(String(squad()),Math.sign(squad()));append(' урона')
+        append('. В конце хода духи атакуют снова')
         return
       }
-      if(b&&k==='lastRoot'&&s.hp*2<=s.maxHp){line('+');append(String(n*2),1);append(' Шипов');return}
+      if(b&&k==='lastRoot'&&s.hp*2<=s.maxHp){line('+');append(String(n*2),1);append(' '+form(n*2,'Шип','Шипа','Шипов'));return}
       if(b&&k==='rainCall'){
         const total=count(b.status,'storm')+(steps.find(([op])=>op==='storm')?.[1]||0)
-        line('Гроза всем ');append(String(total),Math.sign(count(b.status,'storm')));return
+        line('Гроза сразу наносит всем ');append(String(total),Math.sign(count(b.status,'storm')));append(' урона');return
       }
       if(invoice?.k===k){
-        if(!invoice.cost)return line(pirateText(k,n))
-        if(invoice.market)return line('Контрабанда'+(k==='goldMarket'?' ★':'')+' × '+invoice.cost+' за '+coin(invoice.cost))
-        if(invoice.shield)line('Божественный щит')
+        if(!invoice.cost)return line(pirateText(k,n,b))
+        if(invoice.market)return line('Покупает '+cardsToDraw(invoice.cost)+' Контрабанды'+(k==='goldMarket'?' ★':'')+' за '+coin(invoice.cost)+'. Розыгрыш стоит 0 энергии')
+        if(invoice.shield)line('Даёт Божественный щит')
         return
       }
       return line((b&&special(k,n))??pirateText(k,n,b)??packText(k,n,b)??text(k,n))
     }
     miniValue??={text:String(amounts[0]),change:Math.sign(amounts[0]-n)}
-    line(c.id==='goldDen'&&k==='block'?'Сразу +':defenses.has(k)?'+':areaStrike(k)?'Всем ':k==='flare'?'Разбить щит, всем ':k==='balmHeal'?'Лечение ':'')
+    if(k==='doubleWall')line('Удваивает ваш Блок и добавляет ещё '+n+' до усилений. Итого +')
+    else if(k==='flare')line(b.status.shield?'Разбивает ваш щит и наносит всем ':'Без щита наносит всем ')
+    else if(k==='balmHeal')line('Шипы восстанавливают ')
+    else if(c.id==='doubleWall'&&k==='bash')line('Затем наносит ')
+    else line(c.id==='goldDen'&&k==='block'?'Сразу +':defenses.has(k)?'+':areaStrike(k)?'Всем ':'')
     const distinct=amounts.some(x=>x!==amounts[0])
     for(let j=0;j<(distinct?amounts.length:1);j++){
       if(j)append(' → ')
@@ -485,78 +622,88 @@ export function cardInfo(c,s,targetEnemy){
     }
     if(k==='pair'||k==='twinHooks')append(' × 2')
     if(k==='flurry')append(' × 3')
-    append(defenses.has(k)?' блока':k==='balmHeal'?'':' урона')
-    if(['sting','venomSpine'].includes(k)&&!enemy)append(' без Яда')
+    append(defenses.has(k)?' Блока':k==='balmHeal'?' ХП':' урона')
+    if(k==='fortune')append('. Скидка на 1 за каждые две карты ★ в колоде и за каждый Триплет в этом бою')
+    if(k==='prospect')append(' с учётом других карт ★ в руке и Триплетов в этом бою')
+    if(k==='goldRain')append(' с учётом карт ★ и Триплетов')
+    if(k==='ironSun')append(' с учётом Перегрева')
+    if(k==='conductor'||k==='silentStorm')append(' с учётом уже сыгранных за ход бесплатных карт')
+    if(k==='arcWelder'||k==='arcBank')append(' с учётом Запаса и мощности энергодронов')
+    if(k==='surge')append(' за всю энергию до оплаты карты')
+    if(k==='bileShell')append(' с учётом половины всего Яда на врагах')
+    if(['sting','venomSpine'].includes(k)&&!enemy)append(' без учёта Яда цели')
     if(k==='feverBurst'&&!enemy)append(' без эффектов цели')
     if(k==='thornLash'){
-      append(' и Шипы ');append(String(count(b.status,'thorns')),Math.sign(count(b.status,'thorns')))
+      append('. Шипы наносят ещё ');append(String(count(b.status,'thorns')),Math.sign(count(b.status,'thorns')))
       if(s.hp*2<=s.maxHp)append(' × 2')
+      append(' урона')
     }
     if(k==='vaultRam'){
       const reserve=Math.floor(count(b.status,'reserve')/2)
-      append(' и +');append(String(reserve),Math.sign(reserve));append(' блока')
+      append(' и +');append(String(reserve),Math.sign(reserve));append(' Блока. Резерв не тратится')
     }
     if(k==='rubySalvo'){
       const gems=b.hand.filter(v=>v.id==='gem').length
-      append('. Активировать Самоцветы · '+gems)
-      if(gems){append(' и +');append(String(4*gems),1);append(' блока')}
+      if(gems){append('. Разыгрывает все Самоцветы из руки и даёт +');append(String(4*gems),1);append(' Блока')}
+      else append('. В руке нет Самоцветов')
     }
-    if(k==='scrapJet')append('. Разборка первого дрона')
-    if(k==='highTable')append(levelOf(b)>=5?'. Добор 1 и щит':levelOf(b)>=3?'. Добор 1':'')
+    if(k==='scrapJet')append(b.drones?.length?'. Разбирает первого дрона и повышает Перегрев':'. Нет дрона для разборки')
+    if(k==='highTable'&&levelOf(b)>=3)append('. Возьмите карту'+(levelOf(b)>=5?' и получите Божественный щит':''))
   })
   if(b){
     const bonus=playBonuses(s,c,cost,b.plays+1)
     const extra=(n,prefix,suffix='')=>{if(n){line(prefix);append(String(n),1);append(suffix)}}
+    const bonusDraw=n=>extra(n,'Возьмите ещё ',' '+form(n,'карту','карты','карт'))
     if(invoice?.cost){
-      if(!invoice.market)line('Потратить '+coin(invoice.cost))
+      if(!invoice.market)line('Тратит '+coin(invoice.cost))
       if(invoice.shots){
-        line('Залп всем ');append(String(invoice.damage),Math.sign(invoice.damage-7))
+        line('Залп наносит всем ');append(String(invoice.damage),Math.sign(invoice.damage-7))
         if(invoice.shots>1)append(' × '+invoice.shots)
+        append(' урона')
       }
-      extra(invoice.block,'+',' блока')
+      extra(invoice.block,'+',' Блока')
       extra(invoice.energy,'+',' энергии')
-      extra(invoice.cards,'Добор ')
-      if(invoice.refund)extra(1,'Возврат ',' Дублон')
+      bonusDraw(invoice.cards)
+      if(invoice.refund)extra(1,'Возвращает ',' Дублон')
     }
     if(s.hero==='pirate'&&def.type==='attack'&&!b.attacks){
       const amount=1+(b.status.plunder||0)+Number(own(s,'redSash'))
       line('За атаку +');append(coin(amount),1)
     }
-    if(s.hero==='pirate'&&def.type==='attack'&&b.attacks===1&&own(s,'pirateHook'))extra(5,'+',' блока')
+    if(s.hero==='pirate'&&def.type==='attack'&&b.attacks===1&&own(s,'pirateHook'))extra(5,'+',' Блока')
     extra(bonus.fang+bonus.venom,'Яд +',target?'':' всем')
-    extra(bonus.flute,'Свирель ',' всем')
-    extra(bonus.leaf,'Лист +',' блока')
+    extra(bonus.flute,'Свирель наносит всем ',' урона')
+    extra(bonus.leaf,'Лист даёт +',' Блока')
     const cycle=steps.find(([k])=>k==='circuitRun')?.[1]||0
     const storm=steps.find(([k])=>k==='storm')?.[1]||0
     if(s.hero==='chrono'&&b.chain+cycle+1>=3){
-      extra(4+count(b.status,'storm')+storm,'Цепь ',' всем')
-      if(b.coilTurn!==b.turn&&own(s,'chainCoil'))extra(3,'+',' блока')
+      extra(4+count(b.status,'storm')+storm,'Цепь наносит всем ',' урона')
+      if(b.coilTurn!==b.turn&&own(s,'chainCoil'))extra(3,'+',' Блока')
     }
     if(b.drones?.length&&['scrapJet','hotLaunch'].includes(c.id)&&own(s,'slagTongs')){
-      extra(1,'Клещи · Перегрев +');extra(3,'+',' блока')
+      extra(1,'Клещи дают +',' Перегрева');extra(3,'+',' Блока')
     }
     if(['retort','elixirKit','nightBrew'].includes(c.id)&&own(s,'copperStill')){
-      extra(4,'+',' блока');extra(1,'Добор ')
+      extra(4,'+',' Блока');bonusDraw(1)
     }
-    if(c.id==='tapUp'&&levelOf(b)<6&&b.towerTurn!==b.turn&&own(s,'towerKey'))extra(5,'+',' блока')
-    if(b.status.shield&&steps.some(([k])=>k==='flare')&&own(s,'haloChime'))extra(4,'+',' блока')
-    extra(bonus.gem,'+',' блока')
+    if(c.id==='tapUp'&&levelOf(b)<6&&b.towerTurn!==b.turn&&own(s,'towerKey'))extra(5,'+',' Блока')
+    if(b.status.shield&&steps.some(([k])=>k==='flare')&&own(s,'haloChime'))extra(4,'+',' Блока')
+    extra(bonus.gem,'+',' Блока')
     extra(bonus.acid,'Яд +',' всем')
-    extra(bonus.buckle+bonus.metronome,'+',' блока')
+    extra(bonus.buckle+bonus.metronome,'+',' Блока')
     extra(bonus.trinity+(bonus.hallmark?1:0),'+',' энергии')
-    extra(bonus.hallmark,'Добор ')
+    bonusDraw(bonus.hallmark)
     extra(bonus.magpie,'Сила +')
-    extra(bonus.lightning,'Разряд ',' всем')
+    extra(bonus.lightning,'Разряд наносит всем ',' урона')
     if(def.exhaust||c.temp){
-      extra(count(b.status,'ashWard')+(own(s,'incinerator')?4:0),'+',' блока')
+      extra(count(b.status,'ashWard')+(own(s,'incinerator')?4:0),'+',' Блока')
       extra(count(b.status,'flux')+(!b.ignited&&own(s,'match')?1:0),'+',' энергии')
-      extra(own(s,'incinerator')?5:0,'Пламя ',' всем')
+      extra(own(s,'incinerator')?5:0,'Пламя наносит всем ',' урона')
     }
-  }else if(c.id==='gem')line('+4 блока у Алхимика')
-  if(!c.gold&&c.id==='scam')line('В руке в конце хода: −3 здоровья')
-  if(!c.gold&&c.id==='debt')line('В руке в конце хода: −2 здоровья')
+  }else if(c.id==='gem')line('+4 Блока у Алхимика')
+  if(!c.gold&&['scam','debt'].includes(c.id))line('Если оставить в руке до конца хода, вы потеряете '+(c.id==='scam'?3:2)+' ХП')
   if(c.id==='crownBurden')line('Из колоды не удалить')
-  if(!c.gold&&c.id==='frostbite')line('При доборе: Слабость 1')
+  if(!c.gold&&c.id==='frostbite')line('При доборе накладывает на вас Слабость на 1 ход')
   if(def.exhaust||c.temp)line('Сжигание')
   append('.')
   const desc=parts.map(p=>p.text).join('')
@@ -575,17 +722,26 @@ export function cardInfo(c,s,targetEnemy){
     }
     if(c.id==='goldDen')briefParts=dual('Блок ',colored(values[1][0],steps[1][1]),'. За духа ★ к атаке +',colored(n,n))
     if(c.id==='stampede')briefParts=dual('Вся Стая бьёт на ',colored(squad()),'','')
-    if(c.id==='doubleWall')briefParts=dual('Блок ',miniValue,', затем удар на ',colored(values[1][0],steps[1][1]))
+    if(c.id==='doubleWall')briefParts=dual('Блок ×2 (всего +',miniValue,'). Удар на ',colored(values[1][0],steps[1][1]))
     if(c.id==='vaultRam')briefParts=dual('Удар ',miniValue,' и Блок ',colored(Math.floor(count(b.status,'reserve')/2)))
     if(c.id==='thornLash')briefParts=dual('Удар ',miniValue,' и укол на ',colored(count(b.status,'thorns')*(s.hp*2<=s.maxHp?2:1)))
     if(c.id==='lastRoot')briefParts=dual('Шипы ',colored(n*(s.hp*2<=s.maxHp?2:1),n),' и Блок ',miniValue)
-    if(c.id==='dueNow')briefParts=dual('Всем ',colored(timerBolt()*6,6),' и Блок ',colored(timerBlock()))
+    if(c.id==='dueNow'){
+      briefParts=dual('Всем ',colored(timerBolt()*6,6),' и Блок ',colored(timerBlock()))
+      if(b.status.delayedDraw)briefParts.push({text:'. +'+b.status.delayedDraw+' '+form(b.status.delayedDraw,'карта','карты','карт'),change:0})
+    }
+    if(c.id==='arcBank')briefParts=dual('+',miniValue,' Блока и ',c.gold?'2 энергодрона':'энергодрон')
+    if(c.id==='reserveCell'){
+      const stock=count(b.status,'nextEnergy'),total=n+stock
+      briefParts=dual('+',colored(total,n),' '+form(total,'карта','карты','карт'),stock?' и щит за Запас':' без щита')
+    }
     if(c.id==='supercell')briefParts=dual('Всем ',miniValue,' и Гроза на ',colored(count(b.status,'storm')))
-    if(c.id==='rubySalvo')briefParts=dual('Удар на ',miniValue,'. Сыграть все камни','')
+    if(c.id==='rubySalvo')briefParts=dual('Удар на ',miniValue,'. Розыгрыш Самоцветов','')
     if(c.id==='rainCall')briefParts=[{text:'Гроза бьёт всех на ',change:0},{text:String(steps[0][1]+count(b.status,'storm')),change:b.status.storm?1:0}]
-    if(c.id==='dejaVu'&&miniValue)briefParts=[{text:'Повтор на ',change:0},miniValue]
+    if(c.id==='dejaVu')briefParts=repeat?[{text:'Повтор «'+CARDS[repeat.id].name+'»',change:0}]:[{text:'Нет повтора. +1 карта',change:0}]
   }
   if(b&&def.hero==='pirate')briefParts=pirateBrief(c,b,steps,values,invoice,own(s,'redSash'))
+  else if(b&&!brief&&(desc.length>30||c.triplet))briefParts=handBrief(c,b,steps,values,s.hero)
   return {...def,briefParts,gold:!!c.gold,triplet:!!c.triplet,cost,baseCost:costOf(c),target,spirit:needsSpirit(def),desc,description:desc,parts}
 }
 export function canPlay(s,index){
@@ -602,12 +758,14 @@ function fx(type,target='hero',value=0,id=''){
   effects.push(event)
   return event
 }
-function log(s,msg){s.log.push(msg);if(s.log.length>16)s.log.shift()}
+// Сохраняем полную волну эффектов даже при длинном поясе реликвий.
+function log(s,msg){s.log.push(msg);if(s.log.length>48)s.log.shift()}
 function trigger(s,id){
   if(!own(s,id))return false
   fx('relic','hero',1,id)
   const relic=RELICS[id]
-  if(relic?.tier==='normal'&&relic.set)log(s,'Реликвия · '+relic.name)
+  // У Кости своё сообщение с фактически восстановленными ХП.
+  if(id!=='bone')log(s,'Реликвия · '+relic.name)
   return true
 }
 function heal(s,n){
@@ -629,9 +787,20 @@ function debuff(st,key,n){
   else add(st,key,n)
 }
 function getRelic(s,id,loot){
-  if(!id||own(s,id))return
+  if(!id||obtained(s,id))return
+  rememberRelic(s,id)
   s.relics.push(id)
   loot?.push({type:'relic',id,change:'added'})
+  if(id==='potionBag'){
+    trigger(s,id)
+    if(s.potions.length<potionSlots(s)){
+      const potion=pick(potionPool(s),rng(s,'potionBag'))
+      s.potions.push(potion)
+      loot?.push({type:'potion',id:potion,change:'added'})
+      log(s,'В сумке найдено зелье «'+POTIONS[potion].name+'»')
+      return potion
+    }
+  }
   if(id==='ruby'){trigger(s,id);s.maxHp+=10;heal(s,10)}
   if(id==='anvil'){trigger(s,id);upgrade(s,2,rng(s,'anvil'),loot)}
 }
@@ -670,14 +839,20 @@ function hurt(s,n,direct=false){
     n-=absorbed
     if(absorbed)fx('block','hero',-absorbed).block=b.block
   }
-  if(!n)return
+  // Щит, перехват и Блок разыгрываются как обычно. Кость страхует именно ХП.
+  if(!n||b?.boneWard)return
   if(b)b.tookDamage=true
   s.hp=Math.max(0,s.hp-n)
   fx('damage','hero',n).hp=s.hp
   if(b&&trigger(s,'porcupine'))add(b.status,'thorns',2)
   if(!s.hp&&trigger(s,'bone')){
-    s.relics.splice(s.relics.indexOf('bone'),1)
-    heal(s,Math.ceil(s.maxHp*.3))
+    removeRelic(s,'bone')
+    const restored=Math.ceil(s.maxHp*.3)
+    s.hp=restored
+    if(b)b.boneWard=true
+    log(s,'Заговорённая кость спасла от гибели! +'+restored+' ХП')
+    fx('revive','hero',restored,'bone').hp=restored
+    return true
   }
 }
 function bossChange(s,e){
@@ -783,16 +958,17 @@ function draw(s,n){
       b.draw=shuffle(b.discard,cycleRand(s));b.discard=[]
     }
     const c=b.draw.pop()
+    // Кубок реагирует на добор, даже если Сито сразу сожжёт находку.
+    if(CARDS[c.id].type==='curse'&&!b.gobletDraw&&trigger(s,'goblet')){
+      b.gobletDraw=true
+      n++
+      add(b.status,'nextFree',1)
+    }
     if(bad(c.id)&&!b.sifted&&trigger(s,'sieve')){
       b.sifted=true
       burn(s,c)
       n+=2
       continue
-    }
-    if(CARDS[c.id].type==='curse'&&!b.gobletDraw&&trigger(s,'goblet')){
-      b.gobletDraw=true
-      n++
-      add(b.status,'nextFree',1)
     }
     if(c.id==='frostbite'&&!c.gold)debuff(b.status,'weak',1)
     b.hand.push(c)
@@ -960,6 +1136,7 @@ function salvage(s,n){
 // Первый аппарат уходит с орбиты, когда на ней нет места. Ячейки энергии
 // одноразовые. Их срабатывание всегда относится к следующему ходу, кроме Контакта.
 function pulseDrone(s,d,instant=false){
+  fx('drone','hero',0,d.type)
   const b=s.battle,p=b.status
   if(d.type==='attack'){
     const target=alive(s).sort((a,b)=>a.hp-b.hp)[0]
@@ -977,6 +1154,7 @@ function pulseDrone(s,d,instant=false){
   }
 }
 function launch(s,type,n=1){
+  if(n>0)fx('drone','hero',0,type)
   const fleet=s.battle.drones??=[]
   for(let i=0;i<n;i++){
     if(fleet.length===5)pulseDrone(s,fleet.shift())
@@ -1088,6 +1266,8 @@ function startTurn(s){
   if(b.type!=='fight'&&trigger(s,'compass'))b.energy++
   if(s.hp*2<s.maxHp&&trigger(s,'sun'))b.energy++
   openEquipment(s)
+  // Снимаем защиту только после Яда и других эффектов начала хода, перед передачей управления.
+  delete b.boneWard
   // Отмотка восстанавливает карты с учётом сжигания, не создавая копий талантов.
   b.initial=b.hand.map(c=>c.uid)
   b.initialEnergy=b.energy
@@ -1106,8 +1286,9 @@ function startBattle(s,node,empowered){
   }else{
     group=shuffle(candidates.filter(e=>!e.pair&&!e.support&&(!e.solo||!duo&&!node.gladiator&&!easy)&&!(easy&&e.shield)),r).slice(0,duo?2:1)
   }
-  const hpFactor=modern?enemyTuning.hp[s.act-1]:1
-  const damageFactor=modern?enemyTuning.damage[s.act-1]:1
+  const [hpRate,damageRate]=encounterPace(s)
+  const hpFactor=modern?enemyTuning.hp[s.act-1]*hpRate:1
+  const damageFactor=modern?enemyTuning.damage[s.act-1]*damageRate:1
   const regular=node.type==='fight'
   const toughness=modern?(risen(s,regular?7:8)?(s.act===1?1.01:s.act===2?1.03:1.17):1):(asc(s,1)?1.1:1)*(asc(s,5)?1.14:1)
   const power=modern?(regular&&risen(s,2)?1.015:node.type==='elite'&&risen(s,3)?1.01:1):(asc(s,2)?1.15:1)*(asc(s,5)?1.1:1)
@@ -1282,9 +1463,8 @@ export function cardOptions(s,index){
   if(id==='houseDraft'){
     const level=levelOf(b),r=rng(s,'house/'+(b.houseRoll||0))
     const quality=level>=4?'legendary':level>=2?'epic':'rare'
-    const options=shuffle(pool(s,quality).filter(v=>v.id!=='houseDraft'),r)
-    if(options.length<3)options.push(...shuffle(pool(s,'rare').filter(v=>v.id!=='houseDraft'&&!options.includes(v)),r))
-    return {kind:'house',id,items:options.slice(0,3).map(v=>({id:v.id,gold:level===6,temp:true,freeTurn:b.turn}))}
+    const options=discoverCards(s,r,quality,'houseDraft')
+    return {kind:'house',id,items:options.map(v=>({id:v.id,gold:level===6,temp:true,freeTurn:b.turn}))}
   }
   if(id==='nightBrew')id='retort'
   if(mixtures[id])return {kind:'mixture',id,items:mixtures[id].map(([key,n])=>({
@@ -1662,7 +1842,7 @@ export function potionOptions(s,index){
   const id=s.potions[index]
   if(id==='discover'){
     const r=rng(s,'discover/'+(s.battle.discoveries||0))
-    return shuffle(pool(s,'rare'),r).slice(0,3).map(c=>({...fresh(c.id),freeTurn:s.battle.turn}))
+    return discoverCards(s,r,'rare').map(c=>({...fresh(c.id),freeTurn:s.battle.turn}))
   }
   if(id==='reforge')return s.battle.hand.map(c=>({...c}))
   return null
@@ -1777,8 +1957,8 @@ function victory(s){
     return
   }
   if(b.empowered)collectShard(s,'elite')
-  const relic=(boss||elite)&&!b.empowered?newRelic(s,rng(s,'relic'),[],'battle'):null
-  if(relic)getRelic(s,relic)
+  const relic=(boss||elite)&&!b.empowered?newRelic(s,rng(s,'relic'),'battle'):null
+  const bagPotion=relic&&getRelic(s,relic)
   const potChance=r()
   if(potChance>=.3&&potChance<.6)trigger(s,'clover')
   const pot=potChance<(own(s,'clover')||rule(s,'cauldron') ? 0.6:.3)?pick(potionPool(s),r):null
@@ -1792,8 +1972,9 @@ function victory(s){
     return
   }
   const gild=!risen(s,12)||rng(s,'gild')()<.5
-  const cards=draft(s,rng(s,'offers'),trigger(s,'die')?4:3,boss||elite).map((id,i)=>fresh(id,!i&&gild&&(trigger(s,'quill')||rule(s,'antique'))))
+  const cards=draft(s,rng(s,'offers'),trigger(s,'die')?4:3,b.type).map((id,i)=>fresh(id,!i&&gild&&(trigger(s,'quill')||rule(s,'antique'))))
   s.reward={cards,gold,relic,potion,lostPotion:pot&&!potion?pot:null}
+  if(bagPotion)s.reward.bagPotion=bagPotion
   if(share)s.reward.trophies=share
   if(b.recovered)s.reward.recovered=b.recovered
   if(b.empowered)s.reward.shard='elite'
@@ -1805,17 +1986,17 @@ function accessoryOffer(s){
   if(s.accessories?.some(id=>RELICS[id]?.tier===tier))return false
   // Своя генерация на акт, независимо от количества потраченных монет и от маршрута.
   const r=stream(s.seed+'/accessories/'+tier)
-  const pool=shuffle(values(RELICS).filter(v=>v.tier===tier&&(!v.set||v.set===s.hero)&&!own(s,v.id)),r)
+  const pool=shuffle(values(RELICS).filter(v=>v.tier===tier&&(!v.set||v.set===s.hero)&&!obtained(s,v.id)),r)
   const preferred=pool.filter(v=>v.set===s.hero).slice(0,2)
   const options=[...preferred,...pool.filter(v=>!preferred.includes(v))].slice(0,4)
-  need(options.length===4,'Нужны четыре разных аксессуара')
+  if(!options.length)return false
   s.phase='accessory'
   s.accessory={tier,options:shuffle(options.map(v=>v.id),r)}
   return true
 }
 function takeAccessory(s,index){
   const id=s.accessory.options[index]
-  need(id&&!own(s,id),'Этот аксессуар недоступен')
+  need(id&&!obtained(s,id),'Этот аксессуар недоступен')
   getRelic(s,id)
   s.accessories.push(id)
   s.accessory=null
@@ -1823,6 +2004,7 @@ function takeAccessory(s,index){
   fx('relic','hero',1,id)
 }
 function returnMap(s){
+  if(s.shop&&!s.seenShopRelics)s.seenShopRelics=s.shop.items.filter(g=>g.type==='relic').map(g=>g.id)
   s.battle=s.reward=s.event=s.shop=null
   if(accessoryOffer(s))return
   if(s.floor===15||s.floor===16&&s.act===3&&risen(s,15)){
@@ -1834,30 +2016,42 @@ function returnMap(s){
   }
   s.phase='map'
 }
+const shopPrice=(s,v)=>Math.floor(v*shopDiscount(s)*(rule(s,'patron')?.8:1)*(risen(s,9)?115:100)/100)+(rule(s,'toll')?15:0)
 function visitShop(s){
-  const items=[], discount=trigger(s,'coin') ? 0.75:1
-  const r=rng(s,'market')
-  const price=v=>Math.floor(v*discount*(rule(s,'patron')?.8:1)*(risen(s,9)?115:100)/100)+(rule(s,'toll')?15:0)
-  for(const id of draft(s,r,5))items.push({type:'card',id,price:price({common:38,rare:59,epic:86,legendary:125}[CARDS[id].rarity]),sold:false})
-  const picked=[]
+  const items=[],r=rng(s,'market')
+  trigger(s,'coin')
+  const offer=(type,id,base,sold=false)=>items.push({type,id,base,price:shopPrice(s,base),sold})
+  for(const id of draft(s,r,5,'shop'))offer('card',id,{common:38,rare:59,epic:86,legendary:125}[CARDS[id].rarity])
+  const picked=shopRelics(s)
   for(let i=0;i<2;i++){
-    const id=newRelic(s,rng(s,'shop-relic'+i),picked,'shop')
-    if(id){items.push({type:'relic',id,price:price(98+Math.floor(r()*20)),sold:own(s,id)});picked.push(id)}
+    const base=98+Math.floor(r()*20)
+    if(picked[i])offer('relic',picked[i],base)
   }
-  for(const id of shuffle(potionPool(s),r).slice(0,3))items.push({type:'potion',id,price:price(29),sold:false})
-  s.shop={items,removal:price(45+20*s.removals)}
+  for(const id of shuffle(potionPool(s),r).slice(0,3))offer('potion',id,29)
+  s.shop={items,removal:shopPrice(s,45+20*s.removals)}
   s.phase='shop'
 }
 function buy(s,index){
   const item=s.shop.items[index]
   need(item&&!item.sold&&item.price<=s.gold,'Недостаточно монет или товар уже куплен')
+  if(item.type==='relic')need(!obtained(s,item.id),'Эта реликвия уже была в походе')
   if(item.type==='potion')need(s.potions.length<potionSlots(s),'Все ячейки заняты')
   s.gold-=item.price
   item.sold=true
   fx('gold','hero',-item.price)
   if(item.type==='card')s.deck.push(fresh(item.id))
-  else if(item.type==='relic')getRelic(s,item.id)
-  else s.potions.push(item.id)
+  else if(item.type==='relic'){
+    getRelic(s,item.id)
+    if(item.id==='coin'&&trigger(s,'coin')){
+      // Не меняем витрину и уже оплаченные цены. Для старых сохранений
+      // без базовой цены применяем скидку к имеющемуся ценнику без сбора.
+      const fee=rule(s,'toll')?15:0
+      for(const row of s.shop.items)if(!row.sold){
+        row.price=row.base===undefined?Math.floor((row.price-fee)*shopDiscount(s))+fee:shopPrice(s,row.base)
+      }
+      if(s.shop.removal!=null)s.shop.removal=shopPrice(s,45+20*s.removals)
+    }
+  }else s.potions.push(item.id)
 }
 // Список этажа зависит только от сида, акта и номера комнаты по вертикали.
 // Пути, ведущие на один этаж, не меняют будущих встреч дня.
@@ -1914,16 +2108,21 @@ export function eventTargets(s,index){
 function branchCards(s){
   return keys(cardPools).flatMap(r=>pool(s,r)).filter(c=>c.hero===s.hero&&c.build)
 }
-function eventRelics(s){
-  return (s.mode==='daily'?dailyRelics(s).bag:classLoot(s)).filter(id=>!own(s,id))
+function eventRelics(s,needed=1,personal=false,daily=s.mode==='daily'&&dailyRelics(s)){
+  const free=id=>!obtained(s,id)&&(!personal||RELICS[id].set===s.hero)
+  const pool=(daily?daily.bag:classLoot(s)).filter(free)
+  if(daily&&pool.length<needed){
+    // Двойной сундук может потребовать последний предмет из запаса и один из резерва.
+    const reserve=Object.values(daily.trophies).filter(free)
+    return pool.concat(reserve.slice(0,needed-pool.length))
+  }
+  return pool
 }
-function personalLoot(s){
-  return eventRelics(s).filter(id=>RELICS[id].set===s.hero)
-}
+const personalLoot=s=>eventRelics(s,1,true)
 function heroBrews(s){
   return potionPool(s).filter(id=>POTIONS[id].hero===s.hero&&POTIONS[id].rarity!=='common')
 }
-const bossGifts=s=>keys(RELICS).filter(id=>RELICS[id].tier==='boss'&&!own(s,id))
+const bossGifts=s=>keys(RELICS).filter(id=>RELICS[id].tier==='boss'&&!obtained(s,id))
 export function canChoose(s,index){
   if(s.phase!=='event'||s.event.outcome!==null)return false
   const option=EVENTS[s.event.id].options[index]
@@ -1949,7 +2148,7 @@ export function canChoose(s,index){
         case 'purge':return s.deck.length>1&&s.deck.some(c=>removable(c)&&bad(c.id))
         case 'specialize':return !!targets?.builds.length
         case 'classloot':return personalLoot(s).length>0
-        case 'twin':return eventRelics(s).length>=2
+        case 'twin':return eventRelics(s,2).length>=2
         case 'challenge':case 'relic':return !!newRelic(s,()=>0)
         case 'bossgift':return own(s,HEROES[s.hero].relic)&&bossGifts(s).length>0
         default:return true
@@ -2018,16 +2217,20 @@ function choose(s,index,{targets:requested,potionIndex=0,build}){
   const r=rng(s,'resolve'+index)
   const notes=[],loot=[]
   const def=EVENTS[s.event.id].options[index]
+  let rescued=false
   for(const [k,n] of steps(pick(def.effect.split('|'),rng(s,'choice'+index)))){
     if(!k){notes.push('Вы продолжили путь.');continue}
     if(k==='duel'||k==='challenge'){enrolGladiator(s,k==='challenge',notes,loot);return}
     if(k==='pay'){s.gold-=n;notes.push('−'+n+' монет')}
     else if(k==='cash'){earn(s,n);notes.push('+'+n+' монет')}
     else if(k==='hurt'){
-      const secondLife=own(s,'bone')
-      hurt(s,n,true)
-      notes.push('−'+n+' здоровья')
-      if(secondLife&&!own(s,'bone'))loot.push({type:'relic',id:'bone',change:'removed'})
+      if(rescued)continue
+      notes.push('−'+Math.min(n,s.hp)+' здоровья')
+      if(hurt(s,n,true)){
+        rescued=true
+        notes.push('Заговорённая кость спасла вас от гибели! +'+s.hp+' ХП')
+        loot.push({type:'relic',id:'bone',change:'removed'})
+      }
       if(!s.hp){finish(s,false);return}
     }
     else if(k==='heal'){const old=s.hp;heal(s,n);notes.push('Лечение: '+(s.hp-old))}
@@ -2044,7 +2247,7 @@ function choose(s,index,{targets:requested,potionIndex=0,build}){
       loot.push(cardChange(basic,'removed'),cardChange(s.deck[slot],'added'))
       notes.push(CARDS[basic.id].name+' → '+next.name+(basic.gold?' ★':''))
     }else if(k==='twin'){
-      for(const id of shuffle(eventRelics(s),r).slice(0,2)){
+      for(const id of shuffle(eventRelics(s,2),r).slice(0,2)){
         getRelic(s,id,loot);notes.push('Реликвия: '+RELICS[id].name)
       }
       addEventCard(s,loot,notes,fresh(pick(['scam','debt'],r)))
@@ -2056,7 +2259,7 @@ function choose(s,index,{targets:requested,potionIndex=0,build}){
     }else if(['trim','purge','convert','cleanse','cleanbad','cull'].includes(k)){
       const selected=['trim','purge'].includes(k)?[pick(s.deck.filter(c=>k==='trim'?startCard(c):removable(c)&&bad(c.id)),r)]:chosen
       for(const c of selected){
-        s.deck.splice(s.deck.indexOf(c),1)
+        removeDeckCard(s,s.deck.indexOf(c))
         loot.push(cardChange(c,'removed'))
         notes.push('Удалено: '+CARDS[c.id].name)
       }
@@ -2074,7 +2277,7 @@ function choose(s,index,{targets:requested,potionIndex=0,build}){
       const id=k==='bossgift'?pick(bossGifts(s),r):k==='classloot'?pick(personalLoot(s),r):newRelic(s,r)
       if(k==='bossgift'){
         const old=HEROES[s.hero].relic
-        s.relics.splice(s.relics.indexOf(old),1)
+        removeRelic(s,old)
         loot.push({type:'relic',id:old,change:'removed'})
         notes.push('Обмен: '+RELICS[old].name)
       }
@@ -2172,7 +2375,7 @@ export function act(s,a){
       else{
         need(a.type==='remove'&&s.shop.removal!==null&&s.gold>=s.shop.removal&&removable(s.deck[i])&&s.deck.length>1)
         s.gold-=s.shop.removal;fx('gold','hero',-s.shop.removal);s.shop.removal=null
-        s.removals++;s.deck.splice(i,1)
+        s.removals++;removeDeckCard(s,i)
       }
       break
     case 'event':

@@ -1,3 +1,6 @@
+import {buildAffinity} from './draft.mjs'
+import {CARDS,RELICS} from './content.mjs'
+import {heroBuilds,cardBranches} from './synergy.mjs'
 import {heroIds,migrateLadder} from './limits.mjs'
 export {remote,summary,moscowDay,daily,record,localTop}
 
@@ -61,10 +64,43 @@ function remote({url,key,verify},initData,request=fetch){
   }
  }
 }
+// Для рейтинга достаточно четырёх разных карт. Не передаём полную колоду,
+// историю ходов, временные поля экземпляров карт или внутренние данные профиля.
+const grades={common:0,rare:1,epic:2,legendary:3}
+export function runLoadout(run){
+ const {hero,deck,relics}=run
+ if(!heroIds.includes(hero)||!Array.isArray(deck)||!Array.isArray(relics))return null
+ const [lead,second]=Object.entries(buildAffinity(run)).sort((a,b)=>b[1]-a[1])
+ // При двух сопоставимых активных ветках оставляем подпись «Смешанная сборка».
+ const build=lead[1]>=2&&(second[1]<2||lead[1]>=1.25*second[1])?lead[0]:null
+ const value=c=>Number(!!c.triplet)*10+Number(!!c.gold)*3+grades[CARDS[c.id].rarity]*2+
+   Number(cardBranches(c.id,hero).includes(build))-Number(!!CARDS[c.id].basic)*2
+ const best=new Map()
+ for(const c of deck){
+  if(!Object.hasOwn(CARDS,c.id)||['status','curse'].includes(CARDS[c.id].type))continue
+  if(!best.has(c.id)||value(c)>value(best.get(c.id)))best.set(c.id,c)
+ }
+ const cards=[...best.values()].sort((a,b)=>value(b)-value(a)).slice(0,4)
+  .map(({id,gold,triplet})=>({id,gold:!!gold,triplet:!!triplet}))
+ return {build,deckSize:deck.length,cards,relics:relics.filter(id=>Object.hasOwn(RELICS,id)).slice(0,24)}
+}
+
+// Из старых или более новых версий рейтинга показываем только известные
+// предметы. Не используем произвольные строки из сети как HTML или команды.
+export function readLoadout(data,hero){
+ if(!heroIds.includes(hero)||!data||!Number.isInteger(data.deckSize)||data.deckSize<0||data.deckSize>999||
+    !Array.isArray(data.cards)||!Array.isArray(data.relics)||data.cards.length>4||
+    data.cards.length>data.deckSize||data.relics.length>24)return null
+ const known=(table,id)=>typeof id==='string'&&Object.hasOwn(table,id)
+ const cards=data.cards.filter(c=>c&&known(CARDS,c.id)&&typeof c.gold==='boolean'&&typeof c.triplet==='boolean')
+   .map(({id,gold,triplet})=>({id,gold,triplet}))
+ return {deckSize:data.deckSize,build:heroBuilds[hero]?.includes(data.build)?data.build:null,cards,
+  relics:data.relics.filter(id=>known(RELICS,id))}
+}
 function summary(run,score){
  const {runId,mode,date,seed,hero,ascension,act,totalFloor,won,startedAt}=run
  const {fights,elites,bosses,perfect}=run.stats
- return {runId,mode,date,seed,hero,ascension,act,totalFloor,won,startedAt,score,shards:run.shards||[],trueEnding:!!run.trueEnding,stats:{fights,elites,bosses,perfect}}
+ return {runId,mode,date,seed,hero,ascension,act,totalFloor,won,startedAt,score,loadout:runLoadout(run),shards:run.shards||[],trueEnding:!!run.trueEnding,stats:{fights,elites,bosses,perfect}}
 }
 function moscowDay(now=Date.now()){return new Date(now+10800000).toISOString().slice(0,10)}
 async function daily(date=moscowDay()){

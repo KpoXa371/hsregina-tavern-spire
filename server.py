@@ -202,6 +202,28 @@ def as_int(source, field, lo, hi):
     return val
 
 
+def validate_loadout(snapshot):
+    """Проверяем только публичную сводку. Полный состав колоды и ход боя в рейтинг не входят."""
+    if snapshot is None:
+        return
+    message = 'Некорректная сборка игрока.'
+
+    def identifier(value):
+        return isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9_]{1,40}', value)
+
+    check(isinstance(snapshot, dict) and snapshot.keys() == {'build', 'deckSize', 'cards', 'relics'},
+          message, 422)
+    size, cards, relics = snapshot['deckSize'], snapshot['cards'], snapshot['relics']
+    check(type(size) is int and 0 <= size <= 999 and
+          (snapshot['build'] is None or identifier(snapshot['build'])) and
+          isinstance(cards, list) and len(cards) <= min(4, size) and
+          isinstance(relics, list) and len(relics) <= 24 and all(map(identifier, relics)), message, 422)
+    for card in cards:
+        check(isinstance(card, dict) and card.keys() == {'id', 'gold', 'triplet'} and
+              identifier(card['id']) and type(card['gold']) is bool and type(card['triplet']) is bool,
+              message, 422)
+
+
 def score_for(run):
     stats = run.get('stats')
     check(isinstance(stats, dict) and type(run.get('won')) is bool)
@@ -311,14 +333,21 @@ def validate(run, ticket, previous):
     as_int(run, 'hp', -100000, maximum)
     as_int(run, 'gold', 0, 10000000)
     slots = 2 if ticket.get('version') == 3 and ticket['ascension'] >= 11 else 3
-    for field in ('deck', 'relics', 'potions'):
-        check(isinstance(run.get(field), list) and len(run[field]) <= (slots if field == 'potions' else 500))
+    for field in ('deck', 'relics'):
+        check(isinstance(run.get(field), list) and len(run[field]) <= 500)
+    if 'potionBag' in run['relics']:
+        slots += 1
+    check(isinstance(run.get('potions'), list) and len(run['potions']) <= slots)
     for card in run['deck']:
         check(isinstance(card, dict) and isinstance(card.get('id'), str)
               and re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', card['id']) and type(card.get('gold', False)) is bool)
     if previous:
         check(run['totalFloor'] >= previous['totalFloor'], 'Нельзя вернуться на предыдущий этаж.', 409)
-        check(previous['phase'] != 'result' or previous == run, 'Итог похода уже определён.', 409)
+        if previous['phase'] == 'result':
+            # Клиент может добавить публичную подборку только при отправке итога.
+            saved = previous if 'loadout' in previous or 'loadout' not in run else dict(previous, loadout=run['loadout'])
+            check(saved == run, 'Итог похода уже определён.', 409)
+    validate_loadout(run.get('loadout'))
     computed = score_for(run)
     validate_history(run, previous, ticket.get('layout', 3))
     check('score' not in run or run['score'] == computed, 'Неверное количество очков.', 422)
@@ -346,14 +375,17 @@ class Store:
                 run_id TEXT PRIMARY KEY, player TEXT NOT NULL REFERENCES players(player),
                 played_on TEXT NOT NULL, mode TEXT NOT NULL, hero TEXT NOT NULL,
                 floor INTEGER NOT NULL, score INTEGER NOT NULL, win INTEGER NOT NULL,
-                finished INTEGER NOT NULL, ascension INTEGER NOT NULL DEFAULT 0
+                finished INTEGER NOT NULL, ascension INTEGER NOT NULL DEFAULT 0, loadout TEXT
             );
             CREATE INDEX IF NOT EXISTS board ON results(played_on, mode, score DESC);
             CREATE INDEX IF NOT EXISTS personal ON results(player, score DESC);
         """)
 
-        if 'ascension' not in {row['name'] for row in self.db.execute('PRAGMA table_info(results)')}:
+        columns = {row['name'] for row in self.db.execute('PRAGMA table_info(results)')}
+        if 'ascension' not in columns:
             self.db.execute('ALTER TABLE results ADD COLUMN ascension INTEGER NOT NULL DEFAULT 0')
+        if 'loadout' not in columns:
+            self.db.execute('ALTER TABLE results ADD COLUMN loadout TEXT')
 
     def close(self):
         self.db.close()
@@ -365,12 +397,12 @@ class Store:
         group = 'guest:*' if player.startswith('guest:') else 'tg:*'
         query = """
             WITH ranked AS (
-                SELECT player, hero, floor, score, win, finished, ascension,
+                SELECT player, hero, floor, score, win, finished, ascension, loadout,
                        row_number() OVER (PARTITION BY player ORDER BY score DESC, finished, run_id) AS n
                 FROM results
                 WHERE player GLOB ? AND played_on >= ? AND played_on <= ? AND (? != 'day' OR mode='daily')
             )
-            SELECT player, name, profile, hero, floor, score, win, ascension FROM ranked JOIN players USING (player)
+            SELECT player, name, profile, hero, floor, score, win, ascension, loadout FROM ranked JOIN players USING (player)
             WHERE n = 1 ORDER BY score DESC, finished, player LIMIT ?
         """
         start = {'day': today, 'week': monday, 'all': '0001-01-01'}[period]
@@ -378,6 +410,7 @@ class Store:
         return {'date': today, 'items': [
             dict(name=r['name'], hero=r['hero'], floor=r['floor'], score=r['score'],
                  win=bool(r['win']), me=r['player'] == player, verified=r['player'].startswith('tg:'),
+                 loadout=json.loads(r['loadout']) if r['loadout'] else None,
                  ascension=r['ascension'], crown=bool(profile.get('crown')), peak=bool(profile.get('peak')))
             for r in rows for profile in [json.loads(r['profile'])]]}
 
@@ -427,12 +460,18 @@ class Store:
                 return {'revision': revision}
             check(action == 'finish' and run['phase'] == 'result', 'Поход ещё не завершён.', 422)
             check('score' not in payload or payload['score'] == score, 'Неверное количество очков.', 422)
+            snapshot = run.get('loadout')
+            if 'loadout' in payload:
+                validate_loadout(payload['loadout'])
+                check(snapshot is None or snapshot == payload['loadout'], 'Сборки не совпадают.', 422)
+                snapshot = payload['loadout']
             record(profile, run, score)
             self.db.execute("""
-                INSERT INTO results(run_id, player, played_on, mode, hero, floor, score, win, finished, ascension)
-                VALUES(?,?,?,?,?,?,?,?,?,?)
+                INSERT INTO results(run_id, player, played_on, mode, hero, floor, score, win, finished, ascension, loadout)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?)
             """, (run['runId'], player, run['date'] if run['mode'] == 'daily' else today,
-                  run['mode'], run['hero'], run['totalFloor'], score, run['won'], time.time_ns(), run['ascension']))
+                  run['mode'], run['hero'], run['totalFloor'], score, run['won'], time.time_ns(), run['ascension'],
+                  pack(snapshot) if snapshot is not None else None))
             self.db.execute('UPDATE players SET revision=?, profile=?, ticket=NULL, state=NULL WHERE player=?',
                             (revision, pack(profile), player))
             return dict(revision=revision, profile=public_profile(profile), score=score)

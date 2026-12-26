@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createRun,makeMap,act,bossFor,canTarget,targetIndices,ENEMIES,intent} from '../docs/js/engine.mjs'
-import {bossPools,newcomers} from '../docs/js/foes.mjs'
+import {bossPools,newcomers,enemyStatuses} from '../docs/js/foes.mjs'
+import {terms,battleTerms,statusValue,enemyStatusHint} from '../docs/js/glossary.mjs'
 import {forecast,planFor} from '../docs/js/forecast.mjs'
 import {heroArt,enemyArt} from '../docs/js/art.mjs'
 
@@ -316,8 +317,45 @@ test('Урон новых элит, колокола, подрывника и о
   assert.equal(fx.find(f=>f.type==='enemy').plan.damage,latest.damage,id)
  }
 })
-test('Все новые боевые правила есть в словаре, активные статусы имеют примеры и иконки',async()=>{
- const {terms,battleTerms}=await import('../docs/js/glossary.mjs')
+test('Общие подсказки статусов не привязаны к одному противнику и не содержат кодов стойки',()=>{
+ for(const [key,,desc] of enemyStatuses){
+  assert.equal(terms[key].desc,desc)
+  assert.ok(terms[key].example?.trim(),key)
+  assert.doesNotMatch(desc+' '+terms[key].example,/рыси|шаман|крупье|дуэлянт|голем|оракул|телохранител|навык добора|[12] —/i,key)
+ }
+ assert.equal(terms.unguarded.desc,'Враг наносит больше урона каждым ударом, если за этот ход вы не сыграли ни одной карты типа „Навык“.')
+ assert.equal(terms.unguarded.example,'Чтобы закрыть брешь и убрать бонус урона врага, сыграйте любую карту с типом „Навык“ — даже если она не даёт Блок, а просто берёт карты.')
+})
+test('Открытая брешь на двух разных врагах закрывается даже картой без Блока',()=>{
+ for(const id of ['cellarOgre','sleetCat']){
+  const s=find(id),b=s.battle,e=b.enemies.find(v=>v.id===id)
+  const hint=()=>enemyStatusHint('unguarded',e.status.unguarded,b)
+  assert.match(hint(),/Брешь открыта/)
+  const before=b.block
+  card(s,'raffle')
+  assert.equal(b.block,before)
+  assert.equal(b.skills,1)
+  assert.match(hint(),/Брешь закрыта/)
+  assert.equal(statusValue('unguarded',e.status.unguarded),id==='cellarOgre'?4:6)
+ }
+})
+test('Тип карты в подсказке совпадает с запомненной картой. Талант и смена хода сбрасывают только пресс',()=>{
+ for(const [id,key] of [['mirrorGolem','mirror'],['smelter','pressDie']]){
+  const s=find(id),e=s.battle.enemies[0]
+  const label=()=>statusValue(key,e.status[key])
+  card(s,'strike')
+  assert.equal(label(),'Атака')
+  assert.match(enemyStatusHint(key,e.status[key],s.battle),/сыграть Навык/)
+  card(s,'mantle')
+  assert.equal(label(),id==='smelter'?'':'Атака')
+  card(s,'guard')
+  assert.equal(label(),'Навык')
+  assert.match(enemyStatusHint(key,e.status[key],s.battle),/сыграть Атаку/)
+  pass(s)
+  assert.equal(label(),id==='smelter'?'':'Навык')
+ }
+})
+test('Все новые боевые правила есть в словаре, активные статусы имеют примеры и иконки',()=>{
  for(const id of districts.flat()){
   const s=find(id),enemy=s.battle.enemies.find(e=>e.id===id)
   if(id==='smelter'){card(s,'guard');card(s,'guard')}

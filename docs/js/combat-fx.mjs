@@ -1,4 +1,5 @@
 // События ядра воспроизводятся над предыдущим кадром. Изменения шкал не меняют сохранение.
+import {combatPulse} from './haptics.mjs'
 import {CARDS,STATUS} from './content.mjs'
 import {icon,spiritArt} from './art.mjs'
 import {mangaPortrait} from './comic.mjs'
@@ -14,9 +15,10 @@ const gold='#ffce4d',sky='#62e0ff',violet='#ca8cff',red='#ff725e',green='#a4fa55
 const hasImpact=e=>e.type==='damage'||e.type==='lightning'||e.type==='shield'||e.type==='block'&&e.value<0
 const enemyPause=125
 const enemyDuration=swings=>620+110*Math.max(0,swings-1)
+const revivalLead=175,revivalGlow=805
 const basicStrikes={chronoStrike:'clockblade',alchemistStrike:'sickle',mechStrike:'wrench',packStrike:'hunter',pirateStrike:'sabre'}
 const basicGuards={chronoGuard:'clock',alchemistGuard:'thorns',mechGuard:'plate',packGuard:'paw',pirateGuard:'bulwark'}
-const needsTime=e=>!['draw','relic','gold','shard','victory'].includes(e.type)
+const needsTime=e=>!['draw','drone','relic','gold','shard','victory'].includes(e.type)
 let active=null,guide=null,memoTimer
 
 import {flashPhase} from './flight.mjs'
@@ -186,6 +188,19 @@ export function choreography({before,action,fx}){
  }
  const schedule=[]
  let elapsed=0
+ function enqueue(step){
+  // Разводим по времени падение до нуля, спасение и продолжение серии.
+  // Сдвигаем только копии для показа, в том числе при Кровотечении и Яде.
+  const index=step.timed.findIndex(e=>e.type==='revive')
+  if(index>=0){
+   const pause=revivalLead+revivalGlow
+   step.timed[index].time+=revivalLead
+   for(let i=index+1;i<step.timed.length;i++)step.timed[i].time+=pause
+   step.duration+=pause
+  }
+  schedule.push(step)
+  elapsed+=step.duration
+ }
  for(const beat of segments){
   const {events,source,kind}=beat
   const hero=kind==='hero',enemy=kind==='enemy'
@@ -193,9 +208,7 @@ export function choreography({before,action,fx}){
   if(enemy){
    const prev=schedule.at(-1)
    if(prev?.kind==='enemy'&&prev.source!==source)elapsed+=enemyPause
-   const step=enemyBeat(beat,elapsed,swings)
-   schedule.push(step)
-   elapsed+=step.duration
+   enqueue(enemyBeat(beat,elapsed,swings))
    continue
   }
   const spell=CARDS[card?.id]
@@ -219,8 +232,7 @@ export function choreography({before,action,fx}){
    return {target,style,gold:!!card?.gold}
   })
   if(spirits){
-   schedule.push({...beat,start:elapsed,arrows,swings,offense,...spirits})
-   elapsed+=spirits.duration
+   enqueue({...beat,start:elapsed,arrows,swings,offense,...spirits})
    continue
   }
   const hitCount=hero?Math.max(1,...targets.map(id=>events.filter(e=>e.target===id&&(e.type==='damage'||e.type==='shield')).length)):swings
@@ -250,8 +262,7 @@ export function choreography({before,action,fx}){
    return {...e,time:elapsed+duration*t,...(wardStyle?{wardStyle}:{})}
   })
   timed.sort((a,b)=>a.time-b.time)
-  schedule.push({...beat,start:elapsed,duration,arrows,swings,offense,timed})
-  elapsed+=duration
+  enqueue({...beat,start:elapsed,duration,arrows,swings,offense,timed})
  }
  return {segments:schedule,duration:elapsed}
 }
@@ -760,8 +771,30 @@ function drawSpirit(ctx,e,age){
  if(k==='rattle')star(g,0,0,32*(1-t),'#fff4bf')
  g.restore()
 }
+function revive(ctx,p,amount){
+ const note=document.createElement('aside')
+ note.setAttribute('role','status')
+ note.className='bfx-revive'
+ const name=p.root.querySelector('.self>b').getBoundingClientRect()
+ note.style.left=clamp(name.left-ctx.left+105,111,ctx.width-111)+'px'
+ note.style.top=Math.max(ctx.headerBottom+50,name.top-ctx.top-4)+'px'
+ note.innerHTML='<b>Воскрешение!</b><span>Заговорённая кость · +'+amount+' ХП</span>'
+ ctx.stage.querySelector('.bfx-revive')?.remove()
+ ctx.stage.append(note)
+ setTimeout(()=>note.remove(),1200)
+ ctx.sound('relic')
+ ctx.buzz('success')
+}
 function trigger(ctx,beat,e){
+ const pulse=combatPulse(e)
+ if(pulse)ctx.buzz(pulse)
+ if(e.type==='drone')return
  const p=ctx.actors[e.target],k=e.type,v=e.value
+ if(k==='revive'){
+  setLife(ctx,p,e.hp)
+  revive(ctx,p,v)
+  return
+ }
  if(e.target==='pack')spiritCue(ctx,e)
  if(k==='relic'){
   const relic=ctx.stage.querySelector('[data-relic="'+e.id+'"]')
@@ -816,7 +849,7 @@ function trigger(ctx,beat,e){
    beat.buzzed=true
   }
  }
- if(k==='victory'&&!ctx.buzzedWin){ctx.buzzedWin=true;ctx.buzz('heavy')}
+ if(k==='victory'&&!ctx.buzzedWin){ctx.buzzedWin=true;ctx.buzz(ctx.victoryPulse)}
  if(p&&k==='death')p.dead=e.time
 }
 function activate(ctx,beat){
@@ -989,6 +1022,20 @@ function drawEvent(ctx,e,age){
  const k=e.type
  if(k==='block'&&e.value>0||k==='divine'||k==='phase')ward(g,p.at,(age+70)/(e.wardStyle?201:283),k!=='block',e.wardStyle)
  if(age<0)return
+ if(k==='revive'){
+  const t=age/revivalGlow
+  ward(g,p.at,t,true)
+  scatter(g,p,t*1.65,jade,'spark')
+  g.save()
+  glow(g,gold,9)
+  g.globalAlpha=Math.sin(Math.PI*t)
+  for(let i=0;i<14;i++){
+   const x=p.x+Math.sin(i*3.8)*p.radius*1.12,y=p.y+p.radius*(1.1-t*2.35-(i%4)*.23)
+   star(g,x,y,3+i%6,i%2?gold:'#f2ffdc')
+  }
+  g.restore()
+  return
+ }
  if(k==='salvo'||k==='detonate'||k==='doubloons')scatter(g,p.at,age/300,gold,'spark')
  if(k==='block'&&e.value<0)scatter(g,p,age/307,sky,e.block===0?'shard':'spark')
  else if(k==='shield')scatter(g,p,age/342,gold,'shard')
@@ -1034,7 +1081,7 @@ function progress(ctx,now){
  if(!ctx.reduced&&now<duration){
   for(const beat of segments)for(const e of beat.timed){
    const age=now-e.time
-   if(age>=-70&&age<=346)drawEvent(ctx,e,age)
+   if(age>=-70&&age<=(e.type==='revive'?revivalGlow:346))drawEvent(ctx,e,age)
   }
  }
 }
@@ -1063,7 +1110,8 @@ export async function animateCombat({before,after,action,fx,buzz,sound}){
  clearAim()
  if(document.hidden)return
  const stage=by('stage')
- const ctx={stage,after,actors:{},offset:{},relics:new Set(),speed:1,
+ const victoryPulse=before.battle.type==='boss'||after.relics.some(id=>!before.relics.includes(id))?'success':'heavy'
+ const ctx={stage,after,victoryPulse,actors:{},offset:{},relics:new Set(),speed:1,
   timeline:choreography({before,action,fx}),says:reaction(fx),reduced:reduced(),buzz,sound}
  if(ctx.reduced){
   const {left,top,width,height}=stage.getBoundingClientRect()

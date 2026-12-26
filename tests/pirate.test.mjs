@@ -33,7 +33,7 @@ test('Капитан. Четыре ветки, Контрабанда, стар�
  for(const key of ['bounty','broadside','boarding','flagship']){
   assert(builds[key]&&piratePartners[key]?.length)
   const set=cards.filter(c=>c.build===key)
-  assert.equal(set.filter(c=>!c.token).length,8)
+  assert.equal(set.filter(c=>!c.token).length,key==='bounty'?9:8)
   const tokens=set.filter(c=>c.token)
   assert.equal(tokens.length,1)
   assert(tokens[0].exhaust&&tokens[0].cost===0)
@@ -92,7 +92,7 @@ test('Залп. Динамическая цена платится один ра
  b.status.echo=1
  const info=cardInfo(b.hand[0],s)
  assert.match(info.desc,/13 → 9/)
- assert.match(info.desc,/Залп всем 7/)
+ assert.match(info.desc,/Залп наносит всем 7 урона/)
  const fx=act(s,{type:'play',index:0})
  assert.equal(b.doubloons,1)
  assert.equal(b.spentDoubloons,4)
@@ -144,7 +144,7 @@ test('Пушки и Приказ. Платные залпы дополняютс
  assert.equal(b.block,15)
  assert.equal(b.kegs,3)
  assert.equal(b.enemies[0].hp,hp-9-3*(7+5+4))
- assert.match(cardInfo('deckArmor',s).desc,/17 блока/)
+ assert.match(cardInfo('deckArmor',s).desc,/17 Блока/)
  assert.match(cardInfo('mortarVolley',s).desc,/16 урона/)
  assert.match(cardInfo('seaStorm',s).desc,/32 урона/)
  const firing=use(s,'fireTrail')
@@ -234,7 +234,7 @@ test('Трофеи не подменяют золото. В зачёт идут 
  for(const n of [1,3,7,30,36,1000])assert.equal(win(n),baseline+Math.min(12,Math.floor(n/3)))
 })
 
-test('Веер Капитана. 38 пар коротких текстов, пересчёт урона и блока, цена и ближайший залп',()=>{
+test('Веер Капитана. 39 пар коротких текстов, пересчёт урона и блока, цена и ближайший залп',()=>{
  const s=battle('redSash'),b=s.battle
  const description=c=>cardInfo(c,s,b.enemies[0]).briefParts.map(p=>p.text).join('')
  for(const gold of [false,true])for(const amount of [0,1,3,8]){
@@ -254,7 +254,7 @@ test('Веер Капитана. 38 пар коротких текстов, пе
  assert.match(description('roundShot'),/3 Дублона.*Залп/)
  assert.match(description('pirateStrike'),/2 Дублона/)
  b.status.dex=2
- assert.match(description('ironclad'),/18 блока/)
+ assert.match(description('ironclad'),/18 Блока/)
  delete b.status.str
  delete b.enemies[0].status.vuln
  b.status.weak=1
@@ -273,4 +273,27 @@ test('Команда тратит два Дублона только после 
   assert.equal(fx.find(f=>f.type==='detonate')?.value??0,damage)
   assert.equal(has(fx,'tideCompass'),!!spent)
  }
+})
+
+test('Платные эффекты сами считают трату. Тексты показывают реальную покупку и нехватку Дублонов',()=>{
+ const s=battle(),b=s.battle
+ for(const [id,value] of [['roundShot','15 урона'],['ironclad','13 Блока'],['grapeshot','11 урона']]){
+  assert.match(cardInfo(id).desc,/Тратит до 3 Дублонов/)
+  const before=structuredClone(s),detail=cardInfo(id,s)
+  assert.ok(detail.desc.includes(value),detail.desc)
+  assert.match(detail.desc,/Тратит 2 Дублона/)
+  assert.doesNotMatch(detail.desc,/Потратьте|Потратить/)
+  assert.deepEqual(s,before)
+ }
+ assert.match(cardInfo('pocketMarket',s).desc,/1 карту Контрабанды за 1 Дублон/)
+ assert.match(cardInfo('smugglersCove',s).desc,/2 карты Контрабанды ★ за 2 Дублона/)
+ b.doubloons=0
+ assert.match(cardInfo('powderCharge',s).desc,/Для залпа нужно 2 Дублона/)
+ assert.match(cardInfo('repairCrew',s).desc,/Для Божественного щита нужно 2 Дублона/)
+ assert.match(cardInfo('pocketMarket',s).desc,/нужен Дублон/)
+ assert.doesNotMatch(cardInfo('roundShot',s).desc,/Тратит/)
+ b.kegs=3
+ assert.match(cardInfo('fireTrail',s).desc,/каждому врагу 30 урона/)
+ assert.match(cardInfo({id:'fireTrail',gold:true},s).desc,/каждому врагу 45 урона/)
+ assert.equal(b.kegs,3)
 })

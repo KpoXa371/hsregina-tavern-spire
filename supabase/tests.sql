@@ -16,6 +16,10 @@ declare
     'hero',(array['keeper','chrono','alchemist','mech','pack','pirate'])[hero_index],'ascension',0,
     'act',1,'totalFloor',1,'won',false,'score',70,'trueEnding',false,'shards','[]'::jsonb,
     'stats',jsonb_build_object('fights',1,'elites',0,'bosses',0,'perfect',0));
+  gear jsonb := '{"build":"bastion","deckSize":12,"cards":[{"id":"slam","gold":true,"triplet":false}],"relics":["charm","ironVeil"]}'::jsonb;
+  sample jsonb := gear->'cards'->0;
+  current_day text := to_char(statement_timestamp() at time zone 'Europe/Moscow','YYYY-MM-DD');
+  period text;
   attempt jsonb;
   response jsonb;
   guest bigint;
@@ -42,9 +46,46 @@ begin
     if has_function_privilege(db_role,'public.submit_telegram_score(text,text,jsonb)','EXECUTE')
        or has_function_privilege(db_role,'public.get_telegram_leaderboard(text,text)','EXECUTE')
        or has_function_privilege(db_role,'private.spire_submit(text,jsonb,boolean,text)','EXECUTE')
+       or has_function_privilege(db_role,'private.spire_loadout(jsonb)','EXECUTE')
+       or has_function_privilege(db_role,'private.spire_leaderboard(text,text,boolean)','EXECUTE')
+       or has_function_privilege(db_role,'private.spire_board(text,text,boolean)','EXECUTE')
        or has_function_privilege(db_role,'private.spire_daily_hero(bytea)','EXECUTE') then
       raise exception 'Excessive privileges for %',db_role;
     end if;
+  end loop;
+
+  -- Разрешены достижимые границы, неизвестная ветка и старые записи.
+  if private.spire_loadout('null') is not null or private.spire_loadout(null) is not null or
+      private.spire_loadout('{"build":null,"deckSize":0,"cards":[],"relics":[]}') is null then
+    raise exception 'Missing or empty loadout mishandled';
+  end if;
+  attempt := jsonb_build_object('build',repeat('A',40),'deckSize',999,
+    'cards',array_fill(sample,array[4]),'relics',array_fill(repeat('X',40),array[24]));
+  if private.spire_loadout(attempt) is distinct from attempt then
+    raise exception 'Maximum loadout was truncated';
+  end if;
+  foreach attempt in array array[
+    '[]'::jsonb, '"build"'::jsonb, '{}'::jsonb,
+    gear - 'build', gear || '{"build":1}', gear || '{"build":"a-b"}',
+    gear || jsonb_build_object('build',repeat('a',41)),
+    gear || '{"deckSize":"2"}', gear || '{"deckSize":0}', gear || '{"deckSize":1000}',
+    gear || '{"deckSize":true}', gear || '{"deckSize":2.5}', gear || '{"nickname":"hidden"}',
+    gear || '{"cards":{}}', gear || '{"cards":[null]}', gear || '{"cards":["slam"]}',
+    gear || jsonb_build_object('cards',array_fill(sample,array[5])),
+    gear || jsonb_build_object('cards',jsonb_build_array(sample - 'triplet')),
+    gear || jsonb_build_object('cards',jsonb_build_array(sample || '{"triplet":0}')),
+    gear || jsonb_build_object('cards',jsonb_build_array(sample || '{"gold":"true"}')),
+    gear || jsonb_build_object('cards',jsonb_build_array(sample || '{"id":"<style>"}')),
+    gear || jsonb_build_object('cards',jsonb_build_array(sample || '{"extra":true}')),
+    gear || '{"relics":null}', gear || '{"relics":[1]}', gear || '{"relics":[""]}',
+    gear || '{"relics":["неизвестно"]}', gear || '{"relics":["<script>"]}',
+    gear || jsonb_build_object('relics',array_fill('charm'::text,array[25]))
+  ] loop
+    begin
+      perform public.submit_run_score(k,data || jsonb_build_object('loadout',attempt));
+      raise exception 'Invalid loadout passed validation %',attempt;
+    exception when sqlstate 'PT400' then null;
+    end;
   end loop;
 
   foreach attempt in array array[
@@ -79,6 +120,16 @@ begin
     hero_ascension='{"keeper":0,"chrono":0,"alchemist":0,"mech":0,"pirate":0,"pack":0}'::jsonb) then
     raise exception 'New profiles must start with five zeroes';
   end if;
+  if not exists(select from private.spire_runs where player_id=guest and loadout is null) or
+     not exists(select from jsonb_array_elements(public.get_leaderboard('all',k)->'items') row_data
+       where row_data->>'me'='true' and row_data->'loadout'='null'::jsonb) then
+    raise exception 'Legacy result lost';
+  end if;
+  begin
+    perform public.submit_run_score(k,data || jsonb_build_object('loadout',gear));
+    raise exception 'Reuse of a run ID with another loadout';
+  exception when sqlstate 'PT409' then null;
+  end;
   begin
     perform public.submit_run_score(k,data || '{"score":120,"totalFloor":2}'::jsonb);
     raise exception 'Run ID was reused';
@@ -90,15 +141,24 @@ begin
   exception when sqlstate 'PT429' then null;
   end;
   update public.players set last_result_at=null where player_id=guest;
-  perform public.submit_run_score(k,data || jsonb_build_object('runId',gen_random_uuid(),'totalFloor',2,'score',120));
+  perform public.submit_run_score(k,data || jsonb_build_object('runId',gen_random_uuid(),'totalFloor',2,'score',120,'loadout',gear));
   update public.players set last_result_at=null where player_id=guest;
   perform public.submit_run_score(k,data || jsonb_build_object('runId',gen_random_uuid()));
-  if not exists(select 1 from public.daily_leaderboard where player_id=guest and run_date=day_key::date and score=120)
-     or not exists(select 1 from public.alltime_leaderboard where player_id=guest and score=120)
+  if not exists(select 1 from public.daily_leaderboard where player_id=guest and run_date=day_key::date and score=120 and loadout=gear)
+     or not exists(select 1 from public.alltime_leaderboard where player_id=guest and score=120 and loadout=gear)
+     or not exists(select from private.spire_runs where player_id=guest and score=120 and loadout=gear)
      or not exists(select 1 from public.players where player_id=guest and runs=3 and not true_ending) then
     raise exception 'Daily or all-time best, or deduplication failed';
   end if;
 
+  foreach period in array array['day','week','all'] loop
+    -- В первые три минуты суток тестовый поход начался вчера.
+    if period='day' and day_key<>current_day then continue; end if;
+    if not exists(select from jsonb_array_elements(public.get_leaderboard(period,k)->'items') row_data
+                  where row_data->>'me'='true' and row_data->'loadout'=gear and row_data->>'score'='120') then
+      raise exception 'Wrong loadout in % ranking', period;
+    end if;
+  end loop;
   update private.spire_settings set verified_only=true where singleton;
   begin
     perform public.submit_run_score(k,data);
@@ -174,8 +234,9 @@ begin
     raise exception 'Peak, crown or individual ascension record missing';
   end if;
   -- Победа над Архонтом на XV — 47 этажей и пять боссов.
+  gear := '{"build":"broadside","deckSize":23,"cards":[{"id":"paidShot","gold":true,"triplet":true}],"relics":["brassFuse"]}'::jsonb;
   attempt := attempt || jsonb_build_object('runId',gen_random_uuid(),'act',4,'totalFloor',47,
-    'shards','["shop","elite","rest"]'::jsonb,'trueEnding',true,'score',12250,
+    'shards','["shop","elite","rest"]'::jsonb,'trueEnding',true,'score',12250,'loadout',gear,
     'stats',jsonb_build_object('fights',21,'elites',1,'bosses',5,'perfect',2));
   update public.players set last_result_at=null where player_id=member_id;
   perform public.submit_telegram_score(k,'spire_member',attempt);
@@ -183,7 +244,8 @@ begin
   perform public.submit_telegram_score(k,'spire_member',data || jsonb_build_object('runId',gen_random_uuid()));
   if not exists(select from jsonb_array_elements(public.get_telegram_leaderboard('all',k)->'items') row_data
     where row_data->>'me'='true' and row_data->>'crown'='true' and row_data->>'peak'='true'
-      and row_data->>'hero'='pirate' and row_data->>'ascension'='15' and row_data->>'floor'='47' and row_data->>'score'='12250') then
+      and row_data->>'hero'='pirate' and row_data->>'ascension'='15' and row_data->>'floor'='47' and row_data->>'score'='12250'
+      and row_data->'loadout'=gear) then
     raise exception 'Peak not retained after daily run';
   end if;
 end;

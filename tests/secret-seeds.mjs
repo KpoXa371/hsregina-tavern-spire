@@ -1,1 +1,3 @@
-export const secretSeeds={keeper:2003,chrono:2008,alchemist:2001,mech:2001,pack:2012,pirate:2005}
+// Воспроизводимые маршруты с тремя осколками для выдачи v4.2.
+// Хранительница проходит и обычный тест, и оба варианта подарка перед Архонтом.
+export const secretSeeds={keeper:2010,chrono:2008,alchemist:2001,mech:2003,pack:2000,pirate:2000}

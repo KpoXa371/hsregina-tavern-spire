@@ -8,7 +8,7 @@ export const piratePartners={
  flagship:['powderKeg','fireTrail','goldenFleet','admiralOrder']
 }
 const ranks={
- prizeRaid:4,pocketMarket:5,bribe:6,rumTrade:6,treasureChart:5,quartermaster:6,luckyPurse:4,smugglersCove:8,
+ prizeRaid:4,pocketMarket:5,bribe:6,rumTrade:6,treasureChart:5,quartermaster:6,luckyPurse:4,smugglersCove:8,royalCache:8,
  roundShot:6,chainShot:5,grapeshot:6,powderCharge:6,guncrew:6,mortarVolley:6,ironclad:6,seaStorm:8,
  hookSwipe:5,cutlassDance:6,ropeSwing:6,deckDuel:7,redFlag:6,plankWalk:6,boardingParty:8,captainsMark:6,
  powderKeg:6,fireTrail:5,signalFlags:6,deckArmor:6,repairCrew:7,goldenFleet:8,barrelRoll:6,admiralOrder:6

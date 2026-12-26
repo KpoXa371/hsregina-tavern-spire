@@ -251,3 +251,12 @@ test('Устаревший браузер не подменяет gzip-сним�
   } finally { globalThis.DecompressionStream = old }
   assert.deepEqual(await readCloud(), next)
 })
+
+test('Включение и отключение вибрации передаётся через Telegram CloudStorage',async()=>{
+ mock()
+ for(const [revision,haptics] of [[1,false],[2,true]]){
+  const account={revision,updatedAt:1700000000000+revision,profile:{haptics,powerSaving:!haptics}}
+  assert(await writeCloud(account))
+  assert.deepEqual((await readCloud()).profile,account.profile)
+ }
+})

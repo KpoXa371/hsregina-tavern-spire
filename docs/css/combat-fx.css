@@ -13,6 +13,15 @@
  font:900 20px/1.05 var(--head);letter-spacing:-.4px;paint-order:stroke fill;-webkit-text-stroke:4px #1e0a26;
  text-shadow:0 1px 5px #1c022b;animation:bfx-pop .69s both}
 .bfx-emphasis{font-size:26px}
+.bfx-revive{position:absolute;z-index:15;pointer-events:none;width:210px;translate:-50% -100%;
+ padding:3px;text-align:center;border-radius:6px 16px;border:1px solid #fff2a1;
+ background:linear-gradient(120deg,#241433,#452166 53%,#153b42);box-shadow:0 0 17px #e6ac5188,inset 0 0 8px #f4c45344}
+.bfx-revive b{display:block;color:#ffec96;font:18px/1.1 var(--head);text-shadow:0 0 9px #fbd55466}
+.bfx-revive span{display:block;line-height:1.2;color:#aeffe4;font-size:12px;font-weight:700}
+#stage:not([data-page="battle"]) .bfx-revive{display:none}
+@media(prefers-reduced-motion:no-preference){
+ .bfx-revive{animation:bfx-chat 1.18s both}
+}
 .bfx-pack-label{font-size:15px;letter-spacing:0;-webkit-text-stroke:3px #10172a}
 .bfx-running .spirit-row .spirit-slot>svg{animation:none;transition:none;transform-origin:center}
 .bfx-running .spirit-row .spirit-slot.choose,.bfx-running .spirit-row .spirit-slot.picked{background:transparent;box-shadow:none}

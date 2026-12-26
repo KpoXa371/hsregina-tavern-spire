@@ -12,10 +12,11 @@
 #mixer .quiet{border-top:1px solid var(--rim);font-size:13px;color:#ffe383}
 #mixer .eco-switch{border-top:1px solid var(--rim);min-height:44px;font-size:14px;justify-content:start;gap:6px}
 .eco-switch .ico{color:#fbdc56;width:17px}
-.eco-switch>span:last-child{margin-left:auto;width:36px;height:21px;padding:3px;background:#574765;border-radius:20px;box-shadow:0 0 0 1px #ebceff57 inset}
-.eco-switch>span:last-child:before{content:'';display:block;width:15px;height:15px;border-radius:100%;background:#fff;transition:transform .16s}
-.eco-switch[aria-checked=true]>span:last-child{background:#52eac7}
-.eco-switch[aria-checked=true]>span:last-child:before{transform:translateX(15px);background:#102839}
+.eco-switch>span:last-child{margin-left:auto}
+:is(.eco-switch,.vibration-switch)>span:last-child{width:36px;height:21px;padding:3px;background:#574765;border-radius:20px;box-shadow:0 0 0 1px #ebceff57 inset}
+:is(.eco-switch,.vibration-switch)>span:last-child:before{content:'';display:block;width:15px;height:15px;border-radius:100%;background:#fff;transition:transform .16s}
+:is(.eco-switch,.vibration-switch)[aria-checked=true]>span:last-child{background:#52eac7}
+:is(.eco-switch,.vibration-switch)[aria-checked=true]>span:last-child:before{transform:translateX(15px);background:#102839}
 #eco-hint{margin-bottom:5px;font-size:12px}
 .turnhead{gap:6px;padding-inline:12px}
 .turnhead>span{font-size:11.5px;line-height:1.13;color:#ded3ec;text-align:center;flex:1}
@@ -153,8 +154,6 @@
 .live-num.down{color:#ff8966;text-shadow:0 0 6px #ff46384d}
 .inhand .live-num{font-size:1.13em;line-height:.98}
 .pip.discounted,.thumbnail i.discounted{border-color:#9bffc8;background:radial-gradient(ellipse at top,#10bd77,#045339 78%);color:#eaffef;box-shadow:0 0 8px #46ff9173,0 1px 3px #141021;text-shadow:0 1px 2px #0f4231}
-.handcard.tired .card:has(.live-num,.discounted){filter:none}
-.handcard.tired .card:has(.live-num,.discounted) .illustration{filter:saturate(.34) brightness(.6)}
 .actionbar .aim-message strong{display:flex;align-items:center;gap:6px;line-height:1.22}
 .actionbar .action-text{display:block;overflow-wrap:anywhere}
 .actionbar>div{min-width:0}

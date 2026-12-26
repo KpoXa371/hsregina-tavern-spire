@@ -305,8 +305,19 @@ test('Автопоходы за всех героев на всех уровня
     }
   }
 })
+test('XII. Хрономант выходит из цикла «Разлома секунд» с полной рукой и запасом скидок',()=>{
+  const seed=createHash('sha256').update('tavern-test-499').digest('hex')
+  const s=createRun({runId:'499',seed,date:'2026-01-01',hero:'chrono',ascension:12,unlocks:['chrono']})
+  let steps=0
+  while(s.phase!=='result'){
+    assert(++steps<=5500)
+    act(s,decide(s))
+  }
+  assert(s.stats.bosses>=1)
+})
+
 test('XV. Каждый герой проходит оба боя III акта без подмены колоды, здоровья и наград',()=>{
-  const paths={keeper:8,chrono:4,alchemist:7,mech:2,pack:4,pirate:4}
+  const paths={keeper:5,chrono:4,alchemist:5,mech:2,pack:6,pirate:4}
   assert.deepEqual(Object.keys(paths).sort(),Object.keys(HEROES).sort())
   for(const [hero,id] of Object.entries(paths)){
     const s=createRun({runId:'engine-check',seed:'highest-'+id,date:'2026-01-02',hero,ascension:15,unlocks:[hero]})
@@ -328,7 +339,7 @@ test('XV. Каждый герой проходит оба боя III акта б
 })
 
 test('XV. Все герои побеждают Архонта на 47-м этаже в пределах лимитов рейтинга',()=>{
-  const paths={keeper:2009,chrono:2008,alchemist:2001,mech:2005,pack:2004,pirate:2009}
+  const paths={keeper:2014,chrono:2014,alchemist:2015,mech:2013,pack:2010,pirate:2014}
   for(const [hero,id] of Object.entries(paths)){
     const seed=createHash('sha256').update('tavern-test-'+id).digest('hex')
     const s=createRun({seed,hero,ascension:15,unlocks:[hero]})

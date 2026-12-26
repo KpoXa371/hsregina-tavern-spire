@@ -7,6 +7,8 @@ import hashlib
 import hmac
 import json
 import secrets
+import sqlite3
+import tempfile
 import sys
 import time
 from datetime import date, timedelta
@@ -206,6 +208,91 @@ class TestAPI(unittest.TestCase):
         with patch.object(server, 'day', return_value='2026-01-01'):
             exercise(flow)
 
+    def test_loadout_after_migration(self):
+        with tempfile.TemporaryDirectory(dir=server.ROOT) as folder:
+            filename = Path(folder) / 'legacy.db'
+            db = sqlite3.connect(filename)
+            try:
+                db.execute("""
+                    CREATE TABLE results(
+                        run_id TEXT PRIMARY KEY, player TEXT NOT NULL, played_on TEXT NOT NULL,
+                        mode TEXT NOT NULL, hero TEXT NOT NULL, floor INTEGER NOT NULL,
+                        score INTEGER NOT NULL, win INTEGER NOT NULL, finished INTEGER NOT NULL,
+                        ascension INTEGER NOT NULL DEFAULT 0
+                    )
+                """)
+                db.execute("INSERT INTO results VALUES('before','tg:123',?,'daily','keeper',3,170,0,1,0)",
+                           (server.day(),))
+                db.commit()
+            finally:
+                db.close()
+            for _ in range(2):
+                store = server.Store(filename)
+                try:
+                    store.request('tg:123', '@spire_member', 'profile', {})
+                    for period in ('day', 'week', 'all'):
+                        item, = store.top('tg:123', period)['items']
+                        assert item['score'] == 170 and item['loadout'] is None
+                finally:
+                    store.close()
+
+    def test_loadout_rankings(self):
+        async def flow(s):
+            card = dict(id='strike', gold=True, triplet=False)
+            first = dict(build=None, deckSize=1, cards=[card], relics=['charm'])
+            best = dict(first, build='bastion', cards=[dict(card, triplet=True)])
+            for index, (mode, floor, snapshot) in enumerate([
+                    ('daily', 1, None), ('daily', 3, first), ('normal', 8, best), ('daily', 2, None)]):
+                ticket = await s.api('start', start(2 * index, mode))
+                run = state(ticket, floor)
+                payload = dict(run=run, revision=ticket['revision'])
+                if mode == 'normal':
+                    run['deck'] = best['cards']
+                    payload['loadout'] = snapshot
+                else:
+                    run['loadout'] = snapshot
+                done = await s.api('finish', payload)
+                assert done == await s.api('finish', payload)
+                if not index:
+                    assert (await s.api('top'))['items'][0]['loadout'] is None
+            for period in ('day', 'week', 'all'):
+                item, = (await s.api('top?period=' + period))['items']
+                assert item['loadout'] == (first if period == 'day' else best)
+                assert 'deck' not in item and 'state' not in item and 'seed' not in item
+        with patch.object(server, 'day', return_value='2026-01-03'):
+            exercise(flow)
+
+    def test_loadout_validation(self):
+        card = dict(id='bash_2', gold=False, triplet=True)
+        reference = dict(build='bastion', deckSize=13, cards=[card], relics=['ironVeil'])
+        invalid = [False, 'x', [], {}, dict(reference, displayName='secret'),
+                   {k: v for k, v in reference.items() if k != 'build'}]
+        for key, values in [
+            ('build', [False, '!', 'a' * 41, 'a-F', 'a\n']),
+            ('deckSize', [None, False, '3', 0, 1000, 0.1]),
+            ('cards', [None, {}, [None], [card] * 5, [dict(card, triplet=1)], [dict(card, gold='true')],
+                       [dict(card, id='💜')], [dict(card, extra=0)], [dict(id='bash', gold=True)]]),
+            ('relics', [False, ['bone'] * 25, [False], [''], ['<unsafe>'], ['имя'], ['a' * 41]])
+        ]:
+            invalid.extend(dict(reference, **{key: v}) for v in values)
+        for snapshot in invalid:
+            with self.subTest(snapshot=snapshot), self.assertRaises(server.Refusal):
+                server.validate_loadout(snapshot)
+        server.validate_loadout(dict(reference, build='A' * 40, deckSize=999, cards=[card] * 4, relics=['x' * 40] * 24))
+
+        async def flow(s):
+            ticket = await s.api('start', start())
+            run = state(ticket)
+            await s.api('finish', dict(run=dict(run, loadout=invalid[-1]), revision=1), status=422)
+            await s.api('finish', dict(run=run, loadout=invalid[0], revision=1), status=422)
+            assert not (await s.api('top'))['items']
+            saved = await s.api('save', dict(run=run, revision=1))
+            late = dict(run, loadout=reference)
+            await s.api('finish', dict(run=dict(late, gold=55), revision=saved['revision']), status=409)
+            await s.api('finish', dict(run=late, revision=saved['revision']))
+            assert (await s.api('top'))['items'][0]['loadout'] == reference
+        exercise(flow)
+
     def test_save_reload_revision(self):
         async def flow(s):
             assert (await s.api('profile'))['revision'] == 0
@@ -294,9 +381,14 @@ class TestAPI(unittest.TestCase):
                 await s.api('start', start(revision, 'normal', 'keeper', level + 1), status=400)
                 ticket = await s.api('start', start(revision, 'normal', 'keeper', level))
                 revision = ticket['revision']
-                if level == 11:
-                    full = dict(state(ticket, 1, 'battle'), potions=['fire', 'fire', 'fire'])
+                if level in (0, 10, 11, 15):
+                    slots = 3 if level >= 11 else 4
+                    full = dict(state(ticket, 1, 'battle'), potions=['fire'] * slots, obtainedRelics=['potionBag'])
                     await s.api('save', dict(run=full, revision=revision), status=400)
+                    full['relics'].append('potionBag')
+                    excess = dict(full, potions=['fire'] * (slots + 1))
+                    await s.api('save', dict(run=excess, revision=revision), status=400)
+                    revision = (await s.api('save', dict(run=full, revision=revision)))['revision']
                 if level == 15:
                     short = state(ticket, 45, won=True)
                     await s.api('finish', dict(run=short, revision=revision), status=422)
@@ -541,7 +633,7 @@ class TestAPI(unittest.TestCase):
 
         async def flow(s):
             revision = 0
-            seeds = dict(keeper=(0, 2003), chrono=(1, 2008), alchemist=(6, 2001), mech=(0, 2001), pack=(0, 2012), pirate=(0, 2005))
+            seeds = dict(keeper=(0, 2002), chrono=(0, 2008), alchemist=(0, 2001), mech=(2, 2003), pack=(3, 2000), pirate=(0, 2000))
             for i, hero in enumerate(server.HEROES * 2):
                 variant = i // len(server.HEROES)
                 challenge = ('normal', 'shards')[variant]
