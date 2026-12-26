@@ -22,8 +22,10 @@ const challenges={
  daily:'Завершить забег дня',win:'Покорить Шпиль',trio:'Победить тремя разными героями',squad:'Победить четырьмя разными героями',
  fellowship:'Победить пятью разными героями',summit:'Победить на Возвышении V',peak:'Победить на Возвышении XV'
 }
+const SAVE_EPOCH='v4.0-clean'
+const isPreReset=v=>!!(v&&v.updatedAt>=1700000000000&&v.epoch!==SAVE_EPOCH)
 const account={
- version:2,revision:0,updatedAt:0,playerKey:randomHex(32),guest:!user,
+ version:2,epoch:SAVE_EPOCH,revision:0,updatedAt:0,playerKey:randomHex(32),guest:!user,
  run:null,history:[],queue:[],unlocked:[],profile:{
   name:nickname,powerSaving:false,runs:0,wins:0,best:0,ascension:0,unlocks:[],cards:[],achievements:[],badges,challenges
  }
@@ -35,6 +37,7 @@ function valid(v){
 }
 function adopt(v){
  Object.assign(account,v)
+ account.epoch=SAVE_EPOCH
  account.profile.badges=badges;account.profile.challenges=challenges
  account.guest=!user
  account.profile.name=nickname
@@ -55,6 +58,13 @@ function syncLabel(){
 async function recoverCloud(){
  const state=await readCloud()
  if(state&&!valid(state))throw new Error('Несовместимая версия')
+ if(isPreReset(state)){
+  account.profile.powerSaving=account.profile.powerSaving||state.profile?.powerSaving===true
+  account.revision=Math.max(account.revision,state.revision+1)
+  account.updatedAt=Math.max(Date.now(),state.updatedAt+1)
+  readyForCloud=true
+  return
+ }
  if(state&&newer(state,account)){
   if(account.revision>0&&account.run?.runId!==state.run?.runId){
    try{localStorage.setItem(key+'.backup',JSON.stringify(account))}catch{}
@@ -68,12 +78,19 @@ async function sendCloud(){
  clearTimeout(cloudTimer)
  if(!hasCloud()||writing||blocked||synced===account.revision)return
  writing=true
- const rev=account.revision
+ let rev=account.revision
  let delay=850
  try{
   if(!readyForCloud){
    const state=await readCloud()
-   if(state&&(!valid(state)||newer(state,account)||state.playerKey!==account.playerKey))throw Object.assign(new Error(),{code:'CLOUD_STALE'})
+   if(state&&!valid(state))throw Object.assign(new Error(),{code:'CLOUD_STALE'})
+   if(isPreReset(state)){
+    if(account.revision<=state.revision){
+     account.revision=state.revision+1
+     account.updatedAt=Math.max(Date.now(),state.updatedAt+1)
+     rev=account.revision;cache()
+    }
+   }else if(state&&(newer(state,account)||state.playerKey!==account.playerKey))throw Object.assign(new Error(),{code:'CLOUD_STALE'})
    readyForCloud=true
   }
   if(await writeCloud(account))synced=rev
@@ -124,7 +141,17 @@ async function refreshDay(){
 }
 async function restore(warn,changed){
  message=warn;refresh=changed
- try{const local=JSON.parse(localStorage.getItem(key));if(valid(local))adopt(local)}catch{}
+ try{
+  const local=JSON.parse(localStorage.getItem(key))
+  if(valid(local)){
+   if(isPreReset(local)){
+    account.profile.powerSaving=local.profile?.powerSaving===true
+    account.revision=Math.max(account.revision,local.revision+1)
+    account.updatedAt=Math.max(Date.now(),local.updatedAt+1)
+    try{localStorage.removeItem(key+'.backup')}catch{}
+   }else adopt(local)
+  }
+ }catch{}
  if(hasCloud()){
   try{await recoverCloud()}catch{message('Telegram CloudStorage недоступно. Загружено локальное сохранение.')}
  }
