@@ -1,0 +1,250 @@
+import { pathToFileURL, fileURLToPath } from 'node:url'
+import { writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import {createRun,act,available,canShard,canChoose,canPlay,intent,cardInfo,score,HEROES,CARDS,EVENTS,ENEMIES,RELICS,POTIONS} from '../docs/js/engine.mjs'
+import {createHash} from 'node:crypto'
+import assert from 'node:assert/strict'
+
+// Видит только открытые пути, нынешнюю руку и намерения. Не использует будущий порядок добора.
+const tier={common:2,rare:4,epic:6,legendary:8}
+const quality={
+  strike:0,guard:0,lunge:5,slice:4,haymaker:4,dagger:3,read:4,shout:4,parry:5,supper:6,sprint:9,raffle:6,tongs:6,mantle:6,fervor:7,charm:9,
+  tray:6,warden:7,stew:7,bubble:9,bash:4,twins:6,retinue:3,goldleaf:5,applause:7,feast:8,banner:7,
+  pulse:7,spark:7,cloak:6,delay:5,jolt:6,rift:9,replay:7,stasis:7,lag:7,coil:7,rewind:9,library:7,supernova:7,hour:9,
+  thornshot:6,mist:5,syringe:7,vine:4,harvest:8,catalyst:4,pike:5,sting:6,sap:6,shell:5,briar:9,smog:7,distill:8
+}
+const value=c=>(quality[c.id]??tier[CARDS[c.id].rarity])+(c.gold?3:0)
+const max=(xs,rate)=>xs.reduce((best,x,i)=>{const v=rate(x,i);return v>best.v?{v,x,i}:best},{v:-Infinity,i:-1})
+function pickAction(s){
+  const b=s.battle, p=b.status, hp=s.hp
+  const living=b.enemies.filter(e=>e.hp)
+  const target=b.enemies.indexOf(max(living,e=>-e.hp-e.block+(intent(s,e).type==='attack'?6:0)).x)
+  const e=b.enemies[target]
+  let incoming=0,shield=p.shield||0
+  for(const enemy of living){
+    const plan=intent(s,enemy)
+    if((enemy.status.poison||0)>=enemy.hp)continue
+    for(let i=0;i<plan.hits;i++){if(shield)shield--;else incoming+=plan.damage}
+  }
+  const danger=Math.max(0,incoming-b.block)
+  const critical=danger>=hp*.45||hp<s.maxHp*.28
+  const pot=s.potions.findIndex(id=>{
+    if(id==='life')return hp<=s.maxHp-16
+    if(id==='frost'||id==='divine')return danger>10||danger>=hp
+    if(id==='fire'||id==='thunder')return critical||s.potions.length===3&&e.hp>=16||b.type==='boss'||id==='thunder'&&living.length>1
+    return (b.type!=='fight'||critical||s.potions.length===3)&&b.turn===1||critical&&e.hp>=18
+  })
+  if(pot>=0)return {type:'potion',index:pot,target}
+  const choice=max(b.hand,(c,i)=>{
+    if(!canPlay(s,i))return -Infinity
+    const info=cardInfo(c,s), cost=info.cost
+    let a=0,def=0,v=0
+    const str=p.str||0
+    for(const [k,x,y] of info.triplet?[...info.ops,...info.ops]:info.ops){
+      const n=c.gold?y:x
+      switch(k){
+        case 'hit':a+=n+str;break
+        case 'pair':a+=2*(n+str);break
+        case 'all':a+=n+str;v+=(living.length-1)*(n+str);break
+        case 'block':def+=n+(p.dex||0);break
+        case 'shield':v+=Math.min(17,danger)+n*(p.shield?3:6);break
+        case 'poison':v+=n*2;break
+        case 'poisonAll':v+=n*2*living.length;break
+        case 'multiply':v+=(e.status.poison||0)*(n-1)*1.6;break
+        case 'weak':case 'weakAll':v+=danger*.35+n;break
+        case 'vuln':v+=4*n;break
+        case 'str':case 'dex':case 'thorns':v+=n*(b.turn<=3?4:2);break
+        case 'ritual':case 'armor':case 'venom':case 'acid':case 'storm':case 'spring':v+=n*4+4;break
+        case 'regen':case 'heal':v+=Math.min(n*2,s.maxHp-hp)*2;break
+        case 'draw':v+=n*(b.energy-cost?3:1);break
+        case 'lightning':a+=n;v+=n*(living.length-1);break
+        case 'bash':a+=n+b.block+str;break
+        case 'combo':a+=n+b.plays*3+str;break
+        case 'pike':a+=n+2*(p.thorns||0)+str;break
+        case 'sting':a+=n+(e.status.poison||0)+str;break
+        case 'surge':a+=n*b.energy+str;v+=a*(living.length-1);break
+        case 'gilded':a+=n+3*s.deck.filter(c=>c.gold).length+str;break
+        case 'gem':case 'prime':v+=n*9;break
+        case 'rewind':v=b.energy===0||b.hand.length===1?25:-50;break
+        case 'extra':v+=n*14+danger;break
+        case 'copy':case 'polish':v+=b.hand.length>1?4*n:0;break
+        case 'echo':case 'energy':case 'nextFree':v+=n*8;break
+        default:v+=2
+      }
+    }
+    const dmg=Math.floor(a*(p.weak?.75:1)*(e.status.vuln?1.5:1))
+    v+=dmg+Math.min(danger,def)*1.6
+    if(!e.status.shield&&dmg>=e.hp+e.block)v+=60
+    if(!cost)v+=3
+    if(s.hero==='keeper'&&b.triplets[c.id]+(c.gold?2:1)>=3)v+=6
+    if(s.hero==='chrono'&&b.chain===2)v+=4
+    if(c.id==='scam'||c.id==='debt')v+=3
+    return v/(cost||.65)
+  })
+  if(choice.v>0)return {type:'play',index:choice.i,target}
+  return {type:'end'}
+}
+export function decide(s){
+  switch(s.phase){
+    case 'battle':return pickAction(s)
+    case 'map':{
+      const path=max(available(s),node=>({boss:10,rest:s.hp<s.maxHp*.73?8:4,event:5,elite:s.hp>s.maxHp*.7?6:1,shop:s.gold>=105?7:2,fight:3}[node.type]))
+      return {type:'node',id:path.x.id}
+    }
+    case 'reward':{
+      const c=max(s.reward.cards,c=>value(c))
+      return c.v>=Math.min(9,4+Math.floor(Math.max(0,s.deck.length-10)/3))?{type:'take',index:c.i}:{type:'leave'}
+    }
+    case 'rest':{
+      const c=max(s.deck,c=>c.gold?-Infinity:value(c))
+      return s.hp<s.maxHp*.66||c.i<0?{type:'rest'}:{type:'forge',index:c.i}
+    }
+    case 'shop':{
+      const bad=s.deck.findIndex(c=>['status','curse'].includes(CARDS[c.id].type)&&!c.gold)
+      const afford=s.shop.removal!==null&&s.gold>=s.shop.removal&&s.deck.length>7
+      if(afford&&bad>=0)return {type:'remove',index:bad}
+      const item=max(s.shop.items,c=>{
+        if(c.price>s.gold||c.sold)return -Infinity
+        if(c.type==='card')return value(c)-5
+        if(c.type==='relic')return ['die','purse','clover','pillow','flute','coin'].includes(c.id)?0:4
+        return s.potions.length<2&&s.gold>=55?.5:0
+      })
+      if(item.v>0)return {type:'buy',index:item.i}
+      const i=s.deck.findIndex(c=>c.id==='guard'&&!c.gold)
+      if(i>=0&&afford)return {type:'remove',index:i}
+      return {type:'leave'}
+    }
+    case 'event':{
+      if(s.event.outcome!==null)return {type:'continue'}
+      const choice=max(EVENTS[s.event.id].options,(o,i)=>{
+        if(!canChoose(s,i))return -Infinity
+        if(!o.effect)return 0
+        if(o.effect.includes('hurt')&&s.hp<=16)return -Infinity
+        const score={relic:9,pay:-1,hurt:-3,cash:3,heal:s.hp<s.maxHp*.75?7:1,forge:5,max:5,epic:6,legendary:8,potion:2,purge:8,trim:4,blank:-3,scam:-4,debt:-4,frostbite:-3,rare:3}
+        return o.effect.split(/[ |]/).reduce((a,k)=>a+(score[k.replace(/\d/g,'')]||0),0)
+      })
+      return {type:'choose',index:choice.i}
+    }
+    default:throw Error(s.phase)
+  }
+}
+// Режим охоты за осколками. Маршрут и расходы меняются, боевая эвристика та же.
+export function decideSecret(s){
+  if(s.phase==='shop'&&canShard(s))return {type:'shard'}
+  if(s.phase==='rest'&&canShard(s)&&(s.act===3||s.hp>=s.maxHp*.8&&s.floor>=6))return {type:'shard'}
+  if(s.phase==='map'&&s.act<=3){
+    const paths=available(s)
+    const shop=paths.find(n=>n.type==='shop')
+    if(shop&&!s.shards.includes('shop')&&s.gold>=60)return {type:'node',id:shop.id}
+    const elite=paths.find(n=>n.type==='elite')
+    if(elite&&canShard(s,'elite')&&(s.act===3||s.act===2&&s.hp>=s.maxHp*.7||s.floor>=9&&s.hp>=s.maxHp*.85)){
+      return {type:'node',id:elite.id,empowered:true}
+    }
+    const rest=paths.find(n=>n.type==='rest')
+    if(rest&&s.act===3&&!s.shards.includes('rest'))return {type:'node',id:rest.id}
+  }
+  return decide(s)
+}
+
+export function simulateSecret(count=200,base=2000){
+  const summary={runs:0,reached:0,trueWins:0,regularWins:0,actions:0,fights:0,seedOffset:base,heroes:{}}
+  for(const hero in HEROES){
+    const trial={runs:count,reached:0,trueWins:0,regularWins:0,firstTrueSeed:null}
+    for(let i=0;i<count;i++){
+      const seed=createHash('sha256').update('tavern-test-'+(base+i)).digest('hex')
+      const s=createRun({runId:String(i),seed,date:'2026-01-01',hero,mode:'normal'})
+      let n=0
+      while(s.phase!=='result'){
+        assert(++n<=5500,JSON.stringify([hero,i,s.phase,s.floor]))
+        act(s,decideSecret(s))
+        verify(s)
+      }
+      if(s.act===4){
+        trial.reached++
+        assert.equal(s.totalFloor,46)
+        assert.deepEqual(new Set(s.shards),new Set(['rest','shop','elite']))
+        assert.equal(s.won,s.trueEnding)
+        assert.equal(s.stats.bosses,s.won?4:3)
+        if(s.trueEnding){
+          trial.trueWins++
+          trial.firstTrueSeed??=base+i
+        }
+      }else if(s.won){
+        assert.equal(s.trueEnding,false)
+        assert.equal(s.totalFloor,45)
+        trial.regularWins++
+      }
+      summary.actions+=n
+      summary.fights+=s.stats.fights
+    }
+    for(const key of ['runs','reached','trueWins','regularWins'])summary[key]+=trial[key]
+    summary.heroes[hero]=trial
+  }
+  return summary
+}
+
+function verify(s){
+  assert(Number.isInteger(s.hp)&&s.hp>=0&&s.hp<=s.maxHp)
+  assert(Number.isInteger(s.gold)&&s.gold>=0&&s.potions.length<=3)
+  assert(Number.isFinite(score(s)))
+  if(s.battle){
+    const b=s.battle
+    assert(b.turn<=120&&b.hand.length<=10&&b.energy>=0&&Number.isFinite(b.energy))
+    assert(Number.isInteger(b.block)&&b.block>=0)
+    for(const v of Object.values(b.status))assert(Number.isFinite(v))
+    for(const e of b.enemies){
+      assert(Number.isInteger(e.hp)&&e.hp>=0&&e.hp<=e.maxHp)
+      assert(Number.isInteger(e.block)&&e.block>=0)
+      for(const v of Object.values(e.status))assert(Number.isFinite(v))
+    }
+  }
+}
+if(import.meta.url===pathToFileURL(process.argv[1]||'.').href){
+function simulate(N,base){
+assert(Number.isInteger(N)&&N>0&&Number.isInteger(base))
+const batch={}
+for(const hero in HEROES){
+  const t={runs:N,wins:0,fights:0,actions:0,deathAct:[0,0,0],bossLoss:[0,0,0],floor:0,causes:{}}
+  for(let i=0;i<N;i++){
+    const seed=createHash('sha256').update('tavern-test-'+(base+i)).digest('hex')
+    const s=createRun({runId:String(i),seed,date:'2026-01-01',hero,mode:'normal'})
+    let n=0
+    while(s.phase!=='result'){
+      assert(++n<=5500,JSON.stringify([hero,i,s.phase,s.floor]))
+      const action=decide(s)
+      const enemy=s.battle?.enemies[0].id
+      act(s,action)
+      verify(s)
+      if(!s.won&&s.phase==='result')t.causes[enemy]=(t.causes[enemy]||0)+1
+    }
+    if(s.won){t.wins++;assert.equal(s.totalFloor,45)}
+    else{t.deathAct[s.act-1]++;if(s.floor===15)t.bossLoss[s.act-1]++}
+    t.actions+=n;t.floor+=s.totalFloor;t.fights+=s.stats.fights
+  }
+  t.avgFloor=(t.floor/N).toFixed(2)
+  t.winrate=(t.wins*100/N).toFixed(2)+'%'
+  batch[hero]=t
+  console.log(hero,JSON.stringify(t))
+}
+const total=Object.values(batch).reduce((out,t)=>{for(const k of Object.keys(out))out[k]+=t[k];return out},{runs:0,wins:0,fights:0,actions:0})
+total.winrate=(100*total.wins/total.runs).toFixed(2)+'%'
+console.log(JSON.stringify(total))
+return {runsPerClass:N,seedOffset:base,heroes:batch,total}
+}
+const checks=spawnSync(process.execPath,['--test',fileURLToPath(new URL('./engine.test.mjs',import.meta.url))],{encoding:'utf8'})
+if(checks.status!==0)throw new Error(checks.error?.message||checks.stdout+checks.stderr)
+const report={
+  mode:'normal',ascension:0,seed:'SHA256(tavern-test-<integer index>)',
+  policy:'Scripted heuristic. No hidden information or search of future outcomes.',
+  engineTests:'passed',coverage:{cards:Object.keys(CARDS).length,variants:Object.keys(CARDS).length*2,enemies:Object.keys(ENEMIES).length,relics:Object.keys(RELICS).length,potions:Object.keys(POTIONS).length,events:Object.keys(EVENTS).length},
+  primary:simulate(Number(process.argv[2]||300),Number(process.argv[3]||0))
+}
+if(!process.argv[2]){
+  report.holdout=simulate(500,1000)
+  report.secret=simulateSecret()
+  for(const t of Object.values(report.secret.heroes))assert(t.trueWins>0)
+  console.log('Archon',JSON.stringify(report.secret))
+  writeFileSync(new URL('./balance.json',import.meta.url),JSON.stringify(report,null,2)+'\n')
+}
+
+}

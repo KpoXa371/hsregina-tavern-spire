@@ -1,0 +1,54 @@
+name: Проверка игры и схемы
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Игровое ядро и Telegram
+        run: |
+          node --test tests/*.test.mjs
+          node --experimental-strip-types --test supabase/*.test.mjs
+      - name: Баланс героев
+        run: node tests/simulate_balance.mjs
+      - name: Локальный API и иллюстрации
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pytest -q
+      - name: Статика в подпапке и мобильный интерфейс
+        run: |
+          npm install --no-audit --no-fund --ignore-scripts
+          npx playwright install --with-deps chromium
+          python tests/browser.py
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: SQL и уровни доступа на одноразовой локальной базе
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createdb spire_test
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d spire_test -c "create role anon; create role authenticated; create role service_role;"
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d spire_test < supabase/schema.sql
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d spire_test < supabase/schema.sql
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d spire_test < supabase/tests.sql

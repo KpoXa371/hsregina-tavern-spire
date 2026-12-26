@@ -1,0 +1,81 @@
+name: Deploy Tavern Spire
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: read
+
+concurrency:
+  group: tavern-spire-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Получить исходники
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Подготовить GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Проверить публичную папку
+        shell: python
+        run: |
+          from pathlib import Path
+          site = Path("docs")
+          for item in ("index.html", "js/config.js", "assets/fonts.css"):
+              if not (site / item).is_file():
+                  raise SystemExit(f"Отсутствует docs/{item}")
+          for p in (site, *site.rglob("*")):
+              if (p.is_symlink() or p.name.startswith(".env") or
+                      p.suffix.lower() in {".db", ".sqlite", ".sqlite3", ".pem", ".key"}):
+                  raise SystemExit(f"Проверьте файл перед публикацией: {p}")
+
+      - name: Добавить шрифты Inter и Russo One с лицензиями OFL
+        continue-on-error: true
+        shell: bash
+        run: |
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import font_cache
+          assets = Path("docs/assets").resolve()
+          font_cache.DIRECTORY = assets / "fonts"
+          if font_cache.fill():
+              css = font_cache.stylesheet()[1].decode("utf-8")
+              if not all("./fonts/" + spec[2] in css for spec in font_cache.SOURCES.values()):
+                  raise SystemExit("Не удалось собрать URL шрифтов")
+              (assets / "fonts.css").write_text(css, encoding="utf-8")
+              print("TTF и лицензии включены в публикацию")
+          else:
+              print("::warning::Шрифты недоступны. Сохраняем исходную таблицу локальных шрифтов.")
+          PY
+
+      - name: Упаковать только docs
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: ./docs
+
+  deploy:
+    needs: build
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Опубликовать игру
+        id: deployment
+        uses: actions/deploy-pages@v4

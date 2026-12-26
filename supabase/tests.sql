@@ -1,0 +1,130 @@
+-- Запустить в SQL Editor тестового проекта ПОСЛЕ schema.sql.
+-- Операции откатываются. Как обычно в PostgreSQL, значения счётчика identity могут быть пропущены.
+begin;
+update private.spire_settings set verified_only=false where singleton;
+do $test$
+declare
+  k text := encode(extensions.gen_random_bytes(32),'hex');
+  started timestamptz := statement_timestamp() - interval '3 minutes';
+  day_key text := to_char(started at time zone 'Europe/Moscow','YYYY-MM-DD');
+  digest_bytes bytea := extensions.digest(day_key,'sha256');
+  hero_index int := 1 + ((get_byte(digest_bytes,0)+get_byte(digest_bytes,1)+
+                          get_byte(digest_bytes,2)+get_byte(digest_bytes,3)) % 3);
+  data jsonb := jsonb_build_object(
+    'runId',gen_random_uuid(),'startedAt',floor(extract(epoch from started)*1000)::bigint,
+    'date',day_key,'mode','daily','seed',encode(digest_bytes,'hex'),
+    'hero',(array['keeper','chrono','alchemist'])[hero_index],'ascension',0,
+    'act',1,'totalFloor',1,'won',false,'score',70,'trueEnding',false,'shards','[]'::jsonb,
+    'stats',jsonb_build_object('fights',1,'elites',0,'bosses',0,'perfect',0));
+  attempt jsonb;
+  response jsonb;
+  guest bigint;
+  member_id bigint;
+  protected_table text;
+  db_role text;
+begin
+  foreach db_role in array array['anon','authenticated'] loop
+    foreach protected_table in array array['public.players','public.daily_leaderboard','public.alltime_leaderboard',
+                                          'private.spire_settings','private.spire_runs','private.spire_limits'] loop
+      if has_table_privilege(db_role,protected_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+        or not (select relrowsecurity from pg_catalog.pg_class where oid=protected_table::regclass) then
+        raise exception 'Unexpected privilege or missing RLS on %',protected_table;
+      end if;
+    end loop;
+    if has_function_privilege(db_role,'public.submit_telegram_score(text,text,jsonb)','EXECUTE')
+       or has_function_privilege(db_role,'public.get_telegram_leaderboard(text,text)','EXECUTE')
+       or has_function_privilege(db_role,'private.spire_submit(text,jsonb,boolean,text)','EXECUTE') then
+      raise exception 'Excessive privileges for %',db_role;
+    end if;
+  end loop;
+
+  foreach attempt in array array[
+    data || '{"score":9999}'::jsonb,
+    data || jsonb_build_object('seed',repeat('0',64)),
+    data || '{"ascension":1}'::jsonb,
+    data || '{"act":3}'::jsonb,
+    data || '{"shards":["elite"]}'::jsonb,
+    data || '{"trueEnding":true}'::jsonb,
+    data || '{"shards":["shop","shop"]}'::jsonb,
+    data || '{"startedAt":0}'::jsonb
+  ] loop
+    begin
+      perform public.submit_run_score(k,attempt);
+      raise exception 'Invalid score passed validation';
+    exception when sqlstate 'PT400' then null;
+    end;
+  end loop;
+  response := public.submit_run_score(k,data);
+  if response <> '{"ok":true,"duplicate":false,"verified":false,"score":70}'::jsonb then
+    raise exception 'Guest score mismatch';
+  end if;
+  if public.submit_run_score(k,data)->>'duplicate' <> 'true' then
+    raise exception 'Retry was not idempotent';
+  end if;
+  select player_id into strict guest from public.players
+    where fingerprint=private.spire_fingerprint(k,false) and not verified;
+  begin
+    perform public.submit_run_score(k,data || '{"score":120,"totalFloor":2}'::jsonb);
+    raise exception 'Run ID was reused';
+  exception when sqlstate 'PT409' then null;
+  end;
+  begin
+    perform public.submit_run_score(k,data || jsonb_build_object('runId',gen_random_uuid()));
+    raise exception 'Rate limiter did not fire';
+  exception when sqlstate 'PT429' then null;
+  end;
+  update public.players set last_result_at=null where player_id=guest;
+  perform public.submit_run_score(k,data || jsonb_build_object('runId',gen_random_uuid(),'totalFloor',2,'score',120));
+  update public.players set last_result_at=null where player_id=guest;
+  perform public.submit_run_score(k,data || jsonb_build_object('runId',gen_random_uuid()));
+  if not exists(select 1 from public.daily_leaderboard where player_id=guest and run_date=day_key::date and score=120)
+     or not exists(select 1 from public.alltime_leaderboard where player_id=guest and score=120)
+     or not exists(select 1 from public.players where player_id=guest and runs=3 and not true_ending) then
+    raise exception 'Daily or all-time best, or deduplication failed';
+  end if;
+
+  update private.spire_settings set verified_only=true where singleton;
+  begin
+    perform public.submit_run_score(k,data);
+    raise exception 'Guest submitted while verified_only enabled';
+  exception when sqlstate 'PT403' then null;
+  end;
+
+  -- Все три осколка, 4 победы над боссами, 20 боёв, 1 элита, 2 чистые победы.
+  attempt := data || jsonb_build_object('mode','normal','act',4,'totalFloor',46,
+    'shards','["shop","elite","rest"]'::jsonb,'trueEnding',true,'won',true,'score',4630,
+    'stats',jsonb_build_object('fights',20,'elites',1,'bosses',4,'perfect',2));
+  begin
+    perform public.submit_telegram_score(k,null,attempt || '{"shards":["shop","elite"]}'::jsonb);
+    raise exception 'Secret ending without three shards';
+  exception when sqlstate 'PT400' then null;
+  end;
+  response := public.submit_telegram_score(k,null,attempt);
+  if response->>'verified'<>'true' then raise exception 'Verified score rejected'; end if;
+  select player_id into strict member_id from public.players
+    where fingerprint=private.spire_fingerprint(k,true) and verified and true_ending;
+  if member_id=guest then raise exception 'Guest identity collision'; end if;
+  update public.players set last_result_at=null where player_id=member_id;
+  perform public.submit_telegram_score(k,null,data || jsonb_build_object('runId',gen_random_uuid()));
+  if not exists(select 1 from public.players where player_id=member_id and true_ending and runs=2) then
+    raise exception 'Crown was not preserved';
+  end if;
+  if exists(select 1 from jsonb_array_elements(public.get_leaderboard('all',k)->'items') row_data
+            where row_data->>'verified'='false' or row_data->>'me'='true') then
+    raise exception 'Guest bypassed verified-only rankings';
+  end if;
+  if not exists(select 1 from jsonb_array_elements(public.get_telegram_leaderboard('week',k)->'items') row_data
+               where row_data->>'me'='true' and row_data->>'crown'='true' and row_data->>'score'='4630') then
+    raise exception 'Verified weekly rank mismatch';
+  end if;
+end;
+$test$;
+
+set local role anon;
+select public.keepalive();
+select public.get_leaderboard('day');
+reset role;
+set local role service_role;
+select public.get_leaderboard('day',repeat('0',64));
+reset role;
+rollback;

@@ -1,0 +1,330 @@
+{
+  "mode": "normal",
+  "ascension": 0,
+  "seed": "SHA256(tavern-test-<integer index>)",
+  "policy": "Scripted heuristic. No hidden information or search of future outcomes.",
+  "engineTests": "passed",
+  "coverage": {
+    "cards": 73,
+    "variants": 146,
+    "enemies": 28,
+    "relics": 39,
+    "potions": 12,
+    "events": 18
+  },
+  "primary": {
+    "runsPerClass": 300,
+    "seedOffset": 0,
+    "heroes": {
+      "keeper": {
+        "runs": 300,
+        "wins": 124,
+        "fights": 4316,
+        "actions": 125005,
+        "deathAct": [
+          120,
+          46,
+          10
+        ],
+        "bossLoss": [
+          39,
+          13,
+          8
+        ],
+        "floor": 8305,
+        "causes": {
+          "baron": 13,
+          "bouncer": 53,
+          "mimic": 11,
+          "keeperVoid": 39,
+          "smith": 4,
+          "boar": 2,
+          "goblin": 6,
+          "automaton": 6,
+          "lich": 8,
+          "gear": 4,
+          "siege": 4,
+          "engineer": 10,
+          "yeti": 1,
+          "barrel": 4,
+          "bomb": 2,
+          "slime": 1,
+          "spider": 2,
+          "rat": 2,
+          "imp": 2,
+          "icicle": 1,
+          "drone": 1
+        },
+        "avgFloor": "27.68",
+        "winrate": "41.33%"
+      },
+      "chrono": {
+        "runs": 300,
+        "wins": 119,
+        "fights": 4922,
+        "actions": 171601,
+        "deathAct": [
+          73,
+          95,
+          13
+        ],
+        "bossLoss": [
+          47,
+          66,
+          12
+        ],
+        "floor": 9410,
+        "causes": {
+          "automaton": 3,
+          "siege": 8,
+          "keeperVoid": 47,
+          "baron": 66,
+          "lich": 12,
+          "gear": 4,
+          "boar": 5,
+          "bomb": 1,
+          "mimic": 8,
+          "engineer": 7,
+          "spider": 3,
+          "smith": 2,
+          "bouncer": 11,
+          "slime": 1,
+          "barrel": 1,
+          "drone": 1,
+          "dragon": 1
+        },
+        "avgFloor": "31.37",
+        "winrate": "39.67%"
+      },
+      "alchemist": {
+        "runs": 300,
+        "wins": 116,
+        "fights": 5562,
+        "actions": 171451,
+        "deathAct": [
+          16,
+          91,
+          77
+        ],
+        "bossLoss": [
+          3,
+          9,
+          13
+        ],
+        "floor": 10455,
+        "causes": {
+          "yeti": 5,
+          "engineer": 9,
+          "siege": 18,
+          "automaton": 13,
+          "spider": 9,
+          "icicle": 4,
+          "raven": 9,
+          "bomb": 3,
+          "boar": 3,
+          "risen": 15,
+          "lich": 13,
+          "gear": 14,
+          "baron": 9,
+          "wolf": 8,
+          "witch": 9,
+          "ghost": 7,
+          "smith": 13,
+          "keeperVoid": 3,
+          "barrel": 4,
+          "bouncer": 2,
+          "dragon": 7,
+          "drone": 3,
+          "rat": 2,
+          "mimic": 1,
+          "goblin": 1
+        },
+        "avgFloor": "34.85",
+        "winrate": "38.67%"
+      }
+    },
+    "total": {
+      "runs": 900,
+      "wins": 359,
+      "fights": 14800,
+      "actions": 468057,
+      "winrate": "39.89%"
+    }
+  },
+  "holdout": {
+    "runsPerClass": 500,
+    "seedOffset": 1000,
+    "heroes": {
+      "keeper": {
+        "runs": 500,
+        "wins": 215,
+        "fights": 7402,
+        "actions": 215993,
+        "deathAct": [
+          173,
+          90,
+          22
+        ],
+        "bossLoss": [
+          49,
+          31,
+          11
+        ],
+        "floor": 14380,
+        "causes": {
+          "lich": 11,
+          "gear": 9,
+          "baron": 31,
+          "mimic": 27,
+          "drone": 3,
+          "bouncer": 75,
+          "spider": 9,
+          "keeperVoid": 49,
+          "automaton": 4,
+          "smith": 6,
+          "wolf": 1,
+          "bomb": 7,
+          "engineer": 14,
+          "goblin": 4,
+          "dragon": 4,
+          "boar": 7,
+          "slime": 5,
+          "siege": 7,
+          "barrel": 4,
+          "risen": 1,
+          "yeti": 3,
+          "icicle": 1,
+          "raven": 1,
+          "rat": 2
+        },
+        "avgFloor": "28.76",
+        "winrate": "43.00%"
+      },
+      "chrono": {
+        "runs": 500,
+        "wins": 225,
+        "fights": 8505,
+        "actions": 301041,
+        "deathAct": [
+          111,
+          136,
+          28
+        ],
+        "bossLoss": [
+          64,
+          90,
+          25
+        ],
+        "floor": 16352,
+        "causes": {
+          "bomb": 6,
+          "gear": 4,
+          "baron": 90,
+          "keeperVoid": 64,
+          "engineer": 12,
+          "lich": 25,
+          "drone": 3,
+          "spider": 3,
+          "boar": 8,
+          "automaton": 4,
+          "mimic": 13,
+          "bouncer": 21,
+          "smith": 6,
+          "rat": 2,
+          "goblin": 1,
+          "siege": 8,
+          "barrel": 1,
+          "wolf": 2,
+          "slime": 1,
+          "raven": 1
+        },
+        "avgFloor": "32.70",
+        "winrate": "45.00%"
+      },
+      "alchemist": {
+        "runs": 500,
+        "wins": 201,
+        "fights": 9157,
+        "actions": 281874,
+        "deathAct": [
+          25,
+          156,
+          118
+        ],
+        "bossLoss": [
+          5,
+          22,
+          22
+        ],
+        "floor": 17454,
+        "causes": {
+          "witch": 11,
+          "drone": 6,
+          "risen": 15,
+          "dragon": 22,
+          "baron": 22,
+          "siege": 26,
+          "icicle": 11,
+          "bomb": 18,
+          "lich": 22,
+          "engineer": 25,
+          "spider": 16,
+          "wolf": 9,
+          "automaton": 12,
+          "smith": 18,
+          "barrel": 3,
+          "gear": 13,
+          "yeti": 11,
+          "boar": 9,
+          "ghost": 10,
+          "raven": 7,
+          "mimic": 1,
+          "keeperVoid": 5,
+          "bouncer": 5,
+          "slime": 2
+        },
+        "avgFloor": "34.91",
+        "winrate": "40.20%"
+      }
+    },
+    "total": {
+      "runs": 1500,
+      "wins": 641,
+      "fights": 25064,
+      "actions": 798908,
+      "winrate": "42.73%"
+    }
+  },
+  "secret": {
+    "runs": 600,
+    "reached": 161,
+    "trueWins": 142,
+    "regularWins": 4,
+    "actions": 290074,
+    "fights": 8531,
+    "seedOffset": 2000,
+    "heroes": {
+      "keeper": {
+        "runs": 200,
+        "reached": 54,
+        "trueWins": 51,
+        "regularWins": 2,
+        "firstTrueSeed": 2000
+      },
+      "chrono": {
+        "runs": 200,
+        "reached": 57,
+        "trueWins": 44,
+        "regularWins": 0,
+        "firstTrueSeed": 2002
+      },
+      "alchemist": {
+        "runs": 200,
+        "reached": 50,
+        "trueWins": 47,
+        "regularWins": 2,
+        "firstTrueSeed": 2001
+      }
+    }
+  }
+}

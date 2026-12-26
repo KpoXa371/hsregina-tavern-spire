@@ -1,0 +1,68 @@
+name: Supabase keepalive
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 */3 * *'
+
+permissions: {}
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Проверить доступность рейтинга
+        shell: python
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          import datetime
+          import http.client
+          import json
+          import os
+          import time
+          from urllib.parse import urlsplit
+
+          url = os.environ.get("SUPABASE_URL", "").strip()
+          key = os.environ.get("SUPABASE_ANON_KEY", "").strip()
+          if not url and not key and os.environ.get("GITHUB_EVENT_NAME") == "schedule":
+              print("::notice::Supabase не настроен. Пропускаем проверку.")
+              raise SystemExit(0)
+          if not url or not key:
+              raise SystemExit("Задайте SUPABASE_URL и SUPABASE_ANON_KEY в Actions secrets.")
+          host = urlsplit(url)
+          if (host.scheme != "https" or not host.hostname or host.path not in ("", "/")
+                  or host.username or host.password or host.query or host.fragment
+                  or host.port not in (443, None)):
+              raise SystemExit("Нужен HTTPS Project URL без пути, параметров и логина.")
+          if not key.startswith(("sb_publishable_", "eyJ")):
+              raise SystemExit("Нужен публичный ключ Supabase publishable или anon.")
+
+          for attempt in range(3):
+              client = http.client.HTTPSConnection(host.hostname, timeout=15)
+              try:
+                  client.request("POST", "/rest/v1/rpc/keepalive", body=b"{}", headers={
+                      "apikey": key, "Content-Type": "application/json", "Accept": "application/json"
+                  })
+                  reply = client.getresponse()
+                  if reply.status == 200:
+                      result = json.loads(reply.read(4096))
+                      if not isinstance(result, dict) or result.get("ok") is not True:
+                          raise SystemExit("Ответ keepalive не прошёл проверку.")
+                      today = datetime.date.fromisoformat(str(result.get("date")))
+                      print(f"Supabase доступен. Дата игрового дня {today}.")
+                      break
+                  if reply.status not in (408, 429) and reply.status < 500:
+                      raise SystemExit(f"Ошибка HTTP {reply.status}. Проверьте проект, ключ и SQL.")
+                  reason = f"HTTP {reply.status}"
+              except (OSError, http.client.HTTPException):
+                  reason = "Ошибка соединения с Supabase"
+              except ValueError:
+                  raise SystemExit("Ожидался JSON с датой игрового дня.") from None
+              finally:
+                  client.close()
+              if attempt == 2:
+                  raise SystemExit(reason)
+              time.sleep(4 * (attempt + 1))
