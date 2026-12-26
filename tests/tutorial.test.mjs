@@ -9,7 +9,7 @@ const ids=items=>items.map(step=>step.id)
 const tip={keeper:/Триплет/i,chrono:/молни/i,alchemist:/Кровавый самоцвет/i,mech:/Магнетизм/i,pack:/Хрип/i,pirate:/Дублон/i}
 test('Уроки для карты, боя и комнат подсвечивают конкретные элементы экрана',()=>{
  for(const [page,list] of Object.entries({
-  map:['map','rooms'],battle:['intent','energy','hero','finish'],reward:['reward'],shop:['shop'],rest:['rest'],
+  map:['map','rooms'],battle:['intent','energy','tags','hero','finish'],reward:['reward'],shop:['shop'],rest:['rest'],
   event:[],home:[],scene:[],result:[],accessory:[]
  })){
   const steps=tutorialPlan(page,'keeper')
@@ -20,6 +20,23 @@ test('Уроки для карты, боя и комнат подсвечива�
   }
   if(['map','rest','shop'].includes(page))assert.deepEqual(ids(tutorialPlan(page,'keeper',true)),[...list,'seal'])
  }
+})
+test('Осмотр карт и свойства объясняются в бою, при выборе награды и в Лавке',()=>{
+ for(const hero of heroIds){
+  const step=tutorialPlan('battle',hero).find(v=>v.id==='tags')
+  assert.equal(step.title,'Как работают карты и теги')
+  assert.equal(step.target,'.hand, .dictionary-btn')
+  for(const key of ['лупу','удерживайте','Награде','Лавке','Колоде','тег','пример расчёта'])assert.ok(step.copy.includes(key),key)
+ }
+ for(const page of ['reward','shop']){
+  const [step]=tutorialPlan(page,'keeper')
+  assert.match(step.copy,/на карту|Коснитесь карты/i)
+  assert.match(step.copy,/увеличить|крупно/)
+  assert.match(step.copy,/на тег под/i)
+ }
+ const player={tutorial:{seen:['intent','energy','tags'],skipped:false}}
+ assert.deepEqual(ids(lessons(player,'battle','keeper')),['hero','finish'])
+ assert.ok(ids(lessons(player,'battle','keeper',false,true)).includes('tags'))
 })
 test('Каждому герою объясняется его собственный приём',()=>{
  const texts=new Set()
@@ -33,7 +50,7 @@ test('Каждому герою объясняется его собственн
 })
 test('Возобновление без повторов, единая подсказка о печати, пропуск и ручной повтор',()=>{
  const profile={tutorial:{seen:['intent','hero','shop','seal'],skipped:false}}
- assert.deepEqual(ids(lessons(profile,'battle','pack')),['energy','finish'])
+ assert.deepEqual(ids(lessons(profile,'battle','pack')),['energy','tags','finish'])
  assert.deepEqual(ids(lessons(profile,'shop','pack',true)),[])
  assert.deepEqual(ids(lessons(profile,'rest','pack',true)),['rest'])
  assert.deepEqual(ids(lessons(profile,'map','pack',true)),['map','rooms'])

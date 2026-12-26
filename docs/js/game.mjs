@@ -193,9 +193,15 @@ function chips(keys){
   return btn('explain:'+id,I(t.icon)+t.name+(value?' · '+value:''),'tag','aria-expanded="false"')
  }).join('')+'</div><div class="inline-help" aria-live="polite"></div>'
 }
+function cardChips(c,hero){
+ const keys=cardTerms(c,hero)
+ if(!keys.length)return ''
+ return '<small class="tag-caption">Нажмите на тег, чтобы увидеть описание и пример</small>'+chips(keys)
+}
 function explain(id,source){
  if(!source?.closest('.tags'))return
  const tags=source.closest('.tags'),area=tags.nextElementSibling
+ tags.firstElementChild?.classList.remove('tag-hint')
  const open=source.getAttribute('aria-expanded')!=='true'
  for(const el of tags.children)el.setAttribute('aria-expanded',String(open&&el===source))
  area.innerHTML=open?termCopy(id):''
@@ -276,6 +282,15 @@ function drawPopup(){
  <header><h2>${v.title}</h2>${ib('back','close','Закрыть')}</header><div class="scroll sheet-body">${v.body}</div></section>`:''
  root.inert=!!v
  if(v) $('.sheet-body').scrollTop=v.top
+ const profile=account.profile
+ if(!profile.runs&&!profile.cardTagHintSeen){
+  const first=popup.querySelector('.cardinfo .tag')
+  if(first){
+   first.classList.add('tag-hint')
+   profile.cardTagHintSeen=true
+   persist()
+  }
+ }
  updateBack()
 }
 function closeAll(){layers=[];drawPopup()}
@@ -564,7 +579,7 @@ function battle(){
  <div class="statuses">${btn('mechanic',I(s.hero==='pirate'?'gold':b.pack?'sword':s.hero==='keeper'?'star':s.hero==='chrono'?'lightning':s.hero==='mech'?'settings':'poison')+counter,'status mechanic')}${statuses(b.status)}</div></div>
  </div>
  <div class="actionbar">
- ${v?`<div><strong>${esc(v.name)}${v.gold?' ★':''}${v.spirit?(b.pack.length?' → '+spiritNames[b.pack[spiritFocus]?.kind]:' · Нет духов'):''}</strong><small class="action-text">${cardText(v)}</small></div>${chosen?ib('zoom','search','Увеличить карту'):''}${ib('cancel','close','Отменить выбор')}`:`<div class="hint">${I('up')}<span>${crewHint(b)}</span></div>${ib('hand','cards','Все карты в руке')}`}
+ ${v?`<div><strong>${esc(v.name)}${v.gold?' ★':''}${v.spirit?(b.pack.length?' → '+spiritNames[b.pack[spiritFocus]?.kind]:' · Нет духов'):''}</strong><small class="action-text">${cardText(v)}</small></div>${chosen?btn('zoom',I('search')+'Осмотр','round card-zoom','aria-label="Осмотреть карту и её свойства" title="Открыть карту и теги"'):''}${ib('cancel','close','Отменить выбор')}`:`<div class="hint">${I('up')}<span>${crewHint(b)}</span></div>${ib('hand','cards','Все карты в руке')}`}
  </div>
  <div class="rowplay">
  <div class="mana">${I('energy')}${b.energy}</div>
@@ -616,8 +631,8 @@ function shopPreview(i,gold=false){
  layer(v.name,'<div class="tabs editions">'+control('Обычная',false)+control('Золотая ★',true)+'</div>'+
   card(c,'full')+
   btn('buy:'+i,cost,'goldBtn',g.sold||!rich?'disabled':'')+
-  '<div class="upgrade"><b>'+label+' · '+other.cost+' эн.</b><div>'+esc(other.desc)+'</div></div>'+
-  chips(cardTerms(c,s.hero)),'cardinfo store-info')
+  cardChips(c,s.hero)+
+  '<div class="upgrade"><b>'+label+' · '+other.cost+' эн.</b><div>'+esc(other.desc)+'</div></div>','cardinfo store-info')
 }
 function shop(){
  const m=s.shop,rm=m.removal
@@ -846,7 +861,7 @@ async function runAction(action){
 }
 function inspect(c,action='',live=false){
  const v=cardInfo(c,live?s:undefined,live?enemyFocus:null)
- const glossary=chips(cardTerms(c,!home&&s?.phase==='battle'?s.hero:null))
+ const glossary=cardChips(c,!home&&s?.phase==='battle'?s.hero:null)
  const better=cardInfo({...c,gold:true},live?s:undefined,live?enemyFocus:null)
  const base=live&&cardInfo(c)
  const comparison=base&&(v.desc!==base.desc||v.cost!==base.cost)?
@@ -868,7 +883,10 @@ function pause(){
 function help(){
  layer('Как играть',`${btn('learn','🎓 Обучение','quiet wide')}<div class="reaction">${mascot('follow')}<div><h3>Газуем в Топ-1!</h3><p>Пройдите три акта по 15 этажей. Отправная точка внизу карты.</p></div></div>
  <p>Откройте «Словарь», чтобы увидеть действующие эффекты и намерения. Мигание на полоске здоровья показывает ожидаемый урон. Тап во время анимации ускорит её.</p>
- <p>Перед ходом проверьте намерения над врагами. Тап по карте покажет её действие. Затем выберите цель или нажмите «Сыграть». Можно смахнуть карту на цель. Удержание открывает подробности.</p>
+ <p>Чтобы сыграть карту, выберите её и нажмите на цель или кнопку «Сыграть». Можно перетащить карту прямо на врага.</p>
+ ${banner('Как работают карты и теги')}
+ <p>Для осмотра выберите карту в руке и нажмите на лупу «Осмотр» или удерживайте карту пальцем. В Награде, Лавке и Колоде достаточно нажать на саму карту.</p>
+ <p>Под большой картой нажмите на любой тег. Появятся описание свойства и пример расчёта. Например, если у вас 8 Блока, удар на 11 отнимет только 3 здоровья.</p>
  <p><b class="live-num up">Зелёные числа</b> показывают усиление, <b class="live-num down">оранжевые</b> — снижение. Зелёный кристалл означает скидку. Наведите карту на цель, чтобы учесть её Уязвимость. Блок и щиты уже учтены на полоске здоровья.</p>
  <p>На ход даётся 3 энергии и 5 карт. Остатки руки уходят в сброс, когда заканчиваете ход. Он станет колодой, когда иссякнет добор. Блок гасит урон до начала вашего следующего хода.</p>
  <p>Зелья на поясе применяются бесплатно. Нажмите на реликвию, чтобы узнать её эффект. На привале выбирайте между лечением и улучшением карты.</p>
@@ -905,7 +923,11 @@ const plans={
  altar:'Умножьте Хрипы с помощью Эха и подбросьте дров в костёр.',
  leap:'Передайте прыжки соседу. Перерождение даст духу вторую попытку.',
  hunt:'Поднимите Силу Стаи и скомандуйте Натиск до хода врагов.',
- fusion:'Соедините духов в ★, чтобы удвоить Хрип и вернуть духа в строй.'
+ fusion:'Соедините духов в ★, чтобы удвоить Хрип и вернуть духа в строй.',
+ bounty:'Добывайте Дублоны и покупайте Контрабанду. Её карты стоят 0 энергии и помогают продолжить ход.',
+ broadside:'Тратьте Дублоны сериями. За каждые четыре пушки бьют всех врагов сразу.',
+ boarding:'Украдите Блок и Силу врага. Оставьте парные крюки напоследок — каждая атака за ход усиливает оба удара.',
+ flagship:'Копите пороховые бочки и взрывайте их разом. После каждого залпа «Вахта флагмана» даёт больше Блока.'
 }
 const byBuild=Object.fromEntries(Object.keys(builds).map(id=>[id,Object.values(CARDS).filter(c=>c.build===id)]))
 const branches=h=>Object.keys(builds).filter(id=>byBuild[id][0].hero===h)
@@ -918,7 +940,7 @@ function buildIndex(){
  }).join('')).join('')+'</div>'
 }
 function buildPicker(){
- return '<label class="build-picker">'+I('cards')+'<select id="branch" aria-label="Фильтр по сборке"><option value="">Все сборки · 20</option>'+
+ return '<label class="build-picker">'+I('cards')+'<select id="branch" aria-label="Фильтр по сборке"><option value="">Все сборки · '+Object.keys(builds).length+'</option>'+
  heroes.map(h=>'<optgroup label="'+HEROES[h].name+'">'+branches(h).map(id=>'<option value="'+id+'" '+(branchFilter===id?'selected':'')+'>'+builds[id]+'</option>').join('')+'</optgroup>').join('')+
  '</select>'+I('down')+'</label>'+(branchFilter?'<p>'+plans[branchFilter]+'</p>':'')
 }

@@ -34,3 +34,22 @@
 .battle .fan .card-kind{margin:1px 0}
 @media(max-height:730px){.battle .fan .inhand{height:124px}.battle .actionbar{padding:5px 8px}}
 @media(max-width:365px){.coach article{padding:12px}.coach p{font-size:13px}.battle .fan .card-kind{line-height:1.1}}
+
+.battle .actionbar .card-zoom{
+ width:52px;height:44px;flex-direction:column;gap:1px;font-size:11px;line-height:1.15;
+ border-color:#c797fa;color:#f6e8ff;background:linear-gradient(150deg,#653392,#321d53);
+ box-shadow:inset 0 1px #ffffff30,0 0 9px #a855f733
+}
+.actionbar .card-zoom .ico{width:20px;height:20px;color:#ffe28c}
+.cardinfo .tag-caption{text-align:center;color:#ddc8f7;text-wrap:balance;font-size:12px;line-height:1.35;margin:3px 0 -2px}
+.cardinfo .tag-hint{
+ position:relative;color:#fff0bf;border-color:#ffcf67;background:#442946
+}
+.cardinfo .tag-hint .ico{color:#ffdc79}
+@media(prefers-reduced-motion:no-preference){
+ .cardinfo .tag-hint::after{
+  content:"";position:absolute;inset:-1px;pointer-events:none;border-radius:inherit;
+  box-shadow:0 0 9px #ffd363ac;animation:tagGlow 1.15s ease-in-out 2 both
+ }
+ @keyframes tagGlow{0%,100%{opacity:0}50%{opacity:1}}
+}
