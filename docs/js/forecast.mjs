@@ -1,5 +1,7 @@
 import {act,cardInfo,canPlay,POTIONS,ENEMIES,intent,canTarget} from './engine.mjs'
 
+const copyRun=s=>typeof structuredClone==='function'?structuredClone(s):JSON.parse(JSON.stringify(s))
+
 // Никакой второй формулы урона. Разыгрываем действие на независимой копии
 // с теми же счётчиками карт, реликвиями, фазой босса и генератором случайных чисел.
 export function forecast(s,index=-1,potion=-1,locked=null,spirit=0,choice=undefined){
@@ -13,7 +15,7 @@ export function forecast(s,index=-1,potion=-1,locked=null,spirit=0,choice=undefi
  const targets=b.enemies.flatMap((e,i)=>e.hp>0?[i]:[])
  const choices=!item.target?[undefined]:targets.filter(i=>(locked==null||i===locked)&&canTarget(s,i))
  for(const target of choices){
-  const copy=typeof structuredClone==='function'?structuredClone(s):JSON.parse(JSON.stringify(s))
+  const copy=copyRun(s)
   // При добивании движок открывает комнату наград и освобождает copy.battle.
   const final=copy.battle.enemies
   const fx=act(copy,{type:drink?'potion':'play',index:drink?potion:index,target,spirit,choice})
@@ -28,6 +30,32 @@ export function forecast(s,index=-1,potion=-1,locked=null,spirit=0,choice=undefi
   }
  }
  return impacts
+}
+
+// Прогноз на случай, если закончить ход прямо сейчас. Считаем только
+// состоявшиеся удары. Духи и дроны могут ещё до них победить противника.
+// Сравнивать начальные и конечные ХП нельзя из-за лечения и воскрешения.
+export function defenseForecast(s){
+ const result={defended:false,hits:0,shields:0,blocked:0,intercepted:0,attackDamage:0,directDamage:0,lethalDirect:false,losses:{}}
+ if(s?.phase!=='battle'||!s.battle)return result
+ const threatened=s.battle.enemies.some(e=>e.hp>0&&planFor(s,e).type==='attack')
+ const copy=copyRun(s)
+ for(const f of act(copy,{type:'end'})){
+  if(f.type==='swing')result.hits++
+  if(f.type==='intercept')result.intercepted+=f.value
+  if(f.target!=='hero')continue
+  if(f.type==='shield')result.shields++
+  if(f.type==='block'&&f.value<0)result.blocked-=f.value
+  if(f.type!=='damage')continue
+  if(f.direct){
+   if(f.hp===0&&copy.hp===0)result.lethalDirect=true
+   result.directDamage+=f.lost
+   result.losses[f.direct]=(result.losses[f.direct]||0)+f.lost
+  }else result.attackDamage+=f.value
+ }
+ const protectedHit=result.shields+result.blocked+result.intercepted>0
+ result.defended=threatened&&result.hits>0&&protectedHit&&result.attackDamage===0
+ return result
 }
 
 // Иконка, текст в подсказке и словарь показывают одно и то же намерение.

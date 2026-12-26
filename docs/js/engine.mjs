@@ -828,7 +828,8 @@ function damage(base,from,to){
 }
 const pirate=pirateRules({fx,add,dec,block,draw,give,trigger,aoe,log,shuffle,cycleRand})
 const pack=packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices})
-function hurt(s,n,direct=false){
+// Для прогноза сохраняем причину прямой потери ХП. Удары проходят обычную защиту.
+function hurt(s,n,direct=''){
   const b=s.battle
   if(s.hp<=0||n<=0)return
   if(!direct){
@@ -842,8 +843,11 @@ function hurt(s,n,direct=false){
   // Щит, перехват и Блок разыгрываются как обычно. Кость страхует именно ХП.
   if(!n||b?.boneWard)return
   if(b)b.tookDamage=true
+  const before=s.hp
   s.hp=Math.max(0,s.hp-n)
-  fx('damage','hero',n).hp=s.hp
+  const impact=fx('damage','hero',n)
+  impact.hp=s.hp
+  if(direct){impact.direct=direct;impact.lost=before-s.hp}
   if(b&&trigger(s,'porcupine'))add(b.status,'thorns',2)
   if(!s.hp&&trigger(s,'bone')){
     removeRelic(s,'bone')
@@ -1249,8 +1253,8 @@ function startTurn(s){
   if(b.turn>1){
     if(p.hold)dec(p,'hold')
     else b.block=Math.min(b.block,Math.max(count(p,'reserve'),b.block&&trigger(s,'moon')?8:0))
-    if(trigger(s,'bloodOath'))hurt(s,1,true)
-    if(p.poison){hurt(s,p.poison,true);dec(p,'poison')}
+    if(trigger(s,'bloodOath'))hurt(s,1,'bloodOath')
+    if(p.poison){hurt(s,p.poison,'poison');dec(p,'poison')}
     if(!s.hp)return
     if(p.regen){heal(s,p.regen);dec(p,'regen')}
     if(p.ritual)add(p,'str',p.ritual)
@@ -1334,10 +1338,10 @@ function startBattle(s,node,empowered){
 function endTurn(s){
   const b=s.battle, p=b.status
   for(const c of b.hand){
-    if(!c.gold&&(c.id==='debt'||c.id==='scam'))hurt(s,c.id==='debt'?2:3,true)
+    if(!c.gold&&(c.id==='debt'||c.id==='scam'))hurt(s,c.id==='debt'?2:3,c.id)
   }
   b.discard.push(...b.hand);b.hand=[]
-  if(p.bleed){hurt(s,p.bleed,true);dec(p,'bleed')}
+  if(p.bleed){hurt(s,p.bleed,'bleed');dec(p,'bleed')}
   if(!s.hp)return
   b.responding=true
   if(b.pack)pack.hunt(s)
@@ -1676,7 +1680,7 @@ function apply(s,k,n,t,before,spirit,choice){
       while(n-->0)for(const e of alive(s))if(e.status.poison)hit(s,e,e.status.poison,'poison')
       break
     case 'crystal':add(p,'enrich',1+count(p,'enrich'));break
-    case 'price':hurt(s,Math.min(s.hp-1,n),true);break
+    case 'price':hurt(s,Math.min(s.hp-1,n),'price');break
     case 'balmHeal':heal(s,Math.min(n,count(p,'thorns')));break
     case 'botGun':launch(s,'attack',n);break
     case 'botGuard':launch(s,'shield',n);break
@@ -2226,7 +2230,7 @@ function choose(s,index,{targets:requested,potionIndex=0,build}){
     else if(k==='hurt'){
       if(rescued)continue
       notes.push('−'+Math.min(n,s.hp)+' здоровья')
-      if(hurt(s,n,true)){
+      if(hurt(s,n,'event')){
         rescued=true
         notes.push('Заговорённая кость спасла вас от гибели! +'+s.hp+' ХП')
         loot.push({type:'relic',id:'bone',change:'removed'})

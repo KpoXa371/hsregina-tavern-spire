@@ -207,3 +207,76 @@ button.ranking{text-align:left;gap:8px;font-size:14px;padding:8px 4px;min-height
 @media(max-height:745px){
  .event-choice-row{margin-bottom:6px}
 }
+
+/* Сборка похода: направление события, аксессуары и колода */
+.build-option{margin-bottom:0}
+.build-option .line{align-items:flex-start;gap:9px}
+.build-option .line>div{min-width:0}
+.build-option .mini{align-self:center}
+.build-option .line b{display:block;line-height:1.28;text-wrap:balance;color:#fff4db}
+.build-option .sub{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.build-option .branch-sample{color:#d5c6e8;font-size:12px;line-height:1.35}
+.build-match{margin:0;font-size:11.5px}
+.build-tally{display:block;color:#e3ddf8;line-height:1.35;font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums}
+.build-option .build-primary{border-color:#f6cb62;background:linear-gradient(120deg,#543342,#301b3c 76%);box-shadow:inset 3px 0 #f6cb62,0 0 12px #f7bd4d21}
+.build-primary .build-match{background:#533611;color:#ffe49e;border-color:#ffc75594}
+.build-option .build-secondary,.accessory-item.build-secondary{border-color:#65d7b4;background:linear-gradient(125deg,#183c42,#211839 85%);box-shadow:inset 3px 0 #65d7b4}
+.accessory-match{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:5px}
+.iteminfo .accessory-match{justify-content:center;margin:0}
+.sheet-body .build-hint,.deck-build p{margin:0;font-size:13px;line-height:1.45;color:#e1d3f5}
+.deck-build{padding:10px 12px;border:1px solid #be8dff73;border-radius:16px;background:linear-gradient(115deg,#45236588,#1b152d)}
+.deck-build h3{margin:0 0 5px;color:#ffdd91;font-size:14px}
+.deck-branch{display:flex;width:100%;text-align:left;min-height:48px;padding:6px 1px}
+.deck-branch+.deck-branch{border-top:1px solid #c799ff33}
+.deck-branch:last-child{padding-bottom:1px}
+.deck-branch b{display:block;font-size:14px;line-height:1.25;color:#faf4ff}
+.deck-branch .build-tally{margin-top:3px;color:#aceddc}
+.deck-branch>span:last-child{color:#dfbefd;font:24px/1 Inter,sans-serif}
+@media(max-width:365px){
+ .build-option .mini{width:36px}
+ .build-option .line{gap:7px}
+ .build-option .line b{font-size:13.5px}
+ .build-option .service{padding-right:7px}
+ .accessory-item .build-tally{font-size:12px}
+}
+
+/* Защита от ударов и отдельное предупреждение о прямом уроне */
+.battle.defended .foe .intent.danger{
+ animation:none;color:#b5eee9;border-color:#5cc7c6;
+ background:linear-gradient(#193d50,#102339);box-shadow:inset 0 1px #bcfafa21
+}
+.self .lifebar b{line-height:15px;font-variant-numeric:tabular-nums}
+.battle.defended .self .lifebar{
+ box-shadow:0 0 0 1.5px #84ffed,0 0 0 3px #093744,0 0 12px #3cd9ca91
+}
+.defended .self .barblock,.defended .self .status[data-a="status:shield"],.attack-cover{
+ background:linear-gradient(155deg,#185467,#092938 85%);border:1px solid #78f7ed;
+ color:#d5fffa;box-shadow:inset 0 1px #fcffda45,0 0 8px #48f4d257
+}
+.defended .self .status[data-a="status:shield"]{border-color:#ffe486;color:#ffe89e}
+.defended .self .status[data-a="status:shield"] .ico{color:#ffe89e}
+.attack-cover{
+ position:absolute;z-index:2;right:0;top:50%;transform:translateY(-50%);
+ border-radius:12px;min-height:25px;padding:3px 6px;font-size:11px;font-weight:800;
+ white-space:nowrap;letter-spacing:-.12px
+}
+.direct-loss{
+ display:flex;gap:5px;margin-top:4px;padding:2px 6px;min-height:23px;border-radius:8px;
+ border:1px solid #f3935080;background:#3a1c24;color:#ffcf90;font-size:12px
+}
+.direct-loss .ico{height:14px;width:14px}
+.direct-loss.lethal{color:#ffe7d9;background:#721931;border-color:#ff867c}
+@media(max-width:365px){
+ .attack-cover{font-size:10.5px;padding-inline:4px}
+}
+@media(prefers-reduced-motion:no-preference){
+ :root:not([data-power-saving]) .cover-pulse::after{
+  content:"";position:absolute;inset:-2px 0;border-radius:inherit;border:2px solid #fff4ad;opacity:0;
+  box-shadow:0 0 9px #57ffed;pointer-events:none;animation:cover-pulse .48s ease-out
+ }
+}
+@keyframes cover-pulse{
+ 0%{opacity:0;transform:scale(.94,.74)}
+ 22%{opacity:1;transform:scale(1)}
+ 100%{opacity:0;transform:scale(1,1.8)}
+}

@@ -115,6 +115,18 @@ async function run(){
    await page.screenshot({path:out+'/'+name+'.png'})
   }
   const only=process.argv.slice(2).find(arg=>arg.endsWith('-only'))
+  if(!only||only==='--defense-only')await require('./defense.cjs')(open,snap)
+  if(only==='--defense-only'){
+   assert.deepEqual(failures,[])
+   console.log('Attack coverage and direct damage at 390×844 and 340×740 passed')
+   return
+  }
+  if(!only||only==='--build-summary-only')await require('./build-summary.cjs')(open,snap)
+  if(only==='--build-summary-only'){
+   assert.deepEqual(failures,[])
+   console.log('Build hints in specialization, accessories and deck at 390×844 passed')
+   return
+  }
   if(!only||only==='--manual-only')await require('./manual.cjs')(open,snap)
   if(only==='--manual-only'){
    assert.deepEqual(failures,[])
