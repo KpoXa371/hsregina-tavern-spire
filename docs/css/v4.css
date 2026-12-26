@@ -178,3 +178,19 @@ button.ranking{text-align:left;gap:8px;font-size:14px;padding:8px 4px;min-height
 .iteminfo .tags{justify-content:center}
 .iteminfo .term-copy{background:#281b3d;text-align:left}
 .relic-entry>.relic-row{display:flex;align-items:center;text-align:left;gap:12px;width:100%;padding:0;margin:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+
+/* Перенос многочисленных статусов героя и врагов на вторую строку без обрезки значков */
+.statuses{flex-wrap:wrap;row-gap:4px;column-gap:4px;overflow-x:visible;overflow-y:auto;max-height:58px;scrollbar-width:thin;align-content:flex-start}
+.foe .statuses{flex-wrap:wrap;flex-wrap:balance;justify-content:center}
+.self .statuses{flex-wrap:wrap;justify-content:flex-start}
+.player{flex:0 0 auto;min-height:clamp(80px,13.2dvh,140px);padding-block:2px}
+#fighter{height:clamp(80px,13.2dvh,124px)}
+.with-pack .player{min-height:clamp(74px,11.8dvh,118px)}
+.with-pack #fighter{height:clamp(74px,11.8dvh,112px)}
+@media(max-height:740px){
+ .player{min-height:72px}
+ #fighter{height:72px}
+ .with-pack .player{min-height:68px}
+ .with-pack #fighter{height:68px}
+ .statuses{max-height:46px;row-gap:3px}
+}
