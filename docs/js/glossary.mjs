@@ -101,6 +101,88 @@ const refs={
  poisonAll:['poison'],multiply:['poison'],pike:['hit','thorns'],sting:['hit','poison'],prime:['gold','gem'],
  polish:['polish','gold'],copy:['copy','exhaust'],rewind:['rewind','energy'],extra:['extra']
 }
+const BOUND_START='(?<![А-Яа-яЁё])',BOUND_END='(?![А-Яа-яЁё])'
+const termRx=p=>new RegExp(BOUND_START+'(?:'+p+')','iu')
+const textPatterns=[
+ ['shield',termRx('божественн\\S*\\s+щит')],
+ ['backflash',termRx('осколк\\S*\\s+солнц')],
+ ['delayedBolt',termRx('отложенн\\S*\\s+гроз')],
+ ['delayedGuard',termRx('двойн\\S*\\s+маятник|отложенн\\S*\\s+блок')],
+ ['delayedDraw',termRx('отложенн\\S*\\s+добор')],
+ ['moduleFusion',termRx('слияни\\S*\\s+модул')],
+ ['packPower',termRx('сил\\S*\\s+стаи')],
+ ['rattleEcho',termRx('повтор\\S*\\s+(?:всех\\s+)?хрип|эх\\S*\\s+хрип')],
+ ['tavernLevel',termRx('уров\\S*\\s+таверн')],
+ ['salvage',termRx('лучш\\S*\\s+карт\\S*\\s+(?:из\\s+)?сброс')],
+ ['duplicate',termRx('удвоени|сработает\\s+дважды')],
+ ['gem',termRx('кровав\\S*\\s+самоцвет|самоцвет')],
+ ['chain',termRx('цепн\\S*\\s+разряд|цеп\\S*\\s+времен')],
+ ['triplet',termRx('триплет')],
+ ['balm',termRx('цветени')],
+ ['thorns',termRx('шип(?:а|ы|ов|ам|ами)?'+BOUND_END)],
+ ['poison',termRx('яд(?:а|ом|у)?'+BOUND_END+'|отрав')],
+ ['bleed',termRx('кровотечени')],
+ ['weak',termRx('слабост')],
+ ['vuln',termRx('уязвимост')],
+ ['str',termRx('сил(?:а|ы|у|ой)'+BOUND_END+'(?!\\s+стаи)')],
+ ['dex',termRx('ловкост')],
+ ['regen',termRx('регенераци')],
+ ['ritual',termRx('ритуал')],
+ ['armor',termRx('кирас')],
+ ['storm',termRx('гроз(?:а|ы|у|ой)'+BOUND_END)],
+ ['venom',termRx('токсин')],
+ ['echo',termRx('эх(?:о|ом|а)'+BOUND_END+'(?!\\s+хрип)')],
+ ['nextFree',termRx('остановк')],
+ ['nextEnergy',termRx('запас\\S*\\s+энерги')],
+ ['spring',termRx('родник')],
+ ['acid',termRx('кислот')],
+ ['hold',termRx('стойкост')],
+ ['evade',termRx('заслон')],
+ ['reserve',termRx('резерв')],
+ ['overheat',termRx('перегрев')],
+ ['enrich',termRx('огранк')],
+ ['voltage',termRx('напряжени')],
+ ['magnet',termRx('магнетизм')],
+ ['botGun',termRx('ударн\\S*\\s+дрон')],
+ ['botGuard',termRx('щитов\\S*\\s+дрон')],
+ ['botCell',termRx('энергодрон|энергетическ\\S*\\s+дрон')],
+ ['fleet',termRx('дрон|орбит|мега-дрон')],
+ ['wolf',termRx('волк(?:а|у|ом|и|ов)?'+BOUND_END)],
+ ['bear',termRx('медвед')],
+ ['frog',termRx('прыгуч\\S*\\s+дух|прыгун')],
+ ['phoenix',termRx('феникс')],
+ ['leaps',termRx('прыгающ\\S*\\s+хрип|прыжк')],
+ ['reborn',termRx('перерождени')],
+ ['rattle',termRx('хрип')],
+ ['pack',termRx('дух(?:и|ов|ам|а|ом)?'+BOUND_END+'|ста(?:я|и|ю|ей|е)'+BOUND_END)],
+ ['doubloons',termRx('дублон')],
+ ['smuggling',termRx('контрабанд')],
+ ['salvo',termRx('бортов\\S*\\s+залп')],
+ ['kegs',termRx('боч(?:к|ек)')],
+ ['mixture',termRx('микстур')],
+ ['lightning',termRx('молни')],
+ ['exhaust',termRx('сжиган|сгорает|сожгите|сожжённ')],
+ ['curse',termRx('проклят|долг\\s+трактиру|скам'+BOUND_END)],
+ ['status',termRx('статус|пуст\\S*\\s+ролл|ине(?:й|я)'+BOUND_END)],
+ ['power',termRx('талант')],
+ ['gold',termRx('золот\\S*\\s+карт|станов\\S*\\s+золот|улучш\\S*\\s+\\S+\\s+случайн|★')],
+ ['extra',termRx('пропускают\\s+действи|пропуск\\S*\\s+ход')],
+ ['clean',termRx('снимет|снимите')],
+ ['block',termRx('блок(?:а|ом|у)?'+BOUND_END)],
+ ['heal',termRx('восстанов|исцел|лечени')],
+ ['draw',termRx('возьмите|берите|доберите|добор|\\+\\d+\\s+карт|\\d+\\s+карт(?:у|ы)'+BOUND_END)],
+ ['discard',termRx('сброс')],
+ ['energy',termRx('энерги')]
+]
+export function textTerms(text){
+ if(!text)return []
+ const hits=[]
+ for(const [key,rx] of textPatterns){
+  const m=rx.exec(text)
+  if(m&&terms[key])hits.push([m.index,key])
+ }
+ return [...new Set(hits.sort((a,b)=>a[0]-b[0]).map(v=>v[1]))]
+}
 export const mechanics={keeper:'triplet',chrono:'chain',alchemist:'alchemy',mech:'fleet',pack:'pack',pirate:'doubloons'}
 export function cardTerms(c,hero){
  const v=cardInfo(c)

@@ -172,3 +172,9 @@ button.ranking{text-align:left;gap:8px;font-size:14px;padding:8px 4px;min-height
  .brew-received{animation:brew-arrived .42s ease-out}
  @keyframes brew-arrived{from{transform:translateY(-5px);background:#327251;box-shadow:0 0 18px #76ebb847}}
 }
+
+/* Кликабельные теги свойств в окнах аксессуаров, реликвий, зелий и правил дня */
+.sheet-body .tag-caption{display:block;text-align:center;color:#ddc8f7;text-wrap:balance;font-size:12px;line-height:1.35;margin:4px 0 -2px}
+.iteminfo .tags{justify-content:center}
+.iteminfo .term-copy{background:#281b3d;text-align:left}
+.relic-entry>.relic-row{display:flex;align-items:center;text-align:left;gap:12px;width:100%;padding:0;margin:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}

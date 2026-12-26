@@ -15,7 +15,7 @@ import {rules,rulesFor,rule,styles,owned,look} from './season.mjs'
 import {rank,trials,lastFloor} from './limits.mjs'
 import {eventTargets,shardPrice,potionSlots,removable,canTarget,targetIndices,bossFor,cardOptions,potionOptions,restAmount,createRun,act,available,canShard,canChoose,canPlay,score,cardInfo,HEROES,CARDS,STATUS,RELICS,POTIONS,ENEMIES,EVENTS} from './engine.mjs'
 import {spiritArt,mascotArt,heroArt,enemyArt,cardArt,nodeArt,relicArt,potionArt,icon} from './art.mjs'
-import {terms,battleTerms,cardTerms,statusValue,enemyStatusHint} from './glossary.mjs'
+import {terms,battleTerms,cardTerms,textTerms,statusValue,enemyStatusHint} from './glossary.mjs'
 import {forecast,planFor} from './forecast.mjs'
 import {animateCombat,rush,aim as drawAim,clearAim} from './combat-fx.mjs'
 import {wake,toggleSound,isMuted,sound,burst,soundtrack,mix,setLevel} from './fx.mjs'
@@ -113,7 +113,7 @@ function codex(){
   }
   if(tab==='spirits')return line(spiritArt(id),spirits[id].name,esc(spiritLore[id]))
   if(tab==='events')return eventCodex(id)
-  if(tab==='brews')return line(potionArt(id),POTIONS[id].name,rarity[POTIONS[id].rarity]+' · '+POTIONS[id].desc)
+  if(tab==='brews')return btn('brew:'+id,line(potionArt(id),POTIONS[id].name,rarity[POTIONS[id].rarity]+' · '+POTIONS[id].desc),'glass wide')
   if(tab==='cards')return listing({id},'info:'+id,esc(cardLore[id]))
   if(tab==='relics')return btn('relic:'+id,line(relicArt(id),RELICS[id].name,esc(relicLore[id])),'glass wide')
   return line(enemyArt(id),ENEMIES[id].name,esc(bossLore[id]))
@@ -205,10 +205,15 @@ function chips(keys){
   return btn('explain:'+id,I(t.icon)+t.name+(value?' · '+statusValue(id,value):''),'tag','aria-expanded="false"')
  }).join('')+'</div><div class="inline-help" aria-live="polite"></div>'
 }
-function cardChips(c,hero){
- const keys=cardTerms(c,hero)
+function tagSection(keys){
  if(!keys.length)return ''
  return '<small class="tag-caption">Нажмите на тег, чтобы увидеть описание и пример</small>'+chips(keys)
+}
+function cardChips(c,hero){
+ return tagSection(cardTerms(c,hero))
+}
+function textChips(text){
+ return tagSection(textTerms(text))
 }
 function explain(id,source){
  if(!source?.closest('.tags'))return
@@ -328,7 +333,7 @@ function jewel(v,part='both'){
  return (part==='stone'?'':crown)+`<span class="stone ${kind}" role="img" aria-label="${dark?types[v.type]:rarity[v.rarity]}"><svg viewBox="0 0 36 36"><path d="${gem}" fill="var(--stone)" stroke="#180e22" stroke-width="5"/><path d="${gem}" fill="var(--stone)" stroke="var(--glint)" stroke-width="2"/><path d="M18 4 11 18 18 28 25 18Z" fill="#fff" opacity=".34"/><path d="M8 13 18 4 13 15 10 19Z" fill="#fff"/><path d="M18 30 12 20 24 16Z" fill="var(--shade)" opacity=".78"/><path d="M18 4 26 11 23 14Z" fill="#fff8d3"/></svg></span>`
 }
 function dailyRules(ids){
- return ids.map((id,i)=>line(icon(rules[id].icon),rules[id].name,rules[id].desc,'daily-rule '+(i?'trial':'gift'))).join('')
+ return ids.map((id,i)=>line(icon(rules[id].icon),rules[id].name,rules[id].desc,'daily-rule '+(i?'trial':'gift'))).join('')+textChips(ids.map(id=>rules[id].desc).join(' '))
 }
 function backArt(id){
  const [name,,symbol,c,d,edge]=styles[id]
@@ -351,7 +356,7 @@ function accessory(){
 }
 function study(i){
  const id=s.accessory.options[i],r=RELICS[id]
- layer(r.name,`<div class="sceneicon">${relicArt(id)}</div>${banner(builds[r.build])}<p>${r.desc}</p><small>${esc(r.lore)}</small>${btn('accessory:'+i,'Взять аксессуар','goldBtn')}${btn('back','К вариантам','quiet wide')}`)
+ layer(r.name,`<div class="sceneicon">${relicArt(id)}</div>${banner(builds[r.build])}<p>${r.desc}</p><small>${esc(r.lore)}</small>${textChips(r.desc)}${btn('accessory:'+i,'Взять аксессуар','goldBtn')}${btn('back','К вариантам','quiet wide')}`,'iteminfo')
 }
 function apothecary(i,selection=[]){
  const options=potionOptions(s,i),discover=s.potions[i]==='discover'
@@ -398,8 +403,8 @@ const relicTitle=()=>`Собранные реликвии (${s.relics.length})`
 function showRelics(){
  const rows=s.relics.map(id=>{
   const r=RELICS[id]
-  return `<li class="relic-entry"><span class="relic-picture">${relicArt(id)}</span>
-   <div><h3>${esc(r.name)}</h3><p>${esc(r.desc)}</p></div></li>`
+  return `<li class="relic-entry"><button type="button" class="relic-row" data-a="relic:${id}"><span class="relic-picture">${relicArt(id)}</span>
+   <div class="grow"><h3>${esc(r.name)}</h3><p>${esc(r.desc)}</p></div></button></li>`
  }).join('')
  layer(relicTitle(),rows?'<ul class="relic-list">'+rows+'</ul>':'<p>В этом походе пока нет реликвий.</p>','relic-sheet')
 }
@@ -752,7 +757,7 @@ function inspectDrop(index){
  if(!item||s.event.outcome===null)return
  if(item.type==='card')return inspect(item)
  const v=goods(item)
- layer(v.name,`<div class="sceneicon">${artFor(item)}</div>${banner(lootLabel(item))}<p>${esc(v.desc)}</p>`)
+ layer(v.name,`<div class="sceneicon">${artFor(item)}</div>${banner(lootLabel(item))}<p>${esc(v.desc)}</p>${textChips(v.desc)}`,'iteminfo')
 }
 function eventRoom(){
  const {id,outcome,loot=[]}=s.event,e=EVENTS[id]
@@ -1171,7 +1176,11 @@ async function handle(command,source){
  case 'begin':return begin(k)
  case 'startBrew':{
   const id=HEROES[hero].potion,v=POTIONS[id]
-  return layer(v.name,`<div class="sceneicon">${potionArt(id)}</div>${banner('Стартовое зелье')}<p>${v.desc}</p><small>Один флакон в начале похода. Можно использовать в бою без затрат энергии.</small>`)
+  return layer(v.name,`<div class="sceneicon">${potionArt(id)}</div>${banner('Стартовое зелье')}<p>${v.desc}</p><small>Один флакон в начале похода. Можно использовать в бою без затрат энергии.</small>${textChips(v.desc)}`,'iteminfo')
+ }
+ case 'brew':{
+  const v=POTIONS[k]
+  return layer(v.name,`<div class="sceneicon">${potionArt(k)}</div>${banner(rarity[v.rarity]+' · зелье')}<p>${esc(v.desc)}</p>${textChips(v.desc)}`,'iteminfo')
  }
  case 'starter':return layer('Стартовая колода',HEROES[hero].deck.map(id=>listing({id},'info:'+id)).join(''))
  case 'stats':return profile()
@@ -1201,7 +1210,10 @@ async function handle(command,source){
  case 'pick':closeAll();return selectCard(+j)
  case 'info':return inspect({id:k})
  case 'relics':return showRelics()
- case 'relic':return layer(RELICS[k].name,`<div class="sceneicon">${relicArt(k)}</div><p>${RELICS[k].desc}</p>`)
+ case 'relic':{
+  const r=RELICS[k],lore=r.lore||relicLore[k]
+  return layer(r.name,`<div class="sceneicon">${relicArt(k)}</div>${r.build?banner(builds[r.build]):''}<p>${r.desc}</p>${lore?'<small>'+esc(lore)+'</small>':''}${textChips(r.desc)}`,'iteminfo')
+ }
  case 'status':{
   const foe=source.closest('.foe'),owner=foe?s.battle.enemies[Number(foe.id.slice(3))]:s.battle
   const amount=owner.status[k]
@@ -1224,9 +1236,10 @@ async function handle(command,source){
   const id=s.potions[i],v=POTIONS[id],found=POTIONS[s.reward?.lostPotion]
   if(found)return layer(v.name,`<div class="sceneicon">${potionArt(id)}</div><p>${esc(v.desc)}</p>
    ${banner('Вместо этого зелья')}${line(potionArt(found.id),found.name,esc(found.desc))}
+   ${textChips(v.desc+' '+found.desc)}
    ${btn('discardPotion:'+i,'Заменить на «'+found.name+'»','goldBtn')}
-   ${btn('back','Оставить как есть','quiet wide')}`)
-  return layer(v.name,`<div class="sceneicon">${potionArt(id)}</div><p>${v.desc}</p>`+(s.phase==='battle'?id==='discover'&&s.battle.hand.length>=10?'<p>Сначала освободите место в руке.</p>':id==='reforge'&&!s.battle.hand.length?'<p>В руке нет карт для обмена.</p>':btn('use:'+i,v.target?'Выбрать цель':previewBrews.has(id)?'Посмотреть эффект':'Выпить','goldBtn'):'<p>Можно применить в бою.</p>')+btn('drop:'+i,'Выбросить','quiet health wide'))
+   ${btn('back','Оставить как есть','quiet wide')}`,'iteminfo')
+  return layer(v.name,`<div class="sceneicon">${potionArt(id)}</div><p>${v.desc}</p>${textChips(v.desc)}`+(s.phase==='battle'?id==='discover'&&s.battle.hand.length>=10?'<p>Сначала освободите место в руке.</p>':id==='reforge'&&!s.battle.hand.length?'<p>В руке нет карт для обмена.</p>':btn('use:'+i,v.target?'Выбрать цель':previewBrews.has(id)?'Посмотреть эффект':'Выпить','goldBtn'):'<p>Можно применить в бою.</p>')+btn('drop:'+i,'Выбросить','quiet health wide'),'iteminfo')
  }
  case 'drop':return layer('Выбросить зелье?',btn('discardPotion:'+i,'Да, освободить слот','purpleBtn'))
  case 'mark':{
@@ -1285,7 +1298,7 @@ async function handle(command,source){
   const g=s.shop.items[i],v=goods(g),full=g.type==='potion'&&s.potions.length>=potionSlots(s),rich=s.gold>=g.price
   const buy=btn('buy:'+i,full?'Пояс заполнен':!rich?'Не хватает монет':'Купить '+stat('gold',g.price),'goldBtn',!rich||full?'disabled':'')
   if(!rich||full){shopPose='rage';phrase=full?'На поясе тесно! Освободи место для нового зелья.':'Боб в долг не даёт!';render()}
-  return g.type==='card'?shopPreview(i):layer(v.name,`<div class="sceneicon">${artFor(g)}</div><p>${esc(v.desc)}</p>${full?fullBelt(s)+'<p>Нажмите флакон на поясе и выбросьте его, чтобы освободить место.</p>':''}${buy}`)
+  return g.type==='card'?shopPreview(i):layer(v.name,`<div class="sceneicon">${artFor(g)}</div><p>${esc(v.desc)}</p>${textChips(v.desc)}${full?fullBelt(s)+'<p>Нажмите флакон на поясе и выбросьте его, чтобы освободить место.</p>':''}${buy}`,'iteminfo')
  }
  case 'forge':return stack('deck','smith')
  case 'smith':return inspect({...s.deck[+j],gold:true},btn('improve:'+j,'Выковать ★','goldBtn'))
