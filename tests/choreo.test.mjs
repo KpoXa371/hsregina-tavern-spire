@@ -20,13 +20,32 @@ function move(after,action={type:'end'}){
  const plan=choreography({before,after,action,fx})
  assert.equal(JSON.stringify({before,after,fx}),checksum)
  const {segments,duration}=plan
- assert(Number.isFinite(duration)&&duration>=0&&duration<=2200)
+ const enemies=segments.filter(q=>q.kind==='enemy')
+ const maxTurn=530+1080+Math.max(0,enemies.length-1)*140+
+  enemies.reduce((sum,q)=>sum+680+120*Math.max(0,q.swings-1),0)
+ assert(Number.isFinite(duration)&&duration>=0&&duration<=maxTurn)
+ let cursor=0,previous
  for(const segment of segments){
-  assert(segment.start>=0&&segment.start+segment.duration<=duration)
+  const gap=segment.start-cursor
+  if(segment.kind==='enemy'&&previous?.kind==='enemy'&&segment.source!==previous.source){
+   assert(gap>=110&&gap<=140,'Пауза между врагами '+gap)
+  }else assert.equal(gap,0)
+  if(segment.kind==='enemy'){
+   const extra=Math.max(0,segment.swings-1)
+   assert(segment.duration>=560+90*extra&&segment.duration<=680+120*extra)
+   assert.deepEqual(segment.timed.map(e=>[e.type,e.target,e.hp,e.block,e.sid]),
+                    segment.events.map(e=>[e.type,e.target,e.hp,e.block,e.sid]))
+  }
+  cursor=segment.start+segment.duration
+  previous=segment
+  assert(segment.start>=0&&cursor<=duration)
+  let time=segment.start
   for(const event of segment.timed){
-   assert(event.time>=segment.start&&event.time<=segment.start+segment.duration)
+   assert(event.time>=time&&event.time<=cursor)
+   time=event.time
   }
  }
+ assert.equal(cursor,duration)
  return {...plan,fx,reaction:reaction(fx)}
 }
 const play=(s,id,spirit=0)=>{
@@ -43,8 +62,8 @@ test('Враги действуют строго по одному. Каждое
  assert.deepEqual([first.source,second.source],[0,1])
  assert.equal(first.swings,2)
  assert.equal(second.swings,1)
- assert.equal(first.start+first.duration,second.start)
- for(const step of [first,second])assert(step.duration>=320&&step.duration<=420)
+ assert(second.start>first.start+first.duration)
+ assert(first.duration-second.duration>=90&&first.duration-second.duration<=120)
  const hits=first.timed.filter(e=>e.type==='swing')
  assert(hits[0].time<hits[1].time)
  assert.deepEqual(first.events.filter(e=>e.thorns).map(e=>e.hp),[197,194])
@@ -80,11 +99,14 @@ test('Триплет, 25 урона, фаза босса и победа на 1�
  assert.equal(triple.reaction[1],'Золотой триплет!')
  assert(triple.fx.some(q=>q.type==='divine'))
  const boss=enter(foe('lich'))
+ boss.potions=['fire']
  boss.battle.enemies[0].hp=105
  const phase=move(boss,{type:'potion',index:0,target:0})
  assert.equal(phase.reaction[1],'Вторая фаза!')
  assert.equal(phase.fx.find(e=>e.type==='curse').pile,'draw')
- const direct=move(enter(),{type:'potion',index:0,target:0})
+ const fire=enter()
+ fire.potions=['fire']
+ const direct=move(fire,{type:'potion',index:0,target:0})
  assert.equal(direct.reaction[1],'Вот это удар!')
  const thin=enter()
  thin.hp=5
@@ -97,9 +119,9 @@ test('Триплет, 25 урона, фаза босса и победа на 1�
 })
 
 test('Для каждой карты, каждого зелья и всех фаз противника составляется конечная последовательность',()=>{
- for(const card of Object.keys(CARDS))play(enterAs(CARDS[card].hero==='pack'?'pack':'keeper'),card)
+ for(const card of Object.keys(CARDS))play(enterAs(CARDS[card].hero==='all'?'keeper':CARDS[card].hero),card)
  for(const id of Object.keys(POTIONS)){
-  const s=enterAs(POTIONS[id].hero==='pack'?'pack':'keeper')
+  const s=enterAs(POTIONS[id].hero==='all'?'keeper':POTIONS[id].hero)
   s.potions=[id]
   move(s,{type:'potion',index:0,target:0})
  }
@@ -184,4 +206,69 @@ test('Прыжки Хрипа привязаны к духам, а не к оп�
  assert(sequence.some(e=>e.type==='jump'&&e.sid===frog&&e.to===bear&&e.slot!==2))
  assert(sequence.every((e,i)=>i===0||e.time>sequence[i-1].time))
  assert.equal(release.timed.filter(e=>e.type==='rattle').length,4)
+})
+
+
+test('Три врага, тройной удар, Божественный щит и Шипы имеют отдельные такты, со Стаей и без неё',()=>{
+ for(const hero of ['keeper','pack']){
+  const s=enterAs(hero,foe('engineer',1),foe('goblin'),foe('imp'))
+  Object.assign(s.battle.status,{shield:1,thorns:3})
+  s.battle.block=2
+  const wolf=s.battle.pack?.[0]
+  if(wolf)Object.assign(wolf,{hp:1,reborn:true,spring:2})
+  const {segments}=move(s)
+  const [triple,single,curse]=segments.filter(b=>b.kind==='enemy')
+  assert.deepEqual([triple.swings,single.swings,curse.swings],[3,1,0])
+  assert.equal(curse.plan.type,'curse')
+  assert(triple.duration-single.duration>=180&&triple.duration-single.duration<=240)
+  const hits=triple.timed.filter(e=>e.type==='swing')
+  const thorns=triple.timed.filter(e=>e.thorns)
+  assert.equal(thorns.length,3)
+  assert.equal(hits[0].time,triple.timed.find(e=>e.type==='shield').time)
+  for(const [i,hit] of hits.entries()){
+   assert(hit.time-hit.windup>=triple.start)
+   assert(hit.time+hit.recovery<=triple.start+triple.duration)
+   assert(thorns[i].time>hit.time)
+   if(i<2){
+    assert(hits[i+1].time-hit.time>=140)
+    assert(hit.time+hit.recovery<=hits[i+1].time-hits[i+1].windup)
+    assert(thorns[i].time<hits[i+1].time)
+   }
+  }
+  if(wolf){
+   assert.deepEqual(hits.map(e=>e.caught),[undefined,wolf.sid,wolf.sid])
+   const rebirth=triple.timed.find(e=>e.type==='rebirth')
+   assert.equal(rebirth.hp,3)
+   assert(rebirth.time>hits[1].time&&rebirth.time<hits[2].time)
+   assert.equal(triple.timed.find(e=>e.type==='depart').sid,wolf.sid)
+   assert.equal(s.battle.pack.length,0)
+  }
+ }
+})
+
+test('Убийство Шипами прерывает серию после реального удара',()=>{
+ const s=enter(foe('engineer',1),foe('goblin'))
+ s.battle.status.thorns=3
+ s.battle.enemies[0].hp=2
+ const [first,second]=move(s).segments.filter(q=>q.kind==='enemy')
+ assert.equal(first.plan.hits,3)
+ assert.equal(first.swings,1)
+ assert.equal(first.duration,second.duration)
+ assert.equal(first.timed.find(e=>e.thorns).hp,0)
+})
+
+test('Базовые атаки и заслоны сохраняют темп героя и выдают свой эффект',()=>{
+ const strikes=new Set(),wards=new Set()
+ for(const hero of ['keeper','chrono','alchemist','mech','pack']){
+  const strike=play(enterAs(hero),hero==='keeper'?'strike':hero+'Strike').segments[0]
+  assert.equal(strike.duration,320)
+  strikes.add(strike.arrows[0].style)
+  const s=enterAs(hero)
+  s.battle.hand[0]={id:hero==='keeper'?'guard':hero+'Guard',gold:true,uid:209}
+  const guard=move(s,{type:'play',index:0}).segments[0]
+  assert.equal(guard.duration,230)
+  wards.add(guard.timed.find(e=>e.type==='block').wardStyle||'shield')
+ }
+ assert.deepEqual([...strikes],['slash','clockblade','sickle','wrench','hunter'])
+ assert.deepEqual([...wards],['shield','clock','thorns','plate','paw'])
 })

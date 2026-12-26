@@ -18,6 +18,7 @@ import {ambient,setPowerSaving} from './idle.mjs'
 import {beforeTravel,afterTravel} from './travel.mjs'
 import {mountScenery} from './scenery.mjs'
 import {shareResult} from './share.mjs'
+import {preloadSprites,waitForSprites} from './sprites.mjs'
 
 const $=q=>document.querySelector(q),by=id=>document.getElementById(id)
 const root=by('game'), popup=by('overlay'),stage=by('stage')
@@ -74,7 +75,10 @@ function advanceScene(skip=false){
  if(!review)persist(true)
  render()
 }
-let branchFilter=''
+let branchFilter='',codexHero='any'
+const schools=[['all','Общие'],['keeper','Кубок'],['chrono','Время'],['alchemist','Яд'],['mech','Мехи'],['pack','Стая'],['any','Все']]
+const schoolTabs=(current,action)=>'<div class="tabs">'+schools.map(([id,n])=>
+ btn(action+':'+id,n,current===id?'active':'',HEROES[id]?'aria-label="'+HEROES[id].name+'"':'')).join('')+'</div>'
 function codex(){
  const tab=codexTab
  const lists={chapters:['Летопись',allChapters,tale.seen],cards:['Карты',Object.keys(CARDS),tale.cards],relics:['Реликвии',Object.keys(RELICS),tale.relics],bosses:['Боссы',Object.keys(bossLore),tale.bosses],events:['События',Object.keys(EVENTS),tale.events||[]],brews:['Зелья',Object.keys(POTIONS),tale.potions||[]],spirits:['Духи',Object.keys(spirits),tale.spirits||[]]}
@@ -85,9 +89,13 @@ function codex(){
   <h2>Сборки · 20</h2><small>Выберите направление, чтобы изучить карты. Счётчик показывает, сколько вы уже открыли.</small>${buildIndex()}`)
   return
  }
- const [,all,known]=lists[tab]
+ const [,ids,known]=lists[tab]
+ const all=tab==='cards'&&codexHero!=='any'?ids.filter(id=>CARDS[id].hero===codexHero):ids
  const unlocked=all.filter(id=>known.includes(id))
- const label=tab==='spirits'?'Призовите духа за Повелителя Стаи.':tab==='chapters'?'Открывайте главы разными героями.':tab==='cards'?'Берите карты в руку или колоду.':tab==='relics'?'Найдите реликвию в походе.':tab==='events'?'Посещайте неизвестные комнаты.':tab==='brews'?'Получайте зелья в награду или в Лавке.':'Для записи в летописи одолейте босса.'
+ // Стартовую пару можно посмотреть до первого похода. Запись в Летописи открывает сам поход.
+ const previews=tab==='cards'&&HEROES[codexHero]?all.filter(id=>CARDS[id].basic&&!known.includes(id)):[]
+ const starter=previews.map(id=>listing({id},'info:'+id,'В стартовой колоде · '+cardInfo(id).desc,I('right'))).join('')
+ const label=previews.length?'Начните поход этим героем, чтобы открыть истории стартовых карт.':tab==='spirits'?'Призовите духа за Повелителя Стаи.':tab==='chapters'?'Открывайте главы разными героями.':tab==='cards'?'Берите карты в руку или колоду.':tab==='relics'?'Найдите реликвию в походе.':tab==='events'?'Посещайте неизвестные комнаты.':tab==='brews'?'Получайте зелья в награду или в Лавке.':'Для записи в летописи одолейте босса.'
  const body=unlocked.map(id=>{
   if(tab==='chapters'){
    const [key,h]=id.split('-')
@@ -105,9 +113,10 @@ function codex(){
  }).join('')
  layer('Кодекс Таверны',`<div class="codexbar"><b>${done} / ${total}</b><progress value="${done}" max="${total}"></progress><b class="yellow">${Math.floor(done*100/total)}%</b></div>
  <div class="tabs">${Object.entries(lists).map(([id,t])=>btn('codextab:'+id,t[0],tab===id?'active':'')).join('')}${btn('codextab:builds','Сборки')}</div>
+ ${tab==='cards'?schoolTabs(codexHero,'school'):''}
  ${tab==='chapters'?btn('autoskip',I(tale.auto?'check':'play')+(tale.auto?'Автопропуск просмотренных включён':'Показывать все сцены'),'quiet wide'):''}
  <small>Открыто ${unlocked.length} из ${all.length}. ${label}</small>
- ${body}${unlocked.length<all.length?line(icon('lock'),'Не открыто · '+(all.length-unlocked.length),label,'dim'):''}`)
+ ${starter}${body}${unlocked.length<all.length?line(icon('lock'),'Не открыто · '+(all.length-unlocked.length),label,'dim'):''}`)
 }
 function seal(){
  const details={rest:'На привале откажитесь от лечения и ковки.',elite:'На узле элиты выберите усиленный бой. Вместо реликвии получите осколок.',shop:'Выкупите осколок в лавке за '+shardPrice(s)+' монет.'}
@@ -346,7 +355,7 @@ function landing(){
  <div class="hero-details">
  <h2>${h.name} ${stat('hp',h.hp,'health')}</h2>
  <p>${h.desc}</p>
- <div class="starter">${btn('relic:'+h.relic,relicArt(h.relic)+`<span>${r.name}</span>`,'perk')}${btn('starter',I('deck')+'Стартовая колода','perk')}</div>
+ <div class="starter">${btn('relic:'+h.relic,relicArt(h.relic)+`<span>${r.name}</span>`,'perk')}${btn('startBrew',potionArt(h.potion),'perk start-brew','aria-label="Стартовое зелье · '+POTIONS[h.potion].name+'"')}${btn('starter',I('deck')+'Колода','perk','aria-label="Стартовая колода"')}</div>
  </div>
  ${dial()}
  <div class="launch">
@@ -354,6 +363,7 @@ function landing(){
  </div>
  <nav>${btn('codex',I('book')+'Кодекс')}${btn('collection',I('cards')+'Карты')}${btn('top',I('trophy')+'Рейтинг')}${btn('stats',I('stats')+'Профиль')}</nav></section>`
 }
+const previewBrews=new Set(['thunder','liquidSecond','packBrew','dynamoBrew','stormHeart'])
 const relicTitle=()=>`Собранные реликвии (${s.relics.length})`
 function showRelics(){
  const rows=s.relics.map(id=>{
@@ -446,7 +456,7 @@ function card(c,mode='mini',live=false){
  const v=cardInfo(c,live?s:undefined,live?enemyFocus:null)
  return `<div class="card ${mode} ${v.rarity} ${v.type==='status'?'burnt-status':v.type} ${v.gold?'golden':''}">
  <div class="pip${costStyle(v)}" aria-label="Энергия ${v.cost}${costStyle(v)?' вместо '+v.baseCost:''}">${v.cost}</div><div class="illustration">${cardArt(c.id)}</div><span class="stone-seat">${jewel(v,'stone')}</span>${jewel(v,'crest')}${foil(v)}
- <div class="card-title">${v.name}${v.gold?' ★':''}</div>
+ <div class="card-title">${v.name.replace('Броне','Броне<wbr>')}${v.gold?' ★':''}</div>
  <div class="card-kind">${types[v.type]}${mode==='full'?' · '+(c.change?'':'Редкость ')+rarity[v.rarity].toLowerCase():''}</div>
  <div class="card-desc">${cardText(v,mode==='inhand')}</div></div>`
 }
@@ -624,26 +634,50 @@ function eventLore(id){
  if(!e||!tale.events?.includes(id))return
  layer(e.name,`<div class="event-scene">${eventSceneArt(id)}</div>${banner('Акт '+e.act+(e.rare?' · Редкая встреча':''))}
  <p>${esc(e.lore)}</p><p>${esc(e.desc)}</p>
- ${e.options.filter(o=>o.effect).map(o=>line(icon('book'),esc(o.label),esc(o.desc))).join('')}`)
+ ${e.options.filter(o=>o.effect).map(o=>line(o.hero?heroArt(o.hero):icon('book'),esc(o.label),esc(o.hero?HEROES[o.hero].name+' · '+o.desc:o.desc))).join('')}`)
 }
-function eventPicker(i,selected=[]){
+function eventSelection(value=''){
+ const [cards,slot,build]=value.split('~')
+ return {targets:cards?cards.split(',').map(Number):[],potionIndex:slot?Number(slot):undefined,build:build||undefined}
+}
+function eventPicker(i,encoded){
  if(!canChoose(s,i))return
- const {indices,count,kind}=eventTargets(s,i),opt=EVENTS[s.event.id].options[i]
- const action={copy:'Копировать',goldcopy:'Создать копию ★',convert:'Преобразовать',cull:'Отдать',cleanbad:'Очистить',cleanse:'Сжечь',temper:'Улучшить'}[kind]
- if(selected.length===count){
-  layer(opt.label,`<p>${esc(opt.desc)}</p>${selected.map(index=>listing(s.deck[index],'look:deck:'+index)).join('')}
-  ${btn('eventApply:'+i+':'+selected.join(','),action,'goldBtn')}${btn('back','Изменить выбор','quiet wide')}`)
+ const {indices,count,kind,drink,builds:paths}=eventTargets(s,i),opt=EVENTS[s.event.id].options[i]
+ const {targets:selected,potionIndex,build}=eventSelection(encoded)
+ const step=(cards,slot=potionIndex,branch=build)=>'eventCard:'+i+':'+[cards.join(','),slot,branch].join('~')
+ const desc='<p>'+esc(opt.desc)+'</p>'
+ if(drink&&potionIndex===undefined){
+  layer(opt.label,desc+banner('Какое зелье отдать?')+s.potions.map((id,j)=>
+   btn(step(selected,j),line(potionArt(id),POTIONS[id].name,POTIONS[id].desc),'glass service wide')).join(''))
   return
  }
- const list=indices.filter(index=>!selected.includes(index))
- layer(opt.label,`<p>${esc(opt.desc)}</p>
- ${selected.length?`<p class="yellow">Уже выбрано · ${esc(selected.map(index=>CARDS[s.deck[index].id].name).join(', '))}</p>`:''}
- ${banner('Карта '+(selected.length+1)+' из '+count)}
- ${list.map(index=>listing(s.deck[index],'eventCard:'+i+':'+[...selected,index].join(','),'',I('plus'))).join('')}`)
+ const payment=drink?line(potionArt(s.potions[potionIndex]),'Отдать · '+POTIONS[s.potions[potionIndex]].name,'С пояса исчезнет один флакон.'):''
+ if(selected.length<count){
+  const list=indices.filter(index=>!selected.includes(index))
+  layer(opt.label,desc+payment+
+   (selected.length?'<p class="yellow">Уже выбрано · '+esc(selected.map(index=>CARDS[s.deck[index].id].name).join(', '))+'</p>':'')+
+   banner(count===1?'Выберите карту':'Карта '+(selected.length+1)+' из '+count)+
+   list.map(index=>listing(s.deck[index],step([...selected,index]),'',I('plus'))).join(''))
+  return
+ }
+ if(paths&&!build){
+  layer(opt.label,desc+banner('Выберите направление')+paths.map(key=>{
+   const examples=Object.values(CARDS).filter(c=>c.build===key&&!c.token&&!c.unlock)
+   return btn(step(selected,potionIndex,key),line(cardArt(examples[0].id),builds[key],
+    'Например, '+examples.slice(0,2).map(c=>'«'+c.name+'»').join(' или ')),'glass service wide')
+  }).join(''))
+  return
+ }
+ const action={copy:'Копировать',goldcopy:'Создать копию ★',convert:'Преобразовать',cull:'Отдать',cleanbad:'Очистить',cleanse:'Сжечь',temper:'Улучшить',upgrade:'Улучшить ★',drink:'Обменять',specialize:'Преобразовать'}[kind]
+ layer(opt.label,desc+payment+selected.map(index=>listing(s.deck[index],'look:deck:'+index)).join('')+
+  (build?banner('Направление · '+builds[build]):'')+
+  btn('eventApply:'+i+':'+encoded,action,'goldBtn')+btn('back','Изменить выбор','quiet wide'))
 }
 function eventOption(o,i){
- const cmd=eventTargets(s,i)?'eventPick:':o.effect.includes('duel')?'eventDuel:':'choose:'
- return btn(cmd+i,`<div class="grow"><b>${o.label}</b><small>${o.desc}</small></div>${I(cmd==='eventDuel:'?'sword':'right')}`,'glass option wide',canChoose(s,i)?'':'disabled')
+ if(o.hero&&o.hero!==s.hero)return ''
+ const cmd=eventTargets(s,i)?'eventPick:':/duel|challenge/.test(o.effect)?'eventDuel:':'choose:'
+ const tag=o.hero?'<span class="hero-answer">'+I('star')+HEROES[o.hero].name+'</span>':''
+ return btn(cmd+i,`<div class="grow">${tag}<b>${esc(o.label)}</b><small>${esc(o.desc)}</small></div>${I(cmd==='eventDuel:'?'sword':'right')}`,'glass option wide'+(o.hero?' class-choice':''),canChoose(s,i)?'':'disabled')
 }
 function lootLabel(item){
  if(item.change==='removed')return item.type==='card'?'Удалено из колоды':item.type==='potion'?'Зелье потрачено':RELICS[item.id].starter?'Отдано за обмен':'Реликвия израсходована'
@@ -683,7 +717,8 @@ function eventRoom(){
    <div class="sticky">${btn('continue','Продолжить'+I('right'),'goldBtn')}</div>`
  }
  return `<div class="scroll view encounter comic-event">${head}<p>${esc(e.desc)}</p>
- ${e.options.map(eventOption).join('')}</div>`
+ ${e.options.map((o,i)=>({o,i})).sort((a,b)=>Number(!!b.o.hero)-Number(!!a.o.hero))
+   .map(({o,i})=>eventOption(o,i)).join('')}</div>`
 }
 function plural(n,one,few,many){
  return n+' '+(n%100>=11&&n%100<=14?many:n%10===1?one:n%10>=2&&n%10<=4?few:many)
@@ -702,16 +737,18 @@ function results(){
  <div class="resultlinks">${btn('top',I('trophy')+'Рейтинг')}${btn('home',I('home')+'В Таверну')}</div>
  ${account.unlocked?.length?btn('stats','Открыто · '+account.unlocked.map(k=>account.profile.badges[k]).join(', '),'earned'):''}<small id="sync">${dirty()}</small></section>`
 }
-function render(){
+const currentPage=()=>cut()?'scene':home?'home':s.phase
+const pageMarkup=page=>page==='scene'?scene():page==='home'?landing():page==='result'?results():hud()+({battle,shop,rest,accessory,map:atlas,reward,event:eventRoom}[page])()
+function render(prepared){
  enemyFocus=null
- const page=cut()?'scene':home?'home':s.phase, changed=previous!==page
+ const page=currentPage(), changed=previous!==page
  const shopView=!changed&&page==='shop'?$('.shop'):null
  const scroll=shopView?.scrollTop||0
  const oldBar=shopView?.querySelector('.comic-counter')?.offsetHeight||0
  const offset=!changed?$('.relics')?.scrollLeft:0
  updateTheme(page)
  stage.dataset.page=page
- root.innerHTML=cut()?scene():home?landing():page==='result'?results():hud()+({battle,shop,rest,accessory,map:atlas,reward,event:eventRoom}[page])()
+ root.innerHTML=prepared??pageMarkup(page)
  ambient(page,s)
  if(page==='battle'&&changed)deal(s)
  if(page==='battle'&&(selected>=0||pot>=0))showForecast(selected,pot)
@@ -874,8 +911,7 @@ function buildChoice(options,target){
 function collection(){
  const p=account.profile
  const list=Object.values(CARDS).filter(c=>branchFilter?c.build===branchFilter:filter==='any'||filter===c.hero)
- const tabs=[['all','Общие'],['keeper','Кубок'],['chrono','Время'],['alchemist','Яд'],['mech','Мехи'],['pack','Стая'],['any','Все']]
- layer('Коллекция · '+Object.keys(CARDS).length,`<div class="tabs">${tabs.map(([id,n])=>btn('filter:'+id,n,filter===id?'active':'')).join('')}</div>
+ layer('Коллекция · '+Object.keys(CARDS).length,`${schoolTabs(filter,'filter')}
  ${buildPicker()}<p>Галочкой отмечены карты из колод завершённых походов. Для легендарных карт под замком нужна победа соответствующим героем.</p>
  ${list.map(c=>listing(c,'info:'+c.id,'',c.unlock&&!p.unlocks.includes(c.unlock)?I('lock'):p.cards.includes(c.id)?I('check'):'')).join('')}`)
 }
@@ -990,9 +1026,13 @@ async function handle(command,source){
   return
  }
  case 'begin':return begin(k)
+ case 'startBrew':{
+  const id=HEROES[hero].potion,v=POTIONS[id]
+  return layer(v.name,`<div class="sceneicon">${potionArt(id)}</div>${banner('Стартовое зелье')}<p>${v.desc}</p><small>Один флакон в начале похода. Можно использовать в бою без затрат энергии.</small>`)
+ }
  case 'starter':return layer('Стартовая колода',HEROES[hero].deck.map(id=>listing({id},'info:'+id)).join(''))
  case 'stats':return profile()
- case 'collection':branchFilter='';return collection()
+ case 'collection':branchFilter='';filter=hero;return collection()
  case 'build':branchFilter=k;filter=byBuild[k][0].hero;return collection()
  case 'filter':branchFilter='';filter=k;layers.pop();return collection()
  case 'scope':personal=!personal;layers.pop();return leaderboard()
@@ -1019,7 +1059,7 @@ async function handle(command,source){
  case 'log':return layer('Журнал боя',s.log.slice().reverse().map(t=>`<p>${esc(t)}</p>`).join('')||'<p>Сделайте первый ход.</p>')
  case 'potion':{
   const id=s.potions[i],v=POTIONS[id]
-  return layer(v.name,`<div class="sceneicon">${potionArt(id)}</div><p>${v.desc}</p>`+(s.phase==='battle'?id==='discover'&&s.battle.hand.length>=10?'<p>Сначала освободите место в руке.</p>':id==='reforge'&&!s.battle.hand.length?'<p>В руке нет карт для обмена.</p>':btn('use:'+i,v.target?'Выбрать цель':id==='thunder'?'Посмотреть урон':'Выпить','goldBtn'):'<p>Можно применить в бою.</p>')+btn('drop:'+i,'Выбросить','quiet health wide'))
+  return layer(v.name,`<div class="sceneicon">${potionArt(id)}</div><p>${v.desc}</p>`+(s.phase==='battle'?id==='discover'&&s.battle.hand.length>=10?'<p>Сначала освободите место в руке.</p>':id==='reforge'&&!s.battle.hand.length?'<p>В руке нет карт для обмена.</p>':btn('use:'+i,v.target?'Выбрать цель':previewBrews.has(id)?'Посмотреть эффект':'Выпить','goldBtn'):'<p>Можно применить в бою.</p>')+btn('drop:'+i,'Выбросить','quiet health wide'))
  }
  case 'drop':return layer('Выбросить зелье?',btn('discardPotion:'+i,'Да, освободить слот','purpleBtn'))
  case 'mark':{
@@ -1028,7 +1068,7 @@ async function handle(command,source){
   $('.sheet-body').scrollTop=sheet.top;return
  }
  case 'recast':case 'unearth':return runAction({type:'potion',index:i,choice:a==='unearth'?+j:j.split(',').map(Number)})
- case 'use':spiritFocus=0;if(apothecary(i))return;closeAll();selected=-1;pot=i;if(POTIONS[s.potions[i]].target||s.potions[i]==='thunder')return render();return cast()
+ case 'use':spiritFocus=0;if(apothecary(i))return;closeAll();selected=-1;pot=i;if(POTIONS[s.potions[i]].target||previewBrews.has(s.potions[i]))return render();return cast()
  case 'focus':return focusPath(true)
  case 'guide':return layer('Узлы Шпиля',Object.entries(names).map(([id,name])=>line(nodeArt(id),name,({fight:'Награда за победу и выбор карты.',elite:'Опасный противник. Реликвия гарантирована.',event:'Риск, выбор и неожиданные находки.',rest:'Лечение или золотая карта.',shop:'Карты, реликвии, зелья и удаление карт.',boss:'Две фазы боя. Открывает следующий акт.'})[id])).join(''))
  case 'nodeInfo':{
@@ -1039,7 +1079,8 @@ async function handle(command,source){
  case 'regular':case 'elite':return runAction({type:'node',id:k,empowered:a==='elite'})
  case 'shard':return runAction({type:'shard'})
  case 'seal':return seal()
- case 'codex':codexTab='chapters';return codex()
+ case 'codex':codexTab='chapters';codexHero=hero;return codex()
+ case 'school':codexHero=k;layers.pop();return codex()
  case 'codextab':codexTab=k;layers.pop();return codex()
  case 'autoskip':tale.auto=!tale.auto;persist();layers.pop();return codex()
  case 'replay':{
@@ -1086,8 +1127,8 @@ async function handle(command,source){
  case 'surrender':case 'end':case 'leave':case 'continue':case 'rest':return runAction({type:a})
  case 'eventLore':return eventLore(k)
  case 'eventPick':return eventPicker(i)
- case 'eventCard':return eventPicker(i,j.split(',').map(Number))
- case 'eventApply':return runAction({type:'choose',index:i,targets:j.split(',').map(Number)})
+ case 'eventCard':return eventPicker(i,j)
+ case 'eventApply':return runAction({type:'choose',index:i,...eventSelection(j)})
  case 'eventDuel':return runAction({type:'choose',index:i})
  case 'choose':case 'take':case 'discardPotion':case 'buy':return runAction({type:a,index:i})
  case 'reload':return location.reload()
@@ -1222,6 +1263,7 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('keydown',e=>{if(e.key==='Escape')back()})
 document.addEventListener('contextmenu',e=>{if(e.target.closest('.hand,[data-store]'))e.preventDefault()})
+preloadSprites()
 mountScenery()
 telegram(back)
 async function init(){
@@ -1236,7 +1278,9 @@ async function init(){
   if(!tale.seen.includes('prologue')){invite(tale,'prologue',hero);persist(true)}
   if(s){s.shards??=[];s.trueEnding??=false}
   home=!s||(s.phase==='result'&&!tale.current)
-  render()
+  const frame=pageMarkup(currentPage())
+  await waitForSprites(frame)
+  if(!previous)render(frame)
  }catch(err){
   root.innerHTML=`<div class="loading"><h2>Шпиль Таверны</h2><p>${esc(err.status?err.message:'Не удалось загрузить профиль. Проверьте соединение и работу сервера.')}</p>${btn('reload','Повторить','purpleBtn')}</div>`
   if(!err.status)console.error(err)

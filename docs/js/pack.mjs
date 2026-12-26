@@ -100,6 +100,7 @@ export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){
     if(d.reborn){
       d.reborn=false
       d.hp=1+(d.spring||0)
+      if(trigger(s,'sunFur'))d.hp+=d.gold?5:2
       d.bonus+=d.spring||0
       delete d.spring
       b.rebirths=(b.rebirths||0)+1
@@ -125,7 +126,7 @@ export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){
   }
   function init(s){
     const b=s.battle
-    Object.assign(b,{pack:[],rattles:0,growth:0,nextSpirit:1,huntBase:3+5*(s.act-1)})
+    Object.assign(b,{pack:[],rattles:0,growth:0,nextSpirit:1,huntBase:4+5*(s.act-1)})
     if(trigger(s,'greenCollar'))add(b.status,'packWard',2)
     if(trigger(s,'howlStone'))add(b.status,'packPower',2)
     if(trigger(s,'moonTotem'))add(b.status,'rattleEcho',1)

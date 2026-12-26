@@ -1,7 +1,9 @@
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { writeFileSync } from 'node:fs'
+import { parentPort, Worker, workerData } from 'node:worker_threads'
+import { availableParallelism } from 'node:os'
 import { spawnSync } from 'node:child_process'
-import {enemyTuning,targetIndices,potionOptions,createRun,act,available,canShard,canChoose,canPlay,intent,cardInfo,score,HEROES,CARDS,EVENTS,ENEMIES,RELICS,POTIONS} from '../docs/js/engine.mjs'
+import {enemyTuning,targetIndices,potionOptions,createRun,act,available,canShard,canChoose,eventTargets,canPlay,intent,cardInfo,score,HEROES,CARDS,EVENTS,ENEMIES,RELICS,POTIONS} from '../docs/js/engine.mjs'
 import {createHash} from 'node:crypto'
 import {potionSlots,removable,shardPrice,cardOptions} from '../docs/js/engine.mjs'
 import {echoFactor,huntPower,leaps,spiritPower} from '../docs/js/pack.mjs'
@@ -33,7 +35,7 @@ const quality={
   ghostWolf:4,ashBird:7,boneBear:5,leapSpirit:4,feastSpirit:7,soulChime:5,echoAltar:7,tripleToll:8,
   rakingClaw:5,herdGuard:4,wildCall:7,falseDeath:5,soulHorn:7,spiritRecall:6,nightHunt:5,
   magHammer:6,magPlate:6,reverse:6,north:6,windmill:5,fuse:5,discharge:5,lancet:5,pestle:6,carrier:5,capstan:5,flare:5,
-  strike:0,guard:0,lunge:5,slice:4,haymaker:4,dagger:3,read:4,shout:4,parry:5,supper:6,sprint:9,raffle:6,tongs:6,mantle:6,fervor:7,charm:9,
+  ...Object.fromEntries(Object.values(CARDS).filter(c=>c.basic).map(c=>[c.id,0])),lunge:5,slice:4,haymaker:4,dagger:3,read:4,shout:4,parry:5,supper:6,sprint:9,raffle:6,tongs:6,mantle:6,fervor:7,charm:9,
   tray:6,warden:7,stew:7,bubble:9,bash:4,twins:6,retinue:3,goldleaf:5,applause:7,feast:8,banner:7,
   pulse:7,spark:7,cloak:6,delay:5,jolt:6,rift:9,replay:7,stasis:7,lag:7,coil:7,rewind:9,library:7,supernova:7,hour:9,
   thornshot:6,mist:5,syringe:7,vine:4,harvest:8,catalyst:4,pike:5,sting:6,sap:6,shell:5,briar:9,smog:7,distill:8
@@ -119,6 +121,22 @@ function pickAction(s){
   }
   const pot=s.potions.findIndex(id=>{
     if(id==='discover'&&b.hand.length===10||id==='reforge'&&!b.hand.length)return false
+    const pressure=b.type!=='fight'||critical||s.potions.length===potionSlots(s)
+    const crowded=living.length>1
+    if(id==='foamAle')return danger>=Math.min(hp,11)||danger>=7&&pressure
+    if(id==='liquidSecond')return b.hand.length<10&&(crowded||critical||pressure&&(b.chain===2||b.hand.length<=2))
+    if(id==='caustic')return b.hand.length<10&&(crowded||pressure||danger>=13)
+    if(id==='ignition')return pressure||danger>=12
+    if(id==='packBrew')return critical||pressure&&(!front||beasts.length>=2||b.turn>1)
+    if(id==='emberFeather')return pressure||crowded&&beasts.length<4
+    if(id==='crownDew')return pressure&&b.hand.length>=3||danger>=15
+    if(id==='stormHeart')return pressure||crowded
+    if(id==='nightshade')return critical||pressure||crowded&&hp<=s.maxHp-6
+    if(id==='dynamoBrew')return pressure&&(drones.length>=2||b.energy===0)||danger>=18
+    if(id==='granite')return danger>=11||critical
+    if(id==='continuum')return pressure&&b.hand.some(c=>CARDS[c.id].type!=='attack'&&CARDS[c.id].cost)
+    if(id==='rubyWine')return pressure&&b.hand.length<=8
+    if(id==='oil'||id==='rivender')return pressure||danger>=15
     if(id==='life')return hp<=s.maxHp-16
     if(id==='frost'||id==='divine')return danger>10||danger>=hp
     if(id==='fire'||id==='thunder')return critical||s.potions.length===potionSlots(s)&&e.hp>=16||b.type==='boss'||id==='thunder'&&living.length>1
@@ -201,6 +219,7 @@ function pickAction(s){
         case 'rattleEcho':v+=Math.min(n,2-(p.rattleEcho||0))*14;break
         case 'feign':v+=n*8*(1+(p.rattleEcho||0));break
         case 'chorus':v+=beasts.length*9;break
+        case 'release':v+=beasts.reduce((sum,d)=>sum+rattle(d)*echoFactor(b)-(d.reborn?0:d.hp*.6+huntPower(b,d)),0);break
         case 'devour':v+=22;break
         case 'reborn':v+=beasts.some(d=>!d.reborn)?10:-5;break
         case 'allReborn':v+=beasts.length*6;break
@@ -262,7 +281,11 @@ function pickAction(s){
     assert(Number.isFinite(v),c.id)
     if(!e.status.shield&&dmg>=e.hp+e.block)v+=60
     if(!cost)v+=3
-    if(s.hero==='keeper'&&b.triplets[c.id]+(c.gold?2:1)>=3)v+=6
+    if(s.hero==='keeper'){
+      const marks=(b.triplets[c.id]||0)+(c.gold?2:1)
+      if(marks>=3)v+=b.apex?7:17
+      if(marks===2&&!b.apex)v+=2
+    }
     if(s.hero==='chrono'&&b.chain===2)v+=4
     if(c.id==='scam'||c.id==='debt')v+=3
     return v/(cost||.65)
@@ -284,7 +307,13 @@ export function decide(s){
       return s.deck.filter(c=>CARDS[c.id].build===r.build).length+Number(r.set===s.hero)+Number(['trinity','sundial','porcupine','metronome','spores','paladin'].includes(id))
     }).i}
     case 'map':{
-      const path=max(available(s),node=>({boss:10,rest:s.hp<s.maxHp*.73?8:4,event:5,elite:s.hp>s.maxHp*.7?6:1,shop:s.gold>=105?7:2,fight:3}[node.type]))
+      // На усиленной карте избегаем развилок, за которыми остаётся только элита.
+      const fragile=s.act===1&&s.ascension>=1
+      const weights={boss:10,rest:s.hp<s.maxHp*.73?8:4,event:5,elite:!fragile&&s.hp>s.maxHp*(s.ascension>=3&&s.act===2?.85:.7)?6:1,shop:s.gold>=105?7:2,fight:3}
+      const path=max(available(s),node=>{
+        const trap=fragile&&node.next.length&&node.next.every(id=>s.map.find(n=>n.id===id)?.type==='elite')
+        return weights[node.type]-(trap?4:0)
+      })
       return {type:'node',id:path.x.id}
     }
     case 'reward':{
@@ -306,7 +335,7 @@ export function decide(s){
         return s.potions.length<2&&s.gold>=55?.5:0
       })
       if(item.v>0)return {type:'buy',index:item.i}
-      const i=s.deck.findIndex(c=>c.id==='guard'&&!c.gold)
+      const i=s.deck.findIndex(c=>CARDS[c.id].basic&&CARDS[c.id].type==='skill'&&!c.gold)
       if(i>=0&&afford)return {type:'remove',index:i}
       return {type:'leave'}
     }
@@ -315,11 +344,35 @@ export function decide(s){
       const choice=max(EVENTS[s.event.id].options,(o,i)=>{
         if(!canChoose(s,i))return -Infinity
         if(!o.effect)return 0
-        if(o.effect.includes('hurt')&&s.hp<=16)return -Infinity
-        const score={relic:9,pay:-1,hurt:-3,cash:3,heal:s.hp<s.maxHp*.75?7:1,forge:5,max:5,epic:6,legendary:8,potion:2,purge:8,trim:4,blank:-3,scam:-4,debt:-4,frostbite:-3,rare:3}
-        return o.effect.split(/[ |]/).reduce((a,k)=>a+(score[k.replace(/\d/g,'')]||0),0)
+        const score={relic:9,forge:5,upgrade:7,specialize:9,epic:6,legendary:8,potion:2,purge:8,trim:4,blank:-3,scam:-4,debt:-4,frostbite:-3,rare:3,
+          classloot:10,brew:5,drink:s.potions.length>=2?-1:-3,twin:s.deck.length>=14?11:7,
+          challenge:s.hp>=s.maxHp*.64?12:-2,copy:5,goldcopy:9,cull:4,temper:6,convert:6}
+        const routes=o.effect.split('|')
+        let rating=0
+        for(const route of routes)for(const step of route.split(' ')){
+          const key=step.replace(/\d/g,''),amount=Number(step.slice(key.length))
+          if(key==='hurt'&&s.hp<=amount+4)return -Infinity
+          if(key==='pay')rating-=amount/(s.gold>90?25:14)
+          else if(key==='cash')rating+=Math.min(7,amount/12)
+          else if(key==='max')rating+=amount*1.25
+          else if(key==='heal')rating+=Math.min(amount,s.maxHp-s.hp)*(s.hp<s.maxHp*.55?1.3:.55)
+          else if(key==='hurt')rating-=amount*(s.hp<s.maxHp*.5?1:.4)
+          else rating+=score[key]??0
+        }
+        return rating/routes.length+(o.hero?1:0)
       })
-      return {type:'choose',index:choice.i}
+      const move={type:'choose',index:choice.i}
+      const spec=eventTargets(s,choice.i)
+      if(spec){
+        if(spec.drink)move.potionIndex=max(s.potions,id=>-(tier[POTIONS[id].rarity]+Number(POTIONS[id].hero===s.hero))).i
+        if(spec.builds)move.build=max(spec.builds,key=>
+          s.deck.filter(c=>CARDS[c.id].build===key).length+2*s.relics.filter(id=>RELICS[id].build===key).length
+        ).x
+        const keep=['copy','goldcopy','temper','upgrade'].includes(spec.kind)
+        const rating=i=>value(s.deck[i],s)*(keep?1:-1)
+        if(spec.count)move.targets=spec.indices.sort((a,b)=>rating(b)-rating(a)).slice(0,spec.count)
+      }
+      return move
     }
     default:throw Error(s.phase)
   }
@@ -411,25 +464,36 @@ function verify(s){
     }
   }
 }
-if(import.meta.url===pathToFileURL(process.argv[1]||'.').href){
-if(process.argv[2]&&process.env.TUNE)Object.assign(enemyTuning,JSON.parse(process.env.TUNE))
-function simulate(N,base){
+function simulate(N,base,ascension=0){
 assert(Number.isInteger(N)&&N>0&&Number.isInteger(base))
-const batch={},cards={},bosses={},potions={},relics={},events={},enemies={},played={},archetypes={}
+const batch={},cards={},bosses={},potions={},relics={},events={},enemies={},played={},archetypes={},branches={}
 const count=(obj,id)=>obj[id]=(obj[id]||0)+1
 for(const hero of process.env.SIM_HERO?[process.env.SIM_HERO]:Object.keys(HEROES)){
-  const t={runs:N,wins:0,fights:0,actions:0,deathAct:[0,0,0],bossLoss:[0,0,0],floor:0,maxScore:0,causes:{}}
+  const t={runs:N,wins:0,fights:0,actions:0,deathAct:[0,0,0],bossLoss:[0,0,0],floor:0,maxScore:0,causes:{},encore:{reached:0,hp:0,wins:0},tools:{}}
   for(let i=0;i<N;i++){
     const seed=createHash('sha256').update('tavern-test-'+(base+i)).digest('hex')
-    const s=createRun({runId:String(i),seed,date:'2026-01-01',hero,mode:'normal',unlocks:i%2?[hero]:[]})
+    const s=createRun({runId:String(i),seed,date:'2026-01-01',hero,mode:'normal',ascension,unlocks:i%2?[hero]:[]})
+    const used=new Map(),tools=new Set()
     let n=0
     while(s.phase!=='result'){
       assert(++n<=5500,JSON.stringify([hero,i,s.phase,s.floor]))
       const action=decide(s)
+      if(s.battle){
+        const b=s.battle
+        if(levelOf(b)===6)tools.add('tavern6')
+        if(b.pack?.some(d=>d.gold))tools.add('goldSpirit')
+        if(b.drones?.some(d=>d.mega))tools.add('mega')
+        if(b.status.storm&&b.circuits)tools.add('storm')
+        if(b.mixtures)tools.add('mixture')
+      }
       if(action.type==='play'){
         const id=s.battle.hand[action.index].id, build=CARDS[id].build
         count(played,id)
-        if(build)count(archetypes,build)
+        if(build){
+          count(archetypes,build)
+          if(!used.has(build))used.set(build,new Set())
+          used.get(build).add(id)
+        }
       }
       if(s.phase==='reward')for(const [idx,c] of s.reward.cards.entries()){
         const stat=cards[c.id]??={offered:0,picked:0,runs:0,wins:0}
@@ -439,12 +503,17 @@ for(const hero of process.env.SIM_HERO?[process.env.SIM_HERO]:Object.keys(HEROES
       if(action.type==='choose'){
         count(events,s.event.id)
         const pact=EVENTS[s.event.id].options.findIndex(o=>o.effect?.includes('bossgift'))
-        if(pact>=0&&canChoose(s,pact))action.index=pact
+        if(pact>=0&&canChoose(s,pact)){action.index=pact;delete action.targets}
       }
       const wasFight=s.phase==='battle',wasBoss=s.battle?.type==='boss'
       const enemy=s.battle?.enemies[0].id
       act(s,action)
       verify(s)
+      if(!wasFight&&s.battle&&s.act===3&&s.floor===16){
+        assert.equal(ascension,15)
+        assert.equal(s.stats.bosses,3)
+        t.encore.reached++;t.encore.hp+=s.hp
+      }
       if(!wasFight&&s.battle)for(const e of s.battle.enemies)count(enemies,e.id)
       if(wasBoss&&s.phase!=='battle'){
         const encounter=bosses[enemy]??={fights:0,kills:0}
@@ -452,32 +521,75 @@ for(const hero of process.env.SIM_HERO?[process.env.SIM_HERO]:Object.keys(HEROES
       }
       if(!s.won&&s.phase==='result')t.causes[enemy]=(t.causes[enemy]||0)+1
     }
+    if(ascension===15&&s.won)t.encore.wins++
+    for(const [key,distinct] of used)if(distinct.size>=2){
+      const metric=branches[key]??={runs:0,wins:0}
+      metric.runs++
+      if(s.won){metric.wins++;metric.firstWinSeed??=base+i}
+    }
+    for(const id of tools){
+      const used=t.tools[id]??={runs:0,wins:0}
+      used.runs++
+      if(s.won)used.wins++
+    }
     for(const id of s.relics)count(relics,id)
     for(const id of new Set(s.deck.map(c=>c.id))){
       const stat=cards[id]??={offered:0,picked:0,runs:0,wins:0}
       stat.runs++;if(s.won)stat.wins++
     }
-    if(s.won){t.wins++;assert.equal(s.totalFloor,45)}
-    else{t.deathAct[s.act-1]++;if(s.floor===15)t.bossLoss[s.act-1]++}
+    if(s.won){t.firstWinSeed??=base+i;t.wins++;assert.equal(s.totalFloor,ascension===15?46:45);assert.equal(s.stats.bosses,ascension===15?4:3)}
+    else{t.deathAct[s.act-1]++;if(s.floor>=15)t.bossLoss[s.act-1]++}
     t.actions+=n;t.floor+=s.totalFloor;t.fights+=s.stats.fights;t.maxScore=Math.max(t.maxScore,score(s))
   }
   t.avgFloor=(t.floor/N).toFixed(2)
   t.winrate=(t.wins*100/N).toFixed(2)+'%'
   batch[hero]=t
-  console.log(hero,JSON.stringify(t))
+  if(!parentPort)console.log(hero,JSON.stringify(t))
 }
 const total=Object.values(batch).reduce((out,t)=>{for(const k of Object.keys(out))out[k]+=t[k];return out},{runs:0,wins:0,fights:0,actions:0})
 total.winrate=(100*total.wins/total.runs).toFixed(2)+'%'
 total.maxScore=Math.max(...Object.values(batch).map(t=>t.maxScore))
-console.log(JSON.stringify(total))
+if(!parentPort)console.log(JSON.stringify(total))
 for(const v of Object.values(cards)){
   v.pickRate=v.offered?+(100*v.picked/v.offered).toFixed(2):null
   v.winRate=v.runs?+(100*v.wins/v.runs).toFixed(2):null
 }
-return {runsPerClass:N,seedOffset:base,heroes:batch,total,cards,bosses,potions,relics,events,enemies,played,archetypes}
+return {runsPerClass:N,seedOffset:base,heroes:batch,total,cards,bosses,potions,relics,events,enemies,played,archetypes,branches}
 }
+// Независимые серии считают одни и те же сценарии на каждой ступени.
+// Порядок завершения потоков не влияет на таблицы или начальные состояния.
+async function series(){
+  const tasks=[['primary',0,0],['holdout',0,1000],['secret',0,2000]]
+  for(let rank=1;rank<=15;rank++)tasks.push([String(rank),rank,0])
+  const result={}
+  async function work(){
+    while(tasks.length){
+      const [key,level,offset]=tasks.shift()
+      const data=await new Promise((resolve,reject)=>{
+        const job=new Worker(new URL(import.meta.url),{workerData:{key,level,offset}})
+        job.once('message',resolve)
+        job.once('error',reject)
+        job.once('exit',code=>{if(code)reject(new Error('Ошибка серии '+key+' · '+code))})
+      })
+      result[key]=data
+      console.log(key,key==='secret'?data.trueWins:Object.values(data.heroes).map(t=>t.winrate).join('  '))
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(10,availableParallelism())},work))
+  return result
+}
+if(workerData?.key&&parentPort){
+  const {key,level,offset}=workerData
+  const report=key==='secret'?simulateSecret():simulate(500,offset,level)
+  if(level>0){
+    // Детальный драфт публикуем для 0, для лестницы сохраняем все контрольные счётчики.
+    const {heroes,total,seedOffset,runsPerClass,branches}=report
+    parentPort.postMessage({heroes,total,seedOffset,runsPerClass,branches})
+  }else parentPort.postMessage(report)
+}else if(import.meta.url===pathToFileURL(process.argv[1]||'.').href){
+if(process.argv[2]&&process.env.TUNE)Object.assign(enemyTuning,JSON.parse(process.env.TUNE))
 if(process.argv[2]){
-  const pilot=simulate(+process.argv[2],+(process.argv[3]||0));if(process.argv[4])writeFileSync(process.argv[4],JSON.stringify(pilot));
+  const pilot=simulate(+process.argv[2],+(process.argv[3]||0),+(process.env.A||0));if(process.argv[4])writeFileSync(process.argv[4],JSON.stringify(pilot));
 }else{
 const checks=spawnSync(process.execPath,['--test',...['engine','arsenal','season','foes'].map(name=>fileURLToPath(new URL('./'+name+'.test.mjs',import.meta.url)))],{encoding:'utf8'})
 if(checks.status!==0)throw new Error(checks.error?.message||checks.stdout+checks.stderr)
@@ -485,19 +597,20 @@ if(checks.status!==0)throw new Error(checks.error?.message||checks.stdout+checks
 // Для верхней оценки считаем каждый этаж одновременно элитным и безупречным.
 const scoreBound=score({version:3,ascension:15,totalFloor:47,won:true,stats:{fights:47,elites:47,bosses:5,perfect:47}})
 assert(scoreBound<=32500)
+delete process.env.SIM_HERO
+const all=await series()
 const report={
   mode:'normal',ascension:0,seed:'SHA256(tavern-test-<integer index>)',
   policy:'Scripted heuristic. No hidden information or search of future outcomes.',
   engineTests:'passed',coverage:{cards:Object.keys(CARDS).length,variants:Object.keys(CARDS).length*2,enemies:Object.keys(ENEMIES).length,relics:Object.keys(RELICS).length,potions:Object.keys(POTIONS).length,events:Object.keys(EVENTS).length},
-  primary:simulate(500,0)
+  primary:all.primary,holdout:all.holdout,secret:all.secret,ladder:Object.fromEntries(Array.from({length:15},(_,i)=>[i+1,all[i+1]]))
 }
 {
-  report.holdout=simulate(500,1000)
-  report.secret=simulateSecret()
+  const ladder=Object.values(report.ladder)
   const records=[report.primary,report.holdout]
   report.coverage.builds=Object.keys(builds).length
   report.coverage.scoreBound=scoreBound
-  report.coverage.maxScore=Math.max(...records.map(r=>r.total.maxScore),report.secret.maxScore)
+  report.coverage.maxScore=Math.max(...[...records,...ladder].map(r=>r.total.maxScore),report.secret.maxScore)
   assert(report.coverage.maxScore<=scoreBound)
   assert.deepEqual(Object.keys(partners).sort(),Object.keys(builds).sort())
   for(const id of Object.keys(builds))assert(records.some(r=>r.archetypes[id]>0),id)
@@ -511,7 +624,17 @@ const report={
   for(const hero in HEROES){
     const t=records.map(r=>r.heroes[hero])
     const average=t.reduce((n,v)=>n+v.wins,0)/t.reduce((n,v)=>n+v.runs,0)
-    assert(average>=.36&&average<=.45,hero+' '+average)
+    assert(average>=.48&&average<=.52,hero+' '+average)
+    for(const row of ladder)assert(row.heroes[hero].wins>0,hero)
+    for(const [level,min,max] of [[5,38,43],[10,28,34],[15,20,28]]){
+      const row=report.ladder[level].heroes[hero],rate=row.wins*100/row.runs
+      assert(rate>=min&&rate<=max,hero+' '+level+' '+rate)
+    }
+    assert.equal(report.ladder[15].heroes[hero].encore.wins,report.ladder[15].heroes[hero].wins)
+  }
+  for(const key in builds){
+    assert(report.ladder[15].branches[key]?.wins>0,key)
+
   }
   for(const t of Object.values(report.secret.heroes))assert(t.trueWins>0)
   console.log('Archon',JSON.stringify(report.secret))

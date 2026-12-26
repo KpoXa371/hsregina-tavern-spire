@@ -94,7 +94,10 @@ header,.brand{display:flex;align-items:center;gap:9px}
 .starter{display:flex;justify-content:center;align-items:center;gap:7px;margin-bottom:clamp(12px,2.1vh,21px)}
 .perk{background:#29203ebd;border:1px solid var(--rim);border-radius:12px;min-height:40px;padding:4px 9px;white-space:nowrap;font-size:clamp(11px,3.15cqw,13px);color:#e0d1f6}
 .perk>svg{width:28px;height:28px}
-.perk:first-child{color:#ffe28c}
+.perk:first-child{color:#ffe28c;min-width:0}
+.starter .perk:first-child span{white-space:normal;line-height:1.13}
+.starter .perk>svg{flex:none}
+.starter .start-brew{flex:none;min-width:40px;padding-inline:5px;border-color:#9673c486;background:radial-gradient(ellipse at 50% 70%,#7248aa75,#29203e)}
 .launch,.sheet-body{display:flex;flex-direction:column;gap:11px}
 .landing nav{display:grid;grid-template-columns:repeat(3,1fr);margin:clamp(10px,1.7vh,17px) 0 7px;padding-top:6px;border-top:1px solid #874cba4d}
 nav button{flex-direction:column;font-size:12px;min-height:51px;gap:4px;color:#d5c6e8}

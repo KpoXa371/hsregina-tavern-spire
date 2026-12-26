@@ -18,7 +18,7 @@ def main():
         worker = threading.Thread(target=httpd.serve_forever, daemon=True)
         worker.start()
         try:
-            subprocess.run(['node', 'tests/mobile.cjs'], cwd=ROOT, env=env, check=True)
+            subprocess.run(['node', 'tests/mobile.cjs', *sys.argv[1:]], cwd=ROOT, env=env, check=True)
         finally:
             httpd.shutdown()
             worker.join(timeout=3)

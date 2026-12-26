@@ -13,33 +13,91 @@ const encounter=(id,hero='keeper')=>{
 
 test('В каждом акте свой набор встреч без повторов и с редкими сюжетами',()=>{
  const gallery=new Set()
- for(const act of [1,2,3]){
-  const pool=Object.values(EVENTS).filter(e=>e.act===act)
-  assert.equal(pool.length,15)
-  assert.equal(pool.filter(e=>e.rare).length,4)
+ for(const chapter of [1,2,3]){
+  const pool=Object.values(EVENTS).filter(e=>e.act===chapter)
+  assert.equal(pool.length,22)
+  assert.equal(pool.filter(e=>e.rare).length,6)
   for(const event of pool){
+   const s=encounter(event.id)
+   s.act=chapter
+   s.hp=1;s.gold=0;s.potions=[]
+   const index=event.options.findIndex(o=>!o.effect)
+   assert(index>=0&&canChoose(s,index),event.id)
+   act(s,{type:'choose',index})
+   assert.equal(s.hp,1)
+   assert.deepEqual(s.event.loot,[])
    const image=eventArt(event.id)
    assert(image.startsWith('<svg')&&!image.includes('undefined'))
    assert(event.lore.length>25)
-   gallery.add(image.replace(/av\d+-/g,''))
+   gallery.add(image.replaceAll(/evt\d+-/g,'evt-'))
   }
   const seen=new Set()
   let rare=0
   for(let n=0;n<100;n++){
    const seed='test'+n,run=new Set()
    for(let floor=2;floor<=13;floor++){
-    const id=eventAt({seed,act,floor})
-    assert.equal(EVENTS[id].act,act)
-    assert.equal(eventAt({seed,act,floor,hero:'mech',gold:0}),id)
+    const id=eventAt({seed,act:chapter,floor})
+    assert.equal(EVENTS[id].act,chapter)
+    assert.equal(eventAt({seed,act:chapter,floor,hero:'mech',gold:0}),id)
     run.add(id);seen.add(id)
     if(EVENTS[id].rare)rare++
    }
    assert.equal(run.size,12)
   }
-  assert.equal(seen.size,15)
+  assert.equal(seen.size,pool.length)
   assert(rare>=100&&rare<300)
  }
- assert.equal(gallery.size,45)
+ assert.equal(gallery.size,66)
+})
+
+test('Семь новых сцен на акт. У каждого героя свой ответ и выбор без золота и зелий',()=>{
+ const groups=[
+  ['guildSign','cheeseVault','batPost','sap','chalk','cellarBells','caskRace'],
+  ['spareHeart','glassOrchard','switchyard','sparring','blueprint','mute','nightShift'],
+  ['thaw','whiteStag','lastTrain','polarDuel','mailBag','iceRoses','firstMatch']
+ ]
+ for(const key of ['name','desc','lore']){
+  const texts=Object.values(EVENTS).map(e=>e[key])
+  assert.equal(new Set(texts).size,texts.length,key)
+ }
+ for(const [index,ids] of groups.entries()){
+  const scenes=ids.map(id=>EVENTS[id]),answers=[]
+  assert(scenes.every(e=>e.act===index+1))
+  assert.equal(scenes.filter(e=>e.rare).length,2)
+  assert(scenes.some(e=>e.options.filter(o=>o.effect&&!o.hero).length>=3))
+  for(const key of ['specialize','upgrade','drink','twin','classloot','brew','challenge']){
+   assert(scenes.some(e=>e.options.some(o=>o.effect.split(' ').includes(key))),key)
+  }
+  for(const {id,options} of scenes){
+   assert.equal(options.at(-1).effect,'')
+   assert(options.filter(o=>o.effect&&!o.hero).length>=2)
+   assert.equal(new Set(options.map(o=>o.label)).size,options.length)
+   answers.push(...options.filter(o=>o.hero).map(o=>o.hero))
+   for(const hero in HEROES){
+    const s=encounter(id,hero)
+    s.act=index+1
+    s.deck.push({id:'scam',gold:false})
+    for(const [i,opt] of options.entries()){
+     if(!opt.hero)continue
+     const eligible=opt.hero===hero
+     assert.equal(canChoose(s,i),eligible,id+' · '+hero)
+     if(!eligible)assert.equal(eventTargets(s,i),null)
+    }
+    s.gold=0;s.hp=1
+    s.deck=[{id:'gem',gold:true}]
+    for(const potions of [[],['life','mana','fire']]){
+     s.potions=potions
+     const safe=options.findIndex((o,i)=>o.effect&&!o.hero&&!/hurt|challenge|duel/.test(o.effect)&&canChoose(s,i))
+     assert(safe>=0,id+' · '+hero)
+     const run=structuredClone(s)
+     act(run,{type:'choose',index:safe})
+     assert(run.hp>0&&run.phase==='event'&&run.event.outcome)
+     assert(canChoose(s,options.length-1))
+    }
+   }
+  }
+  assert.deepEqual(answers.sort(),Object.keys(HEROES).sort())
+ }
 })
 
 test('Зеркальный зал сохраняет звезду. Трансмутатор меняет именно две отмеченные карты',()=>{
@@ -92,6 +150,7 @@ test('Арена занимает один этаж и даёт двойное �
  const restored=structuredClone(s)
  for(const target of [s,restored]){
   target.battle.enemies[0].hp=1
+  target.potions=['fire']
   act(target,{type:'potion',index:0,target:0})
   assert.equal(target.phase,'event')
   assert.equal(target.totalFloor,4)

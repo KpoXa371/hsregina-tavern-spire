@@ -58,6 +58,7 @@ test('У всех врагов проверены все намерения, ф�
       if(!seq)continue
       const s=battle('chrono',{hp:5000,maxHp:5000})
       const b=s.battle,t=b.enemies[0]
+      delete t.attackLimit // Изолированная проверка исходной формулы для каждого приёма.
       Object.assign(t,{id:e.id,phase,hp:500,maxHp:500,status:{weak:1,str:2,ritual:1},scale:1.75})
       for(const [i,code] of seq.entries()){
         b.status.vuln=1
@@ -139,6 +140,24 @@ test('Срабатывают все реликвии, включая магаз�
   pack.relics=ids.filter(id=>RELICS[id].set==='pack')
   go(pack)
   check(pack,{type:'end'})
+  // Личные реликвии проверяем в подходящем классе с нужным ресурсом.
+  for(const [hero,plays] of Object.entries({
+    keeper:['tapUp','strike','strike','strike'],chrono:['sift','tick','chronoStrike'],
+    alchemist:['retort'],mech:['moduleFusion','scrapJet','powerbank'],pack:['ashBird','funeralPyre']
+  })){
+    const run37=run(hero)
+    run37.hp=Math.floor(run37.maxHp/2)
+    run37.relics.push(...ids.filter(id=>RELICS[id].set===hero&&RELICS[id].tier==='normal'))
+    go(run37)
+    const b=run37.battle
+    Object.assign(b.enemies[0],{hp:3000,maxHp:3000,id:'rat',status:{},step:0,scale:1})
+    for(const id of plays){
+      b.hand=[card(id,false,b.nextUid++),card('guard',false,b.nextUid++)]
+      b.energy=8
+      check(run37,{type:'play',index:0,choice:id==='retort'?0:undefined,target:0,spirit:hero==='pack'?b.pack.length-1:0})
+    }
+    check(run37,{type:'end'})
+  }
   const s=run()
   s.relics=ids.filter(id=>RELICS[id].set!=='pack')
   s.hp=10
@@ -153,7 +172,7 @@ test('Срабатывают все реликвии, включая магаз�
   check(s,{type:'end'})
   b.block=0;b.status={}
   check(s,{type:'end'})
-  b.status={};b.enemies[0].step=2;b.enemies[0].scale=50;b.block=40;s.hp=5
+  b.status={};b.enemies[0].step=2;b.enemies[0].scale=50;b.block=4;s.hp=5
   check(s,{type:'end'})
   assert.ok(!s.relics.includes('bone'))
   assert.ok(s.hp>0)
@@ -161,6 +180,7 @@ test('Срабатывают все реликвии, включая магаз�
     const r=run('keeper',{seed:'loot'+i});r.relics=ids.slice()
     go(r)
     r.battle.enemies[0].hp=1
+    r.potions=['fire']
     check(r,{type:'potion',index:0,target:0})
     check(r,{type:'leave'})
     go(r)
@@ -178,16 +198,17 @@ test('Все ветки и варианты событий, траты и дох
     for(const [index,option] of event.options.entries()){
       const outcomes=new Set()
       for(let j=0;j<40;j++){
-        const s=run('keeper',{seed:'events-'+j})
+        const s=run(option.hero||'keeper',{seed:'events-'+j})
         s.act=event.act;s.floor=4
         s.deck.push(card('debt'));s.gold=300;s.hp=32
         s.phase='event';s.event={id:event.id,outcome:null}
         assert.ok(canChoose(s,index),event.id)
         act(s,{type:'choose',index})
-        if(option.effect.includes('duel')){
+        if(/duel|challenge/.test(option.effect)){
           assert.equal(s.phase,'battle')
           assert.ok(s.battle.gladiator)
           s.battle.enemies[0].hp=1
+          s.battle.enemies[0].status={}
           s.potions=['fire']
           act(s,{type:'potion',index:0,target:0})
           assert.equal(s.phase,'event')
@@ -224,6 +245,7 @@ test('Матрица карты, детерминизм суточных наг�
     assert.deepEqual(s.battle,t.battle)
     for(const state of [s,t]){
       state.battle.enemies[0].hp=1
+      state.potions=['fire']
       act(state,{type:'potion',index:0,target:0})
       act(state,{type:'leave'})
     }
@@ -292,6 +314,7 @@ test('Сохранение и восстановление каждого шаг
 
 test('Отказ в недопустимых действиях не ломает состояние',()=>{
   const s=battle('keeper')
+  s.potions=['fire']
   for(const action of [{type:'play',index:-1},{type:'potion',index:0,target:18},{type:'node',id:'a4f15x2'},{type:'buy',index:0}]){
     const old=structuredClone(s)
     assert.throws(()=>act(s,action))
@@ -350,6 +373,7 @@ test('Одинаковые предложения и трофеи при раз�
       node(s,'elite')
       assert.equal(s.battle.type,'elite')
       s.battle.enemies[0].hp=1
+      s.potions=['fire']
       act(s,{type:'potion',index:0,target:0})
     }
     assert.deepEqual(left.reward,right.reward)
@@ -488,6 +512,7 @@ test('Усиление доступно только до победы над у
   act(old,{type:'node',id:elite.id,empowered:true})
   for(const x of [normal,s,old]){
     x.battle.enemies[0].hp=1
+    x.potions=['fire']
     act(x,{type:'potion',index:0,target:0})
     assert.equal(x.stats.elites,1)
   }
@@ -512,6 +537,7 @@ test('Обычная победа, переход в четвёртый акт, 
     node(s,'boss')
     const e=s.battle.enemies[0]
     e.hp=1;e.phase=2
+    s.potions=['fire']
     act(s,{type:'potion',index:0,target:0})
     assert.equal(s.trueEnding,false)
     assert.equal(s.stats.bosses,3)
@@ -595,4 +621,17 @@ test('Все пять героев добираются до истинной п
     assert.equal(s.history.filter(n=>n.empowered).length,1)
     assert.deepEqual(new Set(s.shards),new Set(['elite','rest','shop']))
   }
+})
+
+test('Предел урона делится между ударами и совпадает с намерением. Старый бой не меняется',()=>{
+  const s=battle('chrono'),e=s.battle.enemies[0],before=s.hp
+  Object.assign(e,{id:'engineer',step:1,scale:20,status:{}})
+  const legacy=structuredClone(s)
+  delete legacy.battle.enemies[0].attackLimit
+  assert.equal(intent(legacy,legacy.battle.enemies[0]).damage,120)
+  const plan=intent(s,e)
+  assert.equal(plan.damage,13)
+  assert.equal(plan.hits,3)
+  act(s,{type:'end'})
+  assert.equal(s.hp,before-39)
 })

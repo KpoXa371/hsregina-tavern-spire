@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createRun,act,available,canChoose,EVENTS,RELICS,CARDS,canPlay,cardInfo} from '../docs/js/engine.mjs'
 
-function encounter(id,n=0){
-  const hero=['keeper','chrono','alchemist','mech'][n%4]
+function encounter(id,n=0,special){
+  const hero=special||['keeper','chrono','alchemist','mech','pack'][n%5]
   const s=createRun({runId:'event-'+n,date:'2026-12-26',seed:'event-loot-'+n,hero})
   const node=available(s)[0]
   node.type='event'
@@ -27,7 +27,8 @@ function choose(s,index){
   const oldPotions=s.potions.slice(),oldRelics=s.relics.slice()
   act(s,{type:'choose',index})
   if(s.phase==='battle'){
-    assert.equal(s.event.id,'gladiator')
+    const challenge=EVENTS[s.event.id].options[index].effect.includes('challenge')
+    if(!challenge)assert.equal(s.event.id,'gladiator')
     assert(s.battle.gladiator)
     assert.equal(s.battle.enemies.length,1)
     assert(s.history.at(-1).gladiator)
@@ -38,7 +39,7 @@ function choose(s,index){
     }
     assert.equal(s.phase,'event')
     assert.equal(s.stats.fights,1)
-    assert.equal(s.event.loot.length,2)
+    assert.equal(s.event.loot.filter(item=>item.change==='added').length,2)
   }
   const {loot,outcome}=s.event
   assert(Array.isArray(loot),context)
@@ -51,8 +52,11 @@ function choose(s,index){
   for(const c of s.deck)if(!before.has(c))changes.push(entry(c,'added'))
   const relics=s.relics.filter(id=>!oldRelics.includes(id)).map(id=>({type:'relic',id,change:'added'}))
   const removed=oldRelics.filter(id=>!s.relics.includes(id)).map(id=>({type:'relic',id,change:'removed'}))
-  const potions=s.potions.slice(oldPotions.length).map(id=>({type:'potion',id,change:'added'}))
-  assert.deepEqual(s.potions.slice(0,oldPotions.length),oldPotions)
+  const spent=EVENTS[s.event.id].options[index].effect.includes('drink')?1:0
+  const kept=oldPotions.slice(spent)
+  const potions=oldPotions.slice(0,spent).map(id=>({type:'potion',id,change:'removed'}))
+  potions.push(...s.potions.slice(kept.length).map(id=>({type:'potion',id,change:'added'})))
+  assert.deepEqual(s.potions.slice(0,kept.length),kept)
   const normalize=list=>list.map(x=>JSON.stringify([x.type,x.id,x.change,x.gold])).sort()
   assert.deepEqual(normalize(loot),normalize([...removed,...relics,...upgraded,...changes,...potions]),context)
   const start=loot.findIndex(x=>x.change==='upgraded'),stop=start+upgraded.length
@@ -67,7 +71,7 @@ test('Добыча совпадает с инвентарём во всех со
     for(const [i,opt] of options.entries()){
       const paths=new Set()
       for(let n=0;n<24;n++){
-        const s=encounter(id,n)
+        const s=encounter(id,n,opt.hero)
         const loot=choose(s,i)
         if(!opt.effect)assert.deepEqual(loot,[])
         paths.add(JSON.stringify([s.gold,s.hp,s.maxHp,loot.map(x=>x.type+x.change)]))
@@ -94,7 +98,7 @@ test('Наковальня улучшает только доступные ка
 test('Перезагрузка до и после выбора сохраняет порядок добычи. Нельзя повторно выбрать даже другой вариант',()=>{
   for(const {id,options} of Object.values(EVENTS)){
     for(const i of options.keys()){
-      const s=encounter(id,i),other=reload(s)
+      const s=encounter(id,i,options[i].hero),other=reload(s)
       const loot=choose(s,i)
       assert.deepEqual(choose(other,i),loot)
       const restored=reload(s)

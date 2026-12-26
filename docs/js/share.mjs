@@ -96,7 +96,8 @@ function dais(ctx,won){
 // Границы видимой части двух исходных PNG. Один масштаб по обеим осям,
 // подошвы опираются на подиум, а заколка и штурвал остаются в кадре.
 function mascotOnDais(ctx,portrait,won){
- const [cx,top,bottom]=won?[424,52,1599]:[478,62,1594]
+ const [x0,y0,y1,w,h]=won?[424,52,1599,922,1706]:[478,62,1594,915,1719]
+ const cx=x0*portrait.naturalWidth/w,top=y0*portrait.naturalHeight/h,bottom=y1*portrait.naturalHeight/h
  const scale=466/(bottom-top)
  const layer=document.createElement('canvas')
  layer.width=Math.ceil(portrait.naturalWidth*scale)

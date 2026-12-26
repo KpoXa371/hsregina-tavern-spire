@@ -49,13 +49,28 @@ const sprites={
 const poses=Object.keys(sprites)
 const normalize=art=>art.replace(/av\d+-/g,'av-')
 // Читаем исходные пропорции из заголовка PNG, включая горизонтальную позу.
+const sourceSizes={
+ 'regina-mascot-v2':[926,1698],'pose-follow':[945,1663],'pose-walk':[932,1688],
+ 'pose-sad':[915,1719],'pose-rage':[918,1713],'pose-victory-wheel':[922,1706],
+ 'pose-sit-grounded':[1024,1536],'pose-positive-finish':[800,478]
+}
+let bytes=0
 const ratios=new Map()
 for(const name of new Set(Object.values(sprites))){
  const file=readFileSync(new URL('../docs/assets/'+name+'.png',import.meta.url))
  assert.equal(file.subarray(0,8).toString('hex'),'89504e470d0a1a0a',name)
  assert.equal(file.subarray(12,16).toString(),'IHDR',name)
- ratios.set(name,file.readUInt32BE(16)/file.readUInt32BE(20))
+ const [w,h]=sourceSizes[name]
+ const width=file.readUInt32BE(16),height=file.readUInt32BE(20)
+ assert(Math.abs(width-height*w/h)<.05,'Пропорции оригинала · '+name)
+ assert.equal(file[25],6,'Цвет и прозрачность RGBA · '+name)
+ bytes+=file.length
+ ratios.set(name,{width,height})
 }
+test('Все восемь PNG занимают не больше четверти исходного объёма',()=>{
+ assert.equal(ratios.size,8)
+ assert(bytes<=6338408/4)
+})
 function checkSprite(art,pose){
  const images=art.match(/<image\b[^>]*>/g)||[]
  assert.equal(images.length,1,pose)
@@ -63,7 +78,10 @@ function checkSprite(art,pose){
  assert.equal(attrs.href,'./assets/'+sprites[pose]+'.png',pose)
  assert.equal(attrs.preserveAspectRatio,'xMidYMid meet',pose)
  assert(+attrs.width>0&&+attrs.height>0,pose)
- assert(Math.abs(attrs.width/attrs.height-ratios.get(sprites[pose]))<.001,'Пропорции исходного PNG · '+pose)
+ assert.deepEqual({width:+attrs.width,height:+attrs.height},ratios.get(sprites[pose]),'Размер PNG · '+pose)
+ const graph=art.match(/<filter [^>]*tavernLight[^>]*>([\s\S]*?)<\/filter>/)?.[1]
+ assert(graph&&!/feMorphology|feColorMatrix/.test(graph))
+ assert((graph.match(/feDropShadow/g)||[]).length<=2)
  return attrs.href
 }
 for(const mode of ['portrait','waist','face','full']){
@@ -100,7 +118,7 @@ test('Диалоги используют оригинальные портре�
  assert(!mangaPortrait('base','<script>').includes('<script>'))
 })
 
-test('Свой сюжет в каждой из 45 виньеток и 45 миниатюр, ссылки на краски локальны',()=>{
+test('Свой сюжет в каждой из 66 виньеток и 66 миниатюр, ссылки на краски локальны',()=>{
  const subjects=new Set(),ids=new Set()
  for(const {id} of Object.values(EVENTS)){
   const [scene,mini]=[eventSceneArt(id),eventArt(id)]
@@ -119,7 +137,7 @@ test('Свой сюжет в каждой из 45 виньеток и 45 мин�
   assert(subject.length>550&&mini.replaceAll(/evt\d+-/g,'evt-').includes(subject),id)
   subjects.add(subject)
  }
- assert.equal(subjects.size,45)
+ assert.equal(subjects.size,66)
 })
 
 test('В комнате события до и после выбора есть виньетка без Маскота, Лавка и награда сохраняют портрет',()=>{

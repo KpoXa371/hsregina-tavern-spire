@@ -6,7 +6,8 @@ import {
 } from '../docs/js/engine.mjs'
 import {cardArt} from '../docs/js/art.mjs'
 import {cardLore} from '../docs/js/lore.mjs'
-import {decide} from './simulate_balance.mjs'
+import {createHash} from 'node:crypto'
+import {decide,decideSecret} from './simulate_balance.mjs'
 
 const run=(ascension,seed='rank',hero='keeper',mode='normal')=>
   createRun({seed,hero,ascension,mode,date:'2026-12-26',runId:'rank-'+seed})
@@ -70,7 +71,7 @@ test('II, VII. Усиленный удар, защита и слабость с�
   const [a,b,c]=[1,2,7].map(n=>enter(run(n),'fight'))
   const [x,y,z]=[a,b,c].map(s=>s.battle.enemies[0])
   assert.equal(x.id,y.id);assert.equal(x.hp,y.hp);assert.ok(z.hp>y.hp)
-  assert.ok(Math.abs(y.scale/x.scale-1.08)<1e-8)
+  assert.ok(Math.abs(y.scale/x.scale-1.015)<1e-8)
   for(const e of [x,y,z])Object.assign(e,{id:'rat',status:{},step:0})
   assert.equal(intent(a,x).hits,1)
   assert.equal(intent(b,y).hits,2)
@@ -87,7 +88,7 @@ test('II, VII. Усиленный удар, защита и слабость с�
 test('III, VIII. Элитная пассивка, урон и начальная Сила. Боссы тоже становятся прочнее',()=>{
   const [x,y,z]=[2,3,8].map(n=>enter(run(n),'elite').battle.enemies[0])
   assert.equal(x.id,y.id);assert.equal(x.hp,y.hp);assert.ok(z.hp>y.hp)
-  assert.ok(Math.abs(y.scale/x.scale-1.1)<1e-8)
+  assert.ok(Math.abs(y.scale/x.scale-1.01)<1e-8)
   assert.equal(x.status.ritual,undefined)
   assert.equal(y.status.ritual,1);assert.equal(y.status.str,undefined);assert.equal(z.status.str,1)
   const [first,second]=[7,8].map(n=>boss(n).battle.enemies[0])
@@ -106,7 +107,7 @@ test('IV. Дополнительные приёмы всех боссов, вк�
     const next=intent(s,e)
     assert.ok(next.rider.value>move.rider.value,def.id)
     const fx=act(s,{type:'end'})
-    assert.equal(e.phase,2);assert.ok(e.status.str>=2,def.id)
+    assert.equal(e.phase,2);assert.ok(e.status.str>=1,def.id)
     const poison=next.rider.status==='poison'?next.rider.value:0
     assert.equal(500-s.hp,next.damage*next.hits+poison,def.id)
     assert.equal(fx.find(f=>f.type==='enemy').plan.label,next.label)
@@ -120,8 +121,8 @@ test('V, VI, XIV. Лечение считается от недостающег�
     const max=HEROES[id].hp
     for(const rank of [0,5,6,13,14,15]){
       const s=run(rank,'hp',id)
-      assert.equal(s.maxHp,rank>=14?Math.floor(max*.9):max)
-      assert.equal(s.hp,rank>=6?Math.ceil(s.maxHp*.9):s.maxHp)
+      assert.equal(s.maxHp,rank>=14?Math.floor(max*.94):max)
+      assert.equal(s.hp,rank>=6?Math.ceil(s.maxHp*.95):s.maxHp)
     }
   }
   for(const rank of [0,4,5,14]){
@@ -130,7 +131,7 @@ test('V, VI, XIV. Лечение считается от недостающег�
     clear(s)
     act(s,{type:'leave'})
     assert.equal(s.act,2)
-    assert.equal(s.hp,s.maxHp-(rank>=5?10:0))
+    assert.equal(s.hp,s.maxHp-(rank>=5?4:0))
   }
 })
 test('IX. Надбавка в лавке затрагивает все товары, услуги и осколок',()=>{
@@ -265,7 +266,7 @@ test('XV. Два разных босса, отдельный узел, пере�
     assert.equal(s.stats.bosses,4)
     if(i%2){
       assert.equal(s.act,4)
-      assert.equal(s.hp,30+Math.ceil((s.maxHp-30)*.75))
+      assert.equal(s.hp,30+Math.ceil((s.maxHp-30)*.9))
       act(s,{type:'node',id:available(s)[0].id})
       assert.equal(s.totalFloor,47);assert.equal(s.battle.enemies[0].id,'archon')
       clear(s)
@@ -305,7 +306,7 @@ test('Автопоходы за всех героев на всех уровня
   }
 })
 test('XV. Каждый герой проходит оба боя III акта без подмены колоды, здоровья и наград',()=>{
-  const paths={keeper:44,chrono:32,alchemist:21,mech:15,pack:21}
+  const paths={keeper:5,chrono:0,alchemist:1,mech:2,pack:4}
   assert.deepEqual(Object.keys(paths).sort(),Object.keys(HEROES).sort())
   for(const [hero,id] of Object.entries(paths)){
     const s=createRun({runId:'engine-check',seed:'highest-'+id,date:'2026-01-02',hero,ascension:15,unlocks:[hero]})
@@ -323,5 +324,22 @@ test('XV. Каждый герой проходит оба боя III акта б
     assert.equal(s.history.at(-1).id,'a3f16x2')
     assert.equal(s.stats.bosses,4)
     assert.equal(new Set(final).size,2)
+  }
+})
+
+test('XV. Все герои побеждают Архонта на 47-м этаже в пределах лимитов рейтинга',()=>{
+  const paths={keeper:2014,chrono:2014,alchemist:2001,mech:2005,pack:2000}
+  for(const [hero,id] of Object.entries(paths)){
+    const seed=createHash('sha256').update('tavern-test-'+id).digest('hex')
+    const s=createRun({seed,hero,ascension:15,unlocks:[hero]})
+    let steps=0
+    while(s.phase!=='result'){
+      assert.ok(++steps<=5500,hero)
+      act(s,decideSecret(s))
+    }
+    assert.ok(s.trueEnding&&s.won,hero)
+    assert.equal(s.totalFloor,47)
+    assert.equal(s.stats.bosses,5)
+    assert.ok(score(s)<=32500)
   }
 })

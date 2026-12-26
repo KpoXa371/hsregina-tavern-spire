@@ -1,5 +1,5 @@
 import {enemyStatuses,newcomers} from './foes.mjs'
-import {ranger,engineer,arsenal,equipment,newEffects,brews} from './arsenal.mjs'
+import {ranger,engineer,basics,startingDeck,arsenal,equipment,newEffects,brews} from './arsenal.mjs'
 export {builds} from './arsenal.mjs'
 // Шпиль Таверны · HSRegina
 const index = rows => Object.fromEntries(rows.map(row=>[row.id,row]))
@@ -32,12 +32,12 @@ export const STATUS = index([
 ].map(([id,name,desc])=>({id,name,desc})))
 
 export const HEROES = index([
-  {id:'keeper',name:'Хранительница Таверны',hp:70,relic:'goblet',desc:'3 метки дают копию ★ с двойным эффектом за +1 энергию (до 3). ★ даёт 2 метки. Первый триплет в бою даёт Божественный щит.',
-    deck:['strike','strike','strike','strike','guard','guard','guard','guard','toast','hammer']},
-  {id:'chrono',name:'Хрономант Полей',hp:68,relic:'hourglass',desc:'Каждая третья карта вызывает молнию на 4 по всем врагам и обнуляет до конца хода цену следующей платной карты, кроме атак.',
-    deck:['strike','strike','strike','strike','guard','guard','guard','guard','arc','tick']},
-  {id:'alchemist',name:'Алхимик Шипов и Яда',hp:72,relic:'mortar',desc:'Каждая третья карта, кроме самоцветов, создаёт бесплатный Кровавый самоцвет. Самоцвет даёт 4 блока и усиливает урон и блок.',
-    deck:['strike','strike','strike','strike','guard','guard','guard','guard','flask','hedge']}
+  {id:'keeper',name:'Хранительница Таверны',hp:65,relic:'goblet',potion:'foamAle',desc:'3 метки дают копию ★ с двойным эффектом за +1 энергию (до 3). ★ даёт 2 метки. Первый триплет в бою даёт Божественный щит.',
+    deck:startingDeck('keeper','toast','hammer')},
+  {id:'chrono',name:'Хрономант Полей',hp:64,relic:'hourglass',potion:'liquidSecond',desc:'Каждая третья карта вызывает молнию на 4 по всем врагам и обнуляет до конца хода цену следующей платной карты, кроме атак.',
+    deck:startingDeck('chrono','arc','tick')},
+  {id:'alchemist',name:'Алхимик Шипов и Яда',hp:72,relic:'mortar',potion:'caustic',desc:'Каждая третья карта, кроме самоцветов, создаёт бесплатный Кровавый самоцвет. Самоцвет даёт 4 блока и усиливает урон и блок.',
+    deck:startingDeck('alchemist','flask','hedge')}
 ])
 
 export const CARDS = {}
@@ -47,10 +47,15 @@ function card(id,name,type,rarity,cost,effects,flags=''){
   const [base,better=base]=[].concat(cost)
   CARDS[id]={id,name,hero:owner,type,rarity,cost:base,better,
     ops:effects.split(' ').map(spec=>{const [key,x,y=x]=spec.split(':');return [key,+x,+y]}),
-    exhaust:flags.includes('x'),token:flags.includes('t'),unlock:flags.includes('u')?owner:null}
+    exhaust:flags.includes('x'),token:flags.includes('t'),basic:flags.includes('b'),unlock:flags.includes('u')?owner:null}
 }
-card('strike','Удар кружкой',A,C,1,'hit:6:10','t')
-card('guard','Крышка бочонка',S,C,1,'block:5:9','t')
+// Старые колоды сохраняют исходные ID. Базовые карты не входят в случайную выдачу.
+for(const [hero,{attack,defense,weapon,armor}] of Object.entries(basics)){
+  owner=hero
+  card(attack,weapon,A,C,1,'hit:6:10','tb')
+  card(defense,armor,S,C,1,'block:5:9','tb')
+}
+owner='all'
 card('lunge','Шаг вперёд',A,C,1,'hit:5:8 block:4:6')
 card('slice','Полукруг',A,C,1,'all:7:10')
 card('haymaker','Последний аргумент',A,C,2,'hit:15:21 vuln:1:2')
@@ -70,7 +75,7 @@ card('blank','Пустой ролл','status',C,[1,0],'draw:1:2','xt')
 card('scam','Скам','curse',R,[2,0],'clean:1:2','xt')
 card('frostbite','Иней','status',C,[1,0],'block:2:6','xt')
 card('debt','Долг трактиру','curse',E,[2,1],'energy:1:2','xt')
-card('crownBurden','Тяжесть Короны','curse',L,[2,1],'block:1:5','xt')
+card('crownBurden','Тяжесть Короны','curse',L,[1,0],'block:3:5 draw:1:1','xt')
 CARDS.crownBurden.lore='Надеть Корону — дело одного вечера. Снять её с баланса Таверны не смогли даже три ревизора.'
 card('gem','Кровавый самоцвет',S,C,0,'str:1:2 dex:1:2','xt')
 
@@ -113,7 +118,7 @@ card('hour','Лишняя секунда',S,L,1,'extra:1:2 draw:2:4','x')
 card('epoch','Конец эпохи',P,L,2,'storm:9:15 armor:3:5','u')
 
 owner='alchemist'
-card('flask','Едкая настойка',A,C,1,'hit:5:8 poison:4:7','t')
+card('flask','Едкая настойка',A,C,1,'hit:5:9 poison:7:10','t')
 card('hedge','Колючая изгородь',S,C,1,'block:8:12 thorns:2:3','t')
 card('thornshot','Острый шип',A,C,1,'hit:8:12 thorns:1:2')
 card('mist','Ядовитая взвесь',S,C,1,'poisonAll:4:7')
@@ -132,9 +137,9 @@ card('plague','Цветение чумы',A,L,2,'all:12:20 poisonAll:10:16')
 card('elixir','Философский камень',P,L,2,'gem:2:4 acid:4:7','u')
 
 export const RELICS = index([
-  ['goblet','Кубок хозяйки','В начале боя получите 1 Заслон.'],
+  ['goblet','Кубок хозяйки','В начале боя получите 1 Заслон. При первом доборе проклятия возьмите карту. Следующая платная карта, кроме атак, в этот ход бесплатна.'],
   ['hourglass','Песочные часы','В первый ход боя получите 1 дополнительную энергию.'],
-  ['mortar','Мраморная ступка','В начале боя отравите всех врагов на 1.'],
+  ['mortar','Мраморная ступка','В начале боя наложите на всех врагов 2 Яда и получите 1 Шип.'],
   ['purse','Потайной кошель','Получайте ещё 12 монет за победу.'],
   ['torch','Вечный факел','В начале боя нанесите всем врагам 6 урона.'],
   ['buckler','Круглый щит','Каждый ход начинайте с 3 дополнительными единицами блока.'],
@@ -241,7 +246,7 @@ export const EVENTS=eventBook([
   ['jukebox','Забытый музыкальный автомат','Кнопка «Заказать трек» светится в темноте. Изнутри доносится стук костяшек по дереву.',
     ['Заказать балладу','Заплатить 30 монет и восстановить 18 здоровья.','pay30 heal18'],['Сменить пластинку','50% улучшить карту, иначе получить Пустой ролл.','forge1|blank']],
   ['library','Архив клипов','Хранитель раздаёт лучшие моменты прошлого сезона. Среди них замечен ваш завтрашний бой.',
-    ['Посмотреть финал','Взять эпическую карту и потерять 5 здоровья.','hurt5 epic'],['Перемотать вступление','Удалить случайную неулучшенную стартовую карту.','trim']],
+    ['Посмотреть финал','Взять эпическую карту и потерять 5 здоровья.','hurt5 epic'],['Перемотать вступление','Удалить случайную базовую атаку или защиту без ★.','trim']],
   ['banquet','Пир на двоих','У входа стоят два прибора размером с лодку. За дальним столом кто-то уже заснул прямо в пироге.',
     ['Попробовать всё','Получить 8 максимального здоровья и «Долг трактиру».','max8 debt'],['Взять хлеб','Восстановить 9 здоровья.','heal9']],
   ['dealer','Слепой меняла','Старик с повязкой раскладывает товары рубашкой вверх. На вопрос о гарантии он смеётся.',
@@ -257,7 +262,7 @@ export const EVENTS=eventBook([
   ['frog','Лягушка-алхимик','Алхимик требует не называть его жабой. На стенде две склянки с одинаковой этикеткой.',
     ['Выпить зелёную','50% получить 7 максимального здоровья, иначе потерять 5 здоровья.','max7|hurt5'],['Забрать синюю','Купить зелье за 12 монет.','pay12 potion']],
   ['quill','Перо забвения','Писарь предлагает вычеркнуть один досадный эпизод. Чернила оставляют на пальцах морозный след.',
-    ['Забыть проклятие','Заплатить 25 монет и удалить проклятие или статус.','pay25 purge'],['Забыть прошлое','Потерять 5 здоровья и удалить базовую карту.','hurt5 trim']],
+    ['Забыть проклятие','Заплатить 25 монет и удалить проклятие или статус.','pay25 purge'],['Забыть прошлое','Потерять 5 здоровья и удалить случайную базовую карту без ★.','hurt5 trim']],
   ['sub','Подписка на удачу','В палатку ведёт фиолетовая дорожка. Над входом перьями выведено «Автопродление выключено».',
     ['На месяц','Заплатить 20 монет за редкую карту.','pay20 rare'],['На век','Заплатить 85 монет за легендарную карту.','pay85 legendary']],
   ['moon','Полночный стрим','Часы уже не бьют. Далеко внизу один за другим меркнут огни Таверны, но чат всё ещё здесь.',

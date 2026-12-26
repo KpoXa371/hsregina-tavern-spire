@@ -24,7 +24,7 @@ test('Вне боя остаются базовые формулы, скидки
   const s=game('keeper',['ratchet'])
   assert.match(cardInfo('bash').desc,/текущий блок/)
   assert.match(cardInfo('supernova').desc,/за каждую единицу энергии/)
-  for(const [c,baseCost,cost] of [[card('toast'),2,1],[card('toast',true),1,1],[card('allin'),3,2]]){
+  for(const [c,baseCost,cost] of [[card('stew'),2,1],[card('stew',true),1,1],[card('allin'),3,2]]){
     const info=cardInfo(c,s)
     assert.equal(info.baseCost,baseCost)
     assert.equal(info.cost,cost)

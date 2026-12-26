@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {arsenal,equipment,brews,builds} from '../docs/js/arsenal.mjs'
-import {createRun,act,available,cardInfo,CARDS,RELICS,HEROES,POTIONS,potionOptions,potionPool} from '../docs/js/engine.mjs'
+import {classLoot,createRun,act,available,cardInfo,CARDS,RELICS,HEROES,POTIONS,potionOptions,potionPool} from '../docs/js/engine.mjs'
 
 const drawCard=(id,gold=false)=>({id,gold})
 function setup(hero='keeper',relics=[],observe=()=>{}){
@@ -130,7 +130,7 @@ test('Бесплатные карты разгоняют напряжение в
   const energy=a.energy
   cast(t,'sift')
   assert.deepEqual(a.exhaust.map(c=>c.id),['scam','blank','sift'])
-  assert.equal(a.block,15)
+  assert.equal(a.block,18)
   assert.equal(a.energy,energy+3)
   assert.equal(a.hand.filter(c=>c.temp&&CARDS[c.id].rarity==='rare'&&CARDS[c.id].type==='skill').length,3)
 })
@@ -161,7 +161,7 @@ test('Яд распространяется после гибели. Вечно�
   assert.equal(b.enemies[1].status.poison,11)
   const hp=b.enemies[1].hp
   end(s)
-  assert.equal(b.enemies[1].hp,hp-11)
+  assert.equal(b.enemies[1].hp,hp-11-1) // Перенесённый Яд и Шип ступки
   assert.equal(b.enemies[1].status.poison,11)
 })
 
@@ -185,7 +185,7 @@ test('Огранка растёт с +1/+1 до +4/+4. Реактор трати
   const target=foe(s).hp
   end(s)
   assert.equal(s.hp,hp-3)
-  assert.equal(foe(s).hp,target-3)
+  assert.equal(foe(s).hp,target-4)
 })
 
 test('Все типы дронов усиливаются Магнетизмом. Энергодрон одноразовый, орбита ограничена пятью слотами',()=>{
@@ -223,6 +223,14 @@ test('Все новые пассивные предметы действител
     b.draw.push(drawCard('scam'))
     b.energy=20
     if(s.hero==='pack')observe(cast(s,'ghostWolf'))
+    if(id==='sunFur'){observe(cast(s,'rebirth'));observe(cast(s,'feastSpirit'))}
+    if(id==='thornHeart')s.hp=Math.floor(s.maxHp/2)
+    if(id==='viperFang')foe(s).status.poison=3
+    if(id==='towerKey'||id==='tripleStamp')b.triplets.strike=1
+    if(id==='copperStill')observe(cast(s,'retort'))
+    if(id==='slagTongs')observe(cast(s,'scrapJet'))
+    if(id==='weldMask')observe(cast(s,'moduleFusion'))
+    if(id==='flywheel')observe(cast(s,'powerbank'))
     observe(cast(s,'strike',true))
     observe(cast(s,'bubble'))
     observe(cast(s,'flare'))
@@ -288,7 +296,7 @@ import {buildEffects} from '../docs/js/builds.mjs'
 import {cardOptions} from '../docs/js/engine.mjs'
 import {forecast} from '../docs/js/forecast.mjs'
 import {cardTerms,terms} from '../docs/js/glossary.mjs'
-import {cardLore} from '../docs/js/lore.mjs'
+import {cardLore,relicLore} from '../docs/js/lore.mjs'
 import {cardArt} from '../docs/js/art.mjs'
 
 const deal=(s,...ids)=>{
@@ -399,8 +407,8 @@ test('Алхимик · микстура использует выбранный
  const belt=[...s.potions],old=foe(s).status.poison||0
  use(s,0,1)
  assert.equal(foe(s).status.poison,old+6)
- assert.equal(b.status.thorns,4);assert.deepEqual(s.potions,belt)
- assert.match(cardInfo(b.hand[0],s).desc,new RegExp((10+4+old+6+4)+' урона'))
+ assert.equal(b.status.thorns,5);assert.deepEqual(s.potions,belt)
+ assert.match(cardInfo(b.hand[0],s).desc,new RegExp((10+5+old+6+4)+' урона'))
  use(s,1)
  const energy=b.energy
  use(s,1)
@@ -409,7 +417,7 @@ test('Алхимик · микстура использует выбранный
  assert.equal(b.exhaust.filter(c=>c.id==='gem').length,2)
  s.hp=Math.floor(s.maxHp/2);foe(s).block=100
  const hp=foe(s).hp;cast(s,'thornLash')
- assert.equal(hp-foe(s).hp,8)
+ assert.equal(hp-foe(s).hp,10)
 })
 test('Инженер · суммарная мощность модуля, ЭМИ, запас, перегрев, вылет и цена плазмы',()=>{
  const s=setup('mech'),b=deal(s,'moduleFusion','emp','reserveCell','plasmaCut')
@@ -424,13 +432,148 @@ test('Инженер · суммарная мощность модуля, ЭМИ
  use(s)
  assert.equal(b.status.shield,2);assert(!b.status.nextEnergy)
  assert.equal(b.spent,3)
- assert.match(cardInfo(b.hand[0],s).desc,/18 урона/)
+ assert.match(cardInfo(b.hand[0],s).desc,/21 урона/)
  use(s)
- assert.equal(foe(s).hp,4982)
+ assert.equal(foe(s).hp,4979)
  cast(s,'redTurbine');cast(s,'kilnDrone')
  assert.equal(b.drones[1].power,4)
  const hp=foe(s).hp;cast(s,'scrapJet')
  assert.equal(hp-foe(s).hp,6+42+1+4)
  assert.equal(b.status.overheat,3)
  assert.equal(b.drones.length,1)
+})
+
+
+// Общая проверка источников добычи. Старые предметы Стаи проходят через тот же пул.
+const personal={
+ keeper:['towerKey','haloChime','tripleStamp'],
+ chrono:['stormFork','chainCoil','ashVial'],
+ alchemist:['copperStill','viperFang','thornHeart'],
+ mech:['slagTongs','weldMask','flywheel'],
+ pack:['boneWhistle','greenCollar','sunFur']
+}
+const flashes=(events,id)=>events.filter(e=>e.type==='relic'&&e.id===id).length
+const flashed=(s,events,id)=>{
+ assert.equal(flashes(events,id),1,id)
+ assert(s.log.includes('Реликвия · '+RELICS[id].name),id)
+}
+test('У каждого героя ровно три своих обычных реликвии. Чужих предметов, аксессуаров и босс-наград в пуле нет',()=>{
+ for(const [hero,ids] of Object.entries(personal)){
+  const pool=classLoot({hero})
+  assert.deepEqual(pool.filter(id=>RELICS[id].set).sort(),[...ids].sort())
+  for(const id of pool){
+   const item=RELICS[id]
+   assert(!item.starter&&(!item.tier||item.tier==='normal'))
+   if(item.set){
+    assert.equal(item.set,hero)
+    assert.equal(item.tier,'normal')
+    assert.equal(relicLore[id],item.lore)
+    assert(item.lore.length>25)
+    assert(Object.values(CARDS).some(c=>c.hero===hero&&c.build===item.build))
+   }
+  }
+ }
+})
+
+test('Ключ, печать и подвеска учитывают реальное повышение уровня, первый Триплет за ход и снятие щита',()=>{
+ const s=setup('keeper',personal.keeper),b=s.battle
+ b.triplets.strike=2
+ const before=b.energy,fx=cast(s,'strike')
+ flashed(s,fx,'towerKey');flashed(s,fx,'tripleStamp')
+ assert.equal(b.status.tavernLevel,2);assert.equal(b.block,5)
+ assert.equal(b.energy,before)
+ flashed(s,cast(s,'flare'),'haloChime')
+ assert.equal(b.block,9);assert(!b.status.shield)
+ assert.equal(flashes(cast(s,'flare'),'haloChime'),0)
+ b.triplets.strike=2
+ const second=cast(s,'strike')
+ assert.equal(flashes(second,'towerKey')+flashes(second,'tripleStamp'),0)
+ assert.equal(b.status.tavernLevel,3)
+ end(s)
+ flashed(s,cast(s,'tapUp',true),'towerKey')
+ assert.equal(b.status.tavernLevel,6)
+ end(s)
+ b.triplets.strike=2
+ const capped=cast(s,'strike')
+ flashed(s,capped,'tripleStamp')
+ assert.equal(flashes(capped,'towerKey'),0)
+})
+
+test('Камертон усиливает Цепь, кольцо даёт один Блок за ход, а пепел защищает на следующем',()=>{
+ let opening
+ const s=setup('chrono',personal.chrono,fx=>opening=fx),b=s.battle
+ flashed(s,opening,'stormFork')
+ assert.equal(b.status.storm,1)
+ b.chain=2
+ const fx=cast(s,'chronoStrike')
+ flashed(s,fx,'chainCoil')
+ assert.equal(fx.find(e=>e.type==='lightning').value,5)
+ assert.equal(b.block,3)
+ for(let i=0;i<2;i++)flashed(s,cast(s,'discharge'),'ashVial')
+ assert.equal(b.status.delayedGuard,2)
+ assert.equal(flashes(cast(s,'chronoStrike'),'chainCoil'),0)
+ assert.equal(b.block,3)
+ const hp=foe(s).hp
+ end(s)
+ assert.equal(foe(s).hp,hp-1)
+ assert.equal(b.block,10)
+ assert(!b.status.delayedGuard)
+ b.chain=2
+ flashed(s,cast(s,'chronoStrike'),'chainCoil')
+})
+
+test('Перегонник требует Микстуру, Клык проверяет наличие Яда, терновник просыпается на половине здоровья',()=>{
+ const s=setup('alchemist',personal.alchemist),b=s.battle
+ const hand=b.hand.length,block=b.block
+ flashed(s,cast(s,'retort'),'copperStill')
+ assert.equal(b.hand.length,hand+1);assert.equal(b.block,block+4)
+ assert.equal(flashes(drink(s,'caustic'),'copperStill'),0)
+ const spikes=b.status.thorns
+ b.block=100;s.hp=Math.floor(s.maxHp/2)
+ const next=end(s)
+ flashed(s,next,'viperFang');flashed(s,next,'thornHeart')
+ assert.equal(b.block,4);assert.equal(b.status.thorns,spikes+2)
+ delete foe(s).status.poison
+ b.block=100;s.hp=s.maxHp
+ const healthy=end(s)
+ assert.equal(flashes(healthy,'viperFang')+flashes(healthy,'thornHeart'),0)
+})
+
+test('Забрало вызывает импульс после слияния, Клещи проверяют наличие дрона, Маховик срабатывает на первом разряде',()=>{
+ const s=setup('mech',personal.mech),b=deal(s,'moduleFusion')
+ b.drones=[{type:'attack',power:5},{type:'shield',power:3}]
+ const snapshot=structuredClone(s)
+ assert.equal(forecast(s,0)[0].damage,8)
+ assert.match(cardInfo(b.hand[0],s).desc,/Импульс сразу · 8 урона/)
+ assert.deepEqual(s,snapshot)
+ const hp=foe(s).hp
+ flashed(s,use(s),'weldMask')
+ assert.equal(foe(s).hp,hp-8);assert.equal(b.drones[0].power,8)
+ flashed(s,cast(s,'scrapJet'),'slagTongs')
+ assert.equal(b.status.overheat,2);assert.equal(b.block,3)
+ assert.equal(flashes(cast(s,'scrapJet'),'slagTongs'),0)
+ b.drones=[{type:'energy',power:1},{type:'energy',power:1}]
+ flashed(s,cast(s,'sortie'),'flywheel')
+ assert.equal(b.status.nextEnergy,3)
+ end(s)
+ assert.equal(b.energy,6)
+ b.drones=[{type:'shield',power:2},{type:'shield',power:4}]
+ assert.match(cardInfo('moduleFusion',s).desc,/Импульс сразу · 6 Блока/)
+ flashed(s,cast(s,'moduleFusion'),'weldMask')
+ assert.equal(b.block,6)
+})
+
+test('Золотое руно усиливает Перерождение обычного и золотого духа поверх Второй весны',()=>{
+ const s=setup('pack',['sunFur']),b=s.battle
+ cast(s,'secondSpring')
+ const first=cast(s,'feastSpirit')
+ flashed(s,first,'sunFur')
+ assert.equal(first.find(e=>e.type==='rebirth').hp,1+4+2)
+ cast(s,'twinSpirit')
+ assert(b.pack[0].gold)
+ const second=cast(s,'feastSpirit')
+ flashed(s,second,'sunFur')
+ assert.equal(second.find(e=>e.type==='rebirth').hp,1+5)
+ assert.equal(flashes(cast(s,'feastSpirit'),'sunFur'),0)
+ assert.equal(b.pack.length,0)
 })

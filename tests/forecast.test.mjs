@@ -48,6 +48,7 @@ test('Прогноз учитывает баффы, защиту, многокр
  assert.equal(prev.damage,25)
  e.hp=24
  assert(forecast(s,0)[0].lethal)
+ s.potions=['fire']
  const old=structuredClone(s)
  assert.equal(forecast(s,-1,0)[0].damage,0)
  assert.deepEqual(s,old)

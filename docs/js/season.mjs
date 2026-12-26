@@ -1,7 +1,9 @@
+import {CARDS} from './content.mjs'
+
 // Один подарок и одно испытание на весь московский день. Выбор из отдельных
 // потоков исключает пары из двух штрафов и не расходует случайность комнаты.
 const gifts=[
- ['engrave','Золотой час','Классовые карты в стартовой колоде уже улучшены.','star'],
+ ['engrave','Золотой час','Все стартовые карты, кроме базовых атак и защиты, уже улучшены.','star'],
  ['fullHouse','Первый ряд','В начале боя получите Эхо и Божественный щит.','shield'],
  ['orchard','Сад самоцветов','В колоде два Кровавых самоцвета, один из них золотой.','relic'],
  ['mercury','Ртутные часы','В первый ход каждого боя получите 2 дополнительной энергии.','clock'],
@@ -34,7 +36,7 @@ export const rule=(s,id)=>!!s.rules?.includes(id)
 export function applyPacts(s){
  s.rules=rulesFor(s.seed)
  for(const id of s.rules)switch(id){
-  case 'engrave':for(const c of s.deck)if(!['guard','strike'].includes(c.id))c.gold=true;break
+  case 'engrave':for(const c of s.deck)if(CARDS[c.id]?.basic!==true)c.gold=true;break
   case 'orchard':s.deck.push({id:'gem',gold:false},{id:'gem',gold:true});break
   case 'debts':case 'snow':for(let i=0;i<2;i++)s.deck.push({id:id==='snow'?'frostbite':'debt',gold:false});break
   case 'patron':s.gold+=120;break

@@ -65,8 +65,31 @@ async function run(){
    p.setDefaultTimeout(9000)
    p.setDefaultNavigationTimeout(20000)
    await isolate(p)
+   if(intro)await p.addInitScript(()=>{
+    const decoded=window.spriteTiming={loaded:{},first:null}
+    const decode=HTMLImageElement.prototype.decode
+    HTMLImageElement.prototype.decode=async function(){
+     await decode.call(this)
+     const src=this.getAttribute('src')
+     if(/(regina-mascot-v2|pose-[a-z-]+)\.png$/.test(src))decoded.loaded[src]=performance.now()
+    }
+    const observer=new MutationObserver(()=>{
+     const img=document.querySelector('.comic-mascot svg image')
+     if(!img)return
+     decoded.first={src:img.href.baseVal,at:performance.now(),text:!!document.querySelector('.comic-balloon')}
+     observer.disconnect()
+    })
+    observer.observe(document,{subtree:true,childList:true})
+   })
    await p.goto(url)
    await p.waitForSelector('[data-a="skip"]')
+   if(intro){
+    await p.waitForFunction(()=>Object.keys(window.spriteTiming.loaded).length===8)
+    const {loaded,first,requests}=await p.evaluate(()=>({...window.spriteTiming,requests:performance.getEntriesByType('resource').filter(r=>/(regina-mascot-v2|pose-[a-z-]+)\.png$/.test(r.name)).length}))
+    assert(first?.text&&loaded[first.src]<=first.at,'Комикс должен появиться после декодирования нужной позы')
+    assert.equal(requests,8,'Повторная загрузка PNG')
+    console.log('Маскот · холодный старт',JSON.stringify({requests,decoded:loaded[first.src],panel:first.at}))
+   }
    if(!intro)await p.locator('[data-a="skip"]').click()
    return p
   }
@@ -82,6 +105,21 @@ async function run(){
    console.log(name,check.text,JSON.stringify([check.clipped,check.hidden]))
    if(check.clipped.length)failures.push(name+' horizontal overflow')
    await page.screenshot({path:out+'/'+name+'.png'})
+  }
+  const crossroadsOnly=process.argv.includes('--crossroads-only')
+  if(crossroadsOnly||!process.argv.slice(2).some(arg=>arg.endsWith('-only'))){
+   await require('./crossroads.cjs')(open,snap)
+   if(crossroadsOnly){
+    assert.deepEqual(failures,[])
+    console.log('Event choices, class options, specialisation and potion exchanges passed')
+    return
+   }
+  }
+  await require('./identity.cjs')(open,snap)
+  if(process.argv.includes('--identity-only')){
+   assert.deepEqual(failures,[])
+   console.log('Class decks, starters and enemy tempo passed')
+   return
   }
   await require('./builds.cjs')(open,snap)
   if(process.argv.includes('--builds-only')){
@@ -147,7 +185,7 @@ async function run(){
   assert(before.stats.cardsPlayed===1)
   await p.reload();await p.waitForSelector('.battle')
   assert.deepEqual((await read()).run,before)
-  await click('potion:0');await snap('potion');await click('use:0');await snap('potion-forecast');await click('target:0')
+  await click('potion:0');await snap('potion');await click('use:0');await snap('foam-ale')
   const settle=()=>p.waitForFunction(()=>!document.getElementById('game').inert)
   await settle()
   for(let turn=0;turn<35&&await phase(p)==='battle';turn++){

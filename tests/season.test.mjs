@@ -1,10 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {daily,record} from '../docs/js/records.mjs'
-import {createRun,act,available,RELICS,CARDS,HEROES,restAmount,score} from '../docs/js/engine.mjs'
+import {createRun,act,available,canChoose,EVENTS,RELICS,CARDS,HEROES,restAmount,score} from '../docs/js/engine.mjs'
 import {rules,rulesFor,owned,look,styles} from '../docs/js/season.mjs'
 import {migrateLadder,rank,trials,lastFloor} from '../docs/js/limits.mjs'
 import {cardTerms,terms} from '../docs/js/glossary.mjs'
+import {cardArt} from '../docs/js/art.mjs'
+import {cardLore} from '../docs/js/lore.mjs'
+import {storyState,track} from '../docs/js/story.mjs'
 import {scoreFor} from '../docs/js/music.mjs'
 const enter=s=>act(s,{type:'node',id:available(s)[0].id})
 test('Каждый день один подарок и одно испытание. Все двадцать правил встречаются и сохраняются',async()=>{
@@ -30,12 +33,84 @@ test('Каждый день один подарок и одно испытани
    if(id==='mercury')assert(a.battle.energy>=5)
    if(id==='cauldron')assert.equal(a.potions.length,3)
    if(id==='engrave')assert.deepEqual(a.deck.filter(c=>c.gold).map(c=>c.id),
-    HEROES[a.hero].deck.filter(card=>!['strike','guard'].includes(card)))
+    HEROES[a.hero].deck.filter(id=>CARDS[id].basic!==true))
   }
   heroes.add(a.hero)
  }
  assert.equal(seen.size,20);assert.deepEqual(heroes,new Set(['keeper','chrono','alchemist','mech','pack']))
 })
+test('Пять стартовых пар с собственными иллюстрациями, эффектами ★ и записями в Кодексе',()=>{
+ const basics=Object.values(CARDS).filter(c=>c.basic===true)
+ assert.equal(basics.length,10)
+ assert.equal(new Set(basics.map(c=>c.name)).size,10)
+ assert.equal(new Set(basics.map(c=>cardArt(c.id).replaceAll(/av\d+-/g,'av-'))).size,10)
+ for(const hero in HEROES){
+  const pair=basics.filter(c=>c.hero===hero)
+  assert.equal(pair.length,2)
+  const attack=pair.find(c=>c.type==='attack'),defense=pair.find(c=>c.type==='skill')
+  assert.deepEqual(attack.ops,[['hit',6,10]])
+  assert.deepEqual(defense.ops,[['block',5,9]])
+  const s=createRun({hero,seed:'start'})
+  const tale=storyState()
+  track(tale,s)
+  assert.equal(s.deck.length,10)
+  assert(s.deck.every(c=>CARDS[c.id].hero===hero))
+  for(const c of pair){
+   assert(c.token&&c.cost===1&&c.better===1)
+   assert.equal(s.deck.filter(x=>x.id===c.id).length,c===attack||hero!=='pack'?4:3)
+   assert(tale.cards.includes(c.id)&&cardLore[c.id]?.length>16)
+  }
+ }
+ assert.equal(CARDS.strike.hero,'keeper')
+ assert.equal(CARDS.guard.hero,'keeper')
+})
+
+test('Золотой час оставляет базовые карты обычными у всех пяти героев',()=>{
+ const seed=Array.from({length:256},(_,i)=>'engrave-'+i).find(x=>rulesFor(x).includes('engrave'))
+ assert(seed)
+ for(const hero in HEROES){
+  const s=createRun({mode:'daily',hero,seed})
+  for(const c of s.deck.slice(0,10))assert.equal(c.gold,!CARDS[c.id].basic,c.id)
+  assert.equal(s.deck.filter(c=>c.gold).length,hero==='pack'?3:2)
+ }
+})
+
+test('Удаление базовой карты не забирает ★ и особые карты героя, включая старые колоды',()=>{
+ const event=Object.values(EVENTS).find(e=>e.options.some(o=>o.effect==='trim'))
+ const index=event.options.findIndex(o=>o.effect==='trim')
+ for(const hero in HEROES){
+  const ids=Object.values(CARDS).filter(c=>c.basic&&(c.hero===hero||c.hero==='keeper')).map(c=>c.id)
+  for(const id of ids){
+   const s=createRun({hero,seed:'eraser'})
+   s.phase='event';s.event={id:event.id,outcome:null}
+   s.deck=s.deck.filter(c=>!CARDS[c.id].basic)
+   s.deck.push({id,gold:true})
+   assert.equal(canChoose(s,index),false)
+   const keep=structuredClone(s.deck)
+   s.deck.push({id,gold:false})
+   const restored=JSON.parse(JSON.stringify(s))
+   assert.equal(canChoose(restored,index),true)
+   act(restored,{type:'choose',index})
+   assert.deepEqual(restored.deck,keep)
+   assert.deepEqual(restored.event.loot,[{type:'card',id,change:'removed',gold:false}])
+  }
+ }
+})
+
+test('Старая рука за любого героя разыгрывает кружку и крышку с исходными числами',()=>{
+ for(const hero in HEROES){
+  const s=createRun({hero,seed:'before-37'})
+  enter(s)
+  s.battle.enemies=[{id:'goblin',hp:50,maxHp:50,status:{},block:0,step:0,phase:1,scale:1}]
+  s.battle.hand=[{id:'strike',gold:true,uid:0},{id:'guard',gold:false,uid:1}]
+  const restored=JSON.parse(JSON.stringify(s)),b=restored.battle,start=b.block
+  act(restored,{type:'play',index:0,target:0})
+  act(restored,{type:'play',index:0})
+  assert.equal(b.enemies[0].hp,40)
+  assert.equal(b.block,start+5)
+ }
+})
+
 test('Выбор из четырёх аксессуаров сохраняется и не повторяется в одном акте',()=>{
  const seen=new Set()
  for(let n=0;n<15;n++)for(const hero in HEROES){
