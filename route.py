@@ -22,7 +22,7 @@ def _random(seed):
 
 
 @lru_cache(maxsize=384)
-def tower(seed, act):
+def tower(seed, act, ascension=0):
     if act == 4:
         return {'a4f1x2': dict(id='a4f1x2', x=2, y=1, type='boss', next=[])}
     draw = _random(f'{seed}/map/{act}')
@@ -78,4 +78,16 @@ def tower(seed, act):
                                for n in prev for k in n['next']):
                         a['next'].append(b['id'])
         prev = row
+    # В v3 при Возвышении I+ на выбранных этажах сохраняется хотя бы один обычный бой.
+    # Меняем только тип комнаты после генерации, не расходуя числа из потока карты.
+    if ascension >= 1:
+        for y in (8, 10, 13):
+            row = [n for n in nodes.values() if n['y'] == y]
+            regular = next((n for n in row if n['type'] == 'fight'), None)
+            candidate = next((n for n in row if n is not regular and n['type'] != 'elite'), None)
+            if candidate:
+                candidate['type'] = 'elite'
+    if ascension == 15 and act == 3:
+        nodes['a3f15x2']['next'] = ['a3f16x2']
+        nodes['a3f16x2'] = dict(id='a3f16x2', type='boss', x=2, y=16, next=[])
     return nodes

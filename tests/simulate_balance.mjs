@@ -1,24 +1,31 @@
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import {createRun,act,available,canShard,canChoose,canPlay,intent,cardInfo,score,HEROES,CARDS,EVENTS,ENEMIES,RELICS,POTIONS} from '../docs/js/engine.mjs'
+import {enemyTuning,targetIndices,potionOptions,createRun,act,available,canShard,canChoose,canPlay,intent,cardInfo,score,HEROES,CARDS,EVENTS,ENEMIES,RELICS,POTIONS} from '../docs/js/engine.mjs'
 import {createHash} from 'node:crypto'
+import {potionSlots,removable,shardPrice} from '../docs/js/engine.mjs'
 import assert from 'node:assert/strict'
 
 // Видит только открытые пути, нынешнюю руку и намерения. Не использует будущий порядок добора.
 const tier={common:2,rare:4,epic:6,legendary:8}
 const quality={
+  magHammer:6,magPlate:6,reverse:6,north:6,windmill:5,fuse:5,discharge:5,lancet:5,pestle:6,carrier:5,capstan:5,flare:5,
   strike:0,guard:0,lunge:5,slice:4,haymaker:4,dagger:3,read:4,shout:4,parry:5,supper:6,sprint:9,raffle:6,tongs:6,mantle:6,fervor:7,charm:9,
   tray:6,warden:7,stew:7,bubble:9,bash:4,twins:6,retinue:3,goldleaf:5,applause:7,feast:8,banner:7,
   pulse:7,spark:7,cloak:6,delay:5,jolt:6,rift:9,replay:7,stasis:7,lag:7,coil:7,rewind:9,library:7,supernova:7,hour:9,
   thornshot:6,mist:5,syringe:7,vine:4,harvest:8,catalyst:4,pike:5,sting:6,sap:6,shell:5,briar:9,smog:7,distill:8
 }
-const value=c=>(quality[c.id]??tier[CARDS[c.id].rarity])+(c.gold?3:0)
+function value(c,s){
+  const card=CARDS[c.id],build=card.build
+  const support=build&&s?Math.min(1.7,s.deck.filter(x=>CARDS[x.id].build===build).length+s.relics.filter(id=>RELICS[id].build===build).length):0
+  const costOfDuplicate=s&&build?s.deck.filter(x=>x.id===c.id).length*2:0
+  return (quality[c.id]??(build?3+tier[card.rarity]*.6:tier[card.rarity]))+support+(c.gold?3:0)-costOfDuplicate
+}
 const max=(xs,rate)=>xs.reduce((best,x,i)=>{const v=rate(x,i);return v>best.v?{v,x,i}:best},{v:-Infinity,i:-1})
 function pickAction(s){
   const b=s.battle, p=b.status, hp=s.hp
   const living=b.enemies.filter(e=>e.hp)
-  const target=b.enemies.indexOf(max(living,e=>-e.hp-e.block+(intent(s,e).type==='attack'?6:0)).x)
+  const target=b.enemies.indexOf(max(targetIndices(s).map(i=>b.enemies[i]),e=>-e.hp-e.block+(intent(s,e).type==='attack'?6:0)).x)
   const e=b.enemies[target]
   let incoming=0,shield=p.shield||0
   for(const enemy of living){
@@ -29,12 +36,17 @@ function pickAction(s){
   const danger=Math.max(0,incoming-b.block)
   const critical=danger>=hp*.45||hp<s.maxHp*.28
   const pot=s.potions.findIndex(id=>{
+    if(id==='discover'&&b.hand.length===10||id==='reforge'&&!b.hand.length)return false
     if(id==='life')return hp<=s.maxHp-16
     if(id==='frost'||id==='divine')return danger>10||danger>=hp
-    if(id==='fire'||id==='thunder')return critical||s.potions.length===3&&e.hp>=16||b.type==='boss'||id==='thunder'&&living.length>1
-    return (b.type!=='fight'||critical||s.potions.length===3)&&b.turn===1||critical&&e.hp>=18
+    if(id==='fire'||id==='thunder')return critical||s.potions.length===potionSlots(s)&&e.hp>=16||b.type==='boss'||id==='thunder'&&living.length>1
+    return (b.type!=='fight'||critical||s.potions.length===potionSlots(s))&&b.turn===1||critical&&e.hp>=18
   })
-  if(pot>=0)return {type:'potion',index:pot,target}
+  if(pot>=0){
+    const cards=potionOptions(s,pot)
+    const choice=!cards?undefined:s.potions[pot]==='discover'?max(cards,c=>value(c,s)).i:cards.flatMap((c,i)=>!canPlay(s,i)||value(c,s)<3?[i]:[])
+    if(!Array.isArray(choice)||choice.length)return {type:'potion',index:pot,target,choice}
+  }
   const choice=max(b.hand,(c,i)=>{
     if(!canPlay(s,i))return -Infinity
     const info=cardInfo(c,s), cost=info.cost
@@ -69,7 +81,20 @@ function pickAction(s){
         case 'extra':v+=n*14+danger;break
         case 'copy':case 'polish':v+=b.hand.length>1?4*n:0;break
         case 'echo':case 'energy':case 'nextFree':v+=n*8;break
-        default:v+=2
+        case 'reserve':case 'hold':v+=Math.min(n,b.block||4);break
+        case 'rampart':a+=n+b.block;break
+        case 'backflash':case 'resonance':case 'aureole':v+=p.shield?14:6;break
+        case 'flare':v+=p.shield?18:0;break
+        case 'fortune':case 'hallmark':case 'conductor':case 'bloodshot':a+=n+str+3;break
+        case 'botGun':case 'botGuard':case 'botCell':v+=n*8;break
+        case 'magnet':v+=6+Math.min(10,danger)+3*(b.drones||[]).length;break
+        case 'rail':case 'swarmFire':case 'arcWelder':a+=n+str+(b.drones||[]).length*3;break
+        case 'sortie':v+=6*(b.drones||[]).length;break
+        case 'salvage':v+=b.discard.length?10:0;break
+        case 'price':v-=s.hp<=n?500:n*1.5;break
+        case 'enrich':case 'prism':case 'crystal':v+=8;break
+        case 'sift':case 'flux':case 'wisp':case 'ashWard':v+=b.exhaust.length?7:4;break
+        default:v+=info.type==='power'?7:4
       }
     }
     const dmg=Math.floor(a*(p.weak?.75:1)*(e.status.vuln?1.5:1))
@@ -87,25 +112,29 @@ function pickAction(s){
 export function decide(s){
   switch(s.phase){
     case 'battle':return pickAction(s)
+    case 'accessory':return {type:'accessory',index:max(s.accessory.options,id=>{
+      const r=RELICS[id]
+      return s.deck.filter(c=>CARDS[c.id].build===r.build).length+Number(r.set===s.hero)+Number(['trinity','sundial','porcupine','metronome','spores','paladin'].includes(id))
+    }).i}
     case 'map':{
       const path=max(available(s),node=>({boss:10,rest:s.hp<s.maxHp*.73?8:4,event:5,elite:s.hp>s.maxHp*.7?6:1,shop:s.gold>=105?7:2,fight:3}[node.type]))
       return {type:'node',id:path.x.id}
     }
     case 'reward':{
-      const c=max(s.reward.cards,c=>value(c))
+      const c=max(s.reward.cards,c=>value(c,s))
       return c.v>=Math.min(9,4+Math.floor(Math.max(0,s.deck.length-10)/3))?{type:'take',index:c.i}:{type:'leave'}
     }
     case 'rest':{
-      const c=max(s.deck,c=>c.gold?-Infinity:value(c))
+      const c=max(s.deck,c=>c.gold?-Infinity:value(c,s))
       return s.hp<s.maxHp*.66||c.i<0?{type:'rest'}:{type:'forge',index:c.i}
     }
     case 'shop':{
-      const bad=s.deck.findIndex(c=>['status','curse'].includes(CARDS[c.id].type)&&!c.gold)
+      const bad=s.deck.findIndex(c=>removable(c)&&['status','curse'].includes(CARDS[c.id].type)&&!c.gold)
       const afford=s.shop.removal!==null&&s.gold>=s.shop.removal&&s.deck.length>7
       if(afford&&bad>=0)return {type:'remove',index:bad}
       const item=max(s.shop.items,c=>{
         if(c.price>s.gold||c.sold)return -Infinity
-        if(c.type==='card')return value(c)-5
+        if(c.type==='card')return value(c,s)-5
         if(c.type==='relic')return ['die','purse','clover','pillow','flute','coin'].includes(c.id)?0:4
         return s.potions.length<2&&s.gold>=55?.5:0
       })
@@ -135,7 +164,7 @@ export function decideSecret(s){
   if(s.phase==='map'&&s.act<=3){
     const paths=available(s)
     const shop=paths.find(n=>n.type==='shop')
-    if(shop&&!s.shards.includes('shop')&&s.gold>=60)return {type:'node',id:shop.id}
+    if(shop&&!s.shards.includes('shop')&&s.gold>=shardPrice(s))return {type:'node',id:shop.id}
     const elite=paths.find(n=>n.type==='elite')
     if(elite&&canShard(s,'elite')&&(s.act===3||s.act===2&&s.hp>=s.maxHp*.7||s.floor>=9&&s.hp>=s.maxHp*.85)){
       return {type:'node',id:elite.id,empowered:true}
@@ -148,7 +177,7 @@ export function decideSecret(s){
 
 export function simulateSecret(count=200,base=2000){
   const summary={runs:0,reached:0,trueWins:0,regularWins:0,actions:0,fights:0,seedOffset:base,heroes:{}}
-  for(const hero in HEROES){
+  for(const hero of process.env.SIM_HERO?[process.env.SIM_HERO]:Object.keys(HEROES)){
     const trial={runs:count,reached:0,trueWins:0,regularWins:0,firstTrueSeed:null}
     for(let i=0;i<count;i++){
       const seed=createHash('sha256').update('tavern-test-'+(base+i)).digest('hex')
@@ -185,7 +214,7 @@ export function simulateSecret(count=200,base=2000){
 
 function verify(s){
   assert(Number.isInteger(s.hp)&&s.hp>=0&&s.hp<=s.maxHp)
-  assert(Number.isInteger(s.gold)&&s.gold>=0&&s.potions.length<=3)
+  assert(Number.isInteger(s.gold)&&s.gold>=0&&s.potions.length<=potionSlots(s))
   assert(Number.isFinite(score(s)))
   if(s.battle){
     const b=s.battle
@@ -200,22 +229,45 @@ function verify(s){
   }
 }
 if(import.meta.url===pathToFileURL(process.argv[1]||'.').href){
+if(process.argv[2]&&process.env.TUNE)Object.assign(enemyTuning,JSON.parse(process.env.TUNE))
 function simulate(N,base){
 assert(Number.isInteger(N)&&N>0&&Number.isInteger(base))
-const batch={}
-for(const hero in HEROES){
+const batch={},cards={},bosses={},potions={},relics={},events={},enemies={}
+const count=(obj,id)=>obj[id]=(obj[id]||0)+1
+for(const hero of process.env.SIM_HERO?[process.env.SIM_HERO]:Object.keys(HEROES)){
   const t={runs:N,wins:0,fights:0,actions:0,deathAct:[0,0,0],bossLoss:[0,0,0],floor:0,causes:{}}
   for(let i=0;i<N;i++){
     const seed=createHash('sha256').update('tavern-test-'+(base+i)).digest('hex')
-    const s=createRun({runId:String(i),seed,date:'2026-01-01',hero,mode:'normal'})
+    const s=createRun({runId:String(i),seed,date:'2026-01-01',hero,mode:'normal',unlocks:i%2?[hero]:[]})
     let n=0
     while(s.phase!=='result'){
       assert(++n<=5500,JSON.stringify([hero,i,s.phase,s.floor]))
       const action=decide(s)
+      if(s.phase==='reward')for(const [idx,c] of s.reward.cards.entries()){
+        const stat=cards[c.id]??={offered:0,picked:0,runs:0,wins:0}
+        stat.offered++;if(idx===action.index&&action.type==='take')stat.picked++
+      }
+      if(action.type==='potion')count(potions,s.potions[action.index])
+      if(action.type==='choose'){
+        count(events,s.event.id)
+        const pact=EVENTS[s.event.id].options.findIndex(o=>o.effect?.includes('bossgift'))
+        if(pact>=0&&canChoose(s,pact))action.index=pact
+      }
+      const wasFight=s.phase==='battle',wasBoss=s.battle?.type==='boss'
       const enemy=s.battle?.enemies[0].id
       act(s,action)
       verify(s)
+      if(!wasFight&&s.battle)for(const e of s.battle.enemies)count(enemies,e.id)
+      if(wasBoss&&s.phase!=='battle'){
+        const encounter=bosses[enemy]??={fights:0,kills:0}
+        encounter.fights++;if(!s.won&&s.phase==='result')encounter.kills++
+      }
       if(!s.won&&s.phase==='result')t.causes[enemy]=(t.causes[enemy]||0)+1
+    }
+    for(const id of s.relics)count(relics,id)
+    for(const id of new Set(s.deck.map(c=>c.id))){
+      const stat=cards[id]??={offered:0,picked:0,runs:0,wins:0}
+      stat.runs++;if(s.won)stat.wins++
     }
     if(s.won){t.wins++;assert.equal(s.totalFloor,45)}
     else{t.deathAct[s.act-1]++;if(s.floor===15)t.bossLoss[s.act-1]++}
@@ -229,22 +281,42 @@ for(const hero in HEROES){
 const total=Object.values(batch).reduce((out,t)=>{for(const k of Object.keys(out))out[k]+=t[k];return out},{runs:0,wins:0,fights:0,actions:0})
 total.winrate=(100*total.wins/total.runs).toFixed(2)+'%'
 console.log(JSON.stringify(total))
-return {runsPerClass:N,seedOffset:base,heroes:batch,total}
+for(const v of Object.values(cards)){
+  v.pickRate=v.offered?+(100*v.picked/v.offered).toFixed(2):null
+  v.winRate=v.runs?+(100*v.wins/v.runs).toFixed(2):null
 }
-const checks=spawnSync(process.execPath,['--test',fileURLToPath(new URL('./engine.test.mjs',import.meta.url))],{encoding:'utf8'})
+return {runsPerClass:N,seedOffset:base,heroes:batch,total,cards,bosses,potions,relics,events,enemies}
+}
+if(process.argv[2]){
+  const pilot=simulate(+process.argv[2],+(process.argv[3]||0));if(process.argv[4])writeFileSync(process.argv[4],JSON.stringify(pilot));
+}else{
+const checks=spawnSync(process.execPath,['--test',...['engine','arsenal','season','foes'].map(name=>fileURLToPath(new URL('./'+name+'.test.mjs',import.meta.url)))],{encoding:'utf8'})
 if(checks.status!==0)throw new Error(checks.error?.message||checks.stdout+checks.stderr)
 const report={
   mode:'normal',ascension:0,seed:'SHA256(tavern-test-<integer index>)',
   policy:'Scripted heuristic. No hidden information or search of future outcomes.',
   engineTests:'passed',coverage:{cards:Object.keys(CARDS).length,variants:Object.keys(CARDS).length*2,enemies:Object.keys(ENEMIES).length,relics:Object.keys(RELICS).length,potions:Object.keys(POTIONS).length,events:Object.keys(EVENTS).length},
-  primary:simulate(Number(process.argv[2]||300),Number(process.argv[3]||0))
+  primary:simulate(500,0)
 }
-if(!process.argv[2]){
+{
   report.holdout=simulate(500,1000)
   report.secret=simulateSecret()
+  const records=[report.primary,report.holdout]
+  for(const kind of ['relics','potions','enemies','events']){
+    const seen=new Set(records.flatMap(r=>Object.keys(r[kind])))
+    if(kind==='enemies'&&report.secret.reached)seen.add('archon')
+    report.coverage[kind+'Seen']=seen.size
+    assert.equal(seen.size,report.coverage[kind],kind)
+  }
+  for(const hero in HEROES){
+    const t=records.map(r=>r.heroes[hero])
+    const average=t.reduce((n,v)=>n+v.wins,0)/t.reduce((n,v)=>n+v.runs,0)
+    assert(average>=.36&&average<=.44,hero+' '+average)
+  }
   for(const t of Object.values(report.secret.heroes))assert(t.trueWins>0)
   console.log('Archon',JSON.stringify(report.secret))
   writeFileSync(new URL('./balance.json',import.meta.url),JSON.stringify(report,null,2)+'\n')
+}
 }
 
 }

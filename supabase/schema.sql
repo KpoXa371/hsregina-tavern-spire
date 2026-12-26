@@ -23,6 +23,12 @@ create table if not exists public.players (
   created_at timestamptz not null default now()
 );
 
+-- Профиль хранит достижения независимо от срока жизни строки в журнале.
+-- Старые рекорды остаются в таблице даже после обновления клиента.
+alter table public.players add column if not exists peak boolean not null default false;
+alter table public.players add column if not exists hero_ascension jsonb not null
+  default '{"keeper":0,"chrono":0,"alchemist":0,"mech":0}'::jsonb;
+
 -- Только итоговые счётчики. Ключ установки, исходный Telegram ID, initData и состояние боя не хранятся.
 create table if not exists private.spire_runs (
   player_id bigint not null references public.players(player_id) on delete cascade,
@@ -30,12 +36,21 @@ create table if not exists private.spire_runs (
   payload_hash bytea not null,
   finished_at timestamptz not null,
   mode text not null check (mode in ('normal','daily')),
-  hero text not null check (hero in ('keeper','chrono','alchemist')),
-  floor smallint not null check (floor between 0 and 46),
+  hero text not null check (hero in ('keeper','chrono','alchemist','mech')),
+  floor smallint not null check (floor between 0 and 47),
   win boolean not null,
-  score integer not null check (score between 0 and 12500),
+  score integer not null check (score between 0 and 32500),
   primary key (player_id,run_id)
 );
+-- Расширяем ограничение и при повторной установке поверх v2.
+alter table private.spire_runs drop constraint if exists spire_runs_hero_check;
+alter table private.spire_runs add constraint spire_runs_hero_check check (hero in ('keeper','chrono','alchemist','mech'));
+alter table private.spire_runs drop constraint if exists spire_runs_floor_check;
+alter table private.spire_runs add constraint spire_runs_floor_check check (floor between 0 and 47);
+alter table private.spire_runs drop constraint if exists spire_runs_score_check;
+alter table private.spire_runs add constraint spire_runs_score_check check (score between 0 and 32500);
+alter table private.spire_runs add column if not exists ascension smallint not null default 0
+  check (ascension between 0 and 15);
 create index if not exists spire_runs_finished on private.spire_runs(finished_at);
 create index if not exists spire_runs_recent on private.spire_runs(player_id,finished_at desc);
 
@@ -49,6 +64,8 @@ create table if not exists public.daily_leaderboard (
   finished_at timestamptz not null,
   primary key (run_date,player_id)
 );
+alter table public.daily_leaderboard add column if not exists ascension smallint not null default 0
+  check (ascension = 0);
 create index if not exists daily_spire_top on public.daily_leaderboard(run_date,score desc,finished_at,player_id);
 create index if not exists daily_spire_player on public.daily_leaderboard(player_id);
 
@@ -60,6 +77,8 @@ create table if not exists public.alltime_leaderboard (
   score integer not null,
   finished_at timestamptz not null
 );
+alter table public.alltime_leaderboard add column if not exists ascension smallint not null default 0
+  check (ascension between 0 and 15);
 create index if not exists hall_spire_top on public.alltime_leaderboard(score desc,finished_at,player_id);
 
 create table if not exists private.spire_limits (
@@ -132,6 +151,9 @@ declare
   v_hero_index int;
   v_stats jsonb := p_run->'stats';
   v_level int;
+  v_regular_floor int;
+  v_regular_bosses int;
+  v_boss_rooms int;
   v_act int;
   v_floor int;
   v_win boolean;
@@ -156,7 +178,7 @@ begin
     or jsonb_typeof(p_run->'runId') is distinct from 'string'
     or (p_run->>'runId') !~ '^[0-9a-fA-F]{8}([0-9a-fA-F]{24}|-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$'
     or v_mode is null or v_mode not in ('daily','normal')
-    or v_hero is null or v_hero not in ('keeper','chrono','alchemist')
+    or v_hero is null or v_hero not in ('keeper','chrono','alchemist','mech')
     or jsonb_typeof(p_run->'seed') is distinct from 'string' or v_seed !~ '^[0-9a-f]{64}$' then
     raise sqlstate 'PT400' using message='Некорректные данные забега.';
   end if;
@@ -174,12 +196,20 @@ begin
   end if;
   v_started := private.spire_number(p_run,'startedAt',1000000000000,9999999999999);
   v_date := (to_timestamp(v_started/1000.0) at time zone 'Europe/Moscow')::date;
-  v_level := private.spire_number(p_run,'ascension',0,5);
+  v_level := private.spire_number(p_run,'ascension',0,15);
+  -- На XV в конце цитадели есть вторая комната босса, и лишь затем путь к Архонту.
+  v_regular_floor := 45+(v_level=15)::int;
+  v_regular_bosses := 3+(v_level=15)::int;
   v_act := private.spire_number(p_run,'act',1,4);
-  v_floor := private.spire_number(p_run,'totalFloor',15*(v_act-1),least(46,15*v_act));
+  v_floor := private.spire_number(p_run,'totalFloor',
+    case when v_act=4 then v_regular_floor else 15*(v_act-1) end,
+    case v_act when 4 then v_regular_floor+1 when 3 then v_regular_floor else 15*v_act end);
+  v_boss_rooms := least(3,v_floor/15)+greatest(0,v_floor-45);
   v_fights := private.spire_number(v_stats,'fights',0,v_floor);
   v_elites := private.spire_number(v_stats,'elites',0,v_fights);
-  v_bosses := private.spire_number(v_stats,'bosses',v_act-1,v_floor/15+(v_floor=46)::int);
+  v_bosses := private.spire_number(v_stats,'bosses',
+    case when v_act=4 then v_regular_bosses when v_floor=46 then 3 else v_act-1 end,
+    v_boss_rooms);
   v_perfect := private.spire_number(v_stats,'perfect',0,v_fights);
 
   if (p_run->>'date') is distinct from to_char(v_date,'YYYY-MM-DD')
@@ -193,39 +223,42 @@ begin
   if v_mode='daily' then
     v_daily := extensions.digest(to_char(v_date,'YYYY-MM-DD'),'sha256');
     v_hero_index := 1 + ((get_byte(v_daily,0)::bigint*16777216 +
-      get_byte(v_daily,1)*65536 + get_byte(v_daily,2)*256 + get_byte(v_daily,3)) % 3)::integer;
+      get_byte(v_daily,1)*65536 + get_byte(v_daily,2)*256 + get_byte(v_daily,3)) % 4)::integer;
     if v_date < v_today-1 or v_level<>0 or v_seed<>encode(v_daily,'hex')
-      or v_hero<>(array['keeper','chrono','alchemist'])[v_hero_index] then
+      or v_hero<>(array['keeper','chrono','alchemist','mech'])[v_hero_index] then
       raise sqlstate 'PT400' using message='Неверный сид, дата, герой или Возвышение забега дня.';
     end if;
   end if;
 
   -- Первый этаж акта всегда боевой, 14-й всегда привал. Элиты возможны только на этажах 5–13.
-  if v_fights < v_elites + v_bosses + (v_floor+13)/15
-     or v_fights > v_floor - (v_floor+1)/15 - (v_floor/15+(v_floor=46)::int-v_bosses)
+  if v_fights < v_elites + v_bosses + least(3,(v_floor+13)/15)
+     or v_fights > v_floor - (v_floor+1)/15 - (v_boss_rooms-v_bosses)
      or v_elites > (v_floor/15)*9 + greatest(0,least(9,v_floor%15-4))
      or ((v_shards ? 'elite') and v_elites<1)
      or (v_shards ? 'shop')::int + (v_shards ? 'rest')::int > v_floor-v_fights
      or (v_act=4 and v_shard_count<>3)
-     or (v_act=3 and v_bosses=3 and v_shard_count=3)
-     or v_true is distinct from (v_act=4 and v_floor=46 and v_bosses=4)
-     or v_win is distinct from ((v_bosses=3 and v_floor=45 and v_act=3) or v_true) then
+     or (v_act=3 and v_bosses=v_regular_bosses and v_shard_count=3)
+     or v_true is distinct from (v_act=4 and v_floor=v_regular_floor+1 and v_bosses=v_regular_bosses+1)
+     or v_win is distinct from ((v_bosses=v_regular_bosses and v_floor=v_regular_floor and v_act=3) or v_true) then
     raise sqlstate 'PT400' using message='Статистика боёв не соответствует пройденным этажам.';
   end if;
   v_score := ((v_floor*50 + v_fights*20 + v_elites*70 + v_bosses*200 +
-               v_perfect*30 + case when v_win then 1000 else 0 end) * (10+v_level))/10;
-  if private.spire_number(p_run,'score',0,12500) <> v_score then
+               v_perfect*30 + case when v_win then 1000 else 0 end) * (100+10*v_level))/100;
+  if private.spire_number(p_run,'score',0,32500) <> v_score then
     raise sqlstate 'PT400' using message='Счёт не совпадает с пересчётом на сервере.';
   end if;
 
   v_name := case
     when p_verified and p_username ~ '^[A-Za-z0-9_]{1,32}$' then '@'||p_username
-    when p_verified and p_username ~ '^[А-Яа-яЁёA-Za-z0-9_ -]{2,26}$'
-         and p_username !~* '(https?|t\.me|\.ru|\.com|www\.)' then btrim(p_username)
+    when p_verified and left(p_username,1)=':' and char_length(p_username) between 2 and 41
+         and p_username !~ '[[:cntrl:]<>]' then substr(p_username,2)
     when p_verified then 'Странник '||substr(encode(v_fingerprint,'hex'),1,8)
-    when (p_run->>'playerName') ~ '^@[A-Za-z0-9_]{2,32}$' then p_run->>'playerName'
-    when (p_run->>'playerName') ~ '^[А-Яа-яЁёA-Za-z0-9_ -]{2,26}$'
-         and (p_run->>'playerName') !~* '(https?|t\.me|\.ru|\.com|www\.|гость)' then btrim(p_run->>'playerName')
+    -- В открытом RPC это только подпись строки. Прав и статуса проверки она не даёт.
+    when jsonb_typeof(p_run->'displayName')='string'
+         and char_length(btrim(p_run->>'displayName')) between 1 and 40
+         and (p_run->>'displayName') !~ '[[:cntrl:]<>]'
+         and (p_run->>'displayName') !~ U&'[\200B-\200F\2028-\202E\2060-\206F\FEFF]'
+      then btrim(p_run->>'displayName')
     else 'Гость '||substr(encode(v_fingerprint,'hex'),1,8) end;
   v_hash := extensions.digest(p_run::text,'sha256');
   insert into public.players(fingerprint,nickname,verified) values(v_fingerprint,v_name,p_verified)
@@ -257,9 +290,14 @@ begin
       (select ctid from private.spire_runs where finished_at<v_now-interval '35 days' limit 1000);
   end if;
 
-  insert into private.spire_runs(player_id,run_id,payload_hash,finished_at,mode,hero,floor,win,score)
-    values(v_player,v_run,v_hash,v_now,v_mode,v_hero,v_floor,v_win,v_score);
+  insert into private.spire_runs(player_id,run_id,payload_hash,finished_at,mode,hero,floor,win,score,ascension)
+    values(v_player,v_run,v_hash,v_now,v_mode,v_hero,v_floor,v_win,v_score,v_level);
   update public.players set nickname=v_name, last_result_at=v_now, true_ending=true_ending or v_true,
+    peak=peak or (v_win and v_level=15),
+    hero_ascension=case when v_win and v_mode='normal'
+      then jsonb_set(hero_ascension,array[v_hero],
+        to_jsonb(greatest((hero_ascension->>v_hero)::int,least(15,v_level+1))))
+      else hero_ascension end,
     runs=runs+1,wins=wins+case when v_win then 1 else 0 end where player_id=v_player;
   if v_mode='daily' then
     insert into public.daily_leaderboard as best(run_date,player_id,hero,floor,win,score,finished_at)
@@ -268,9 +306,9 @@ begin
       hero=excluded.hero,floor=excluded.floor,win=excluded.win,score=excluded.score,finished_at=excluded.finished_at
     where excluded.score>best.score;
   end if;
-  insert into public.alltime_leaderboard as best(player_id,hero,floor,win,score,finished_at)
-    values(v_player,v_hero,v_floor,v_win,v_score,v_now)
-  on conflict(player_id) do update set hero=excluded.hero,floor=excluded.floor,
+  insert into public.alltime_leaderboard as best(player_id,hero,floor,win,score,finished_at,ascension)
+    values(v_player,v_hero,v_floor,v_win,v_score,v_now,v_level)
+  on conflict(player_id) do update set hero=excluded.hero,floor=excluded.floor,ascension=excluded.ascension,
     win=excluded.win,score=excluded.score,finished_at=excluded.finished_at
   where excluded.score>best.score;
   return jsonb_build_object('ok',true,'score',v_score,'duplicate',false,'verified',p_verified);
@@ -293,25 +331,26 @@ begin
     v_fingerprint := private.spire_fingerprint(p_player_key,p_verified);
   end if;
   with weekly as (
-    select distinct on (r.player_id) r.player_id,r.hero,r.floor,r.win,r.score,r.finished_at
+    select distinct on (r.player_id) r.player_id,r.hero,r.floor,r.win,r.score,r.finished_at,r.ascension
     from private.spire_runs r
     where p_period='week' and r.finished_at>=v_monday
     order by r.player_id,r.score desc,r.finished_at,r.run_id
   ), candidates as (
-    select player_id,hero,floor,win,score,finished_at from public.daily_leaderboard
+    select player_id,hero,floor,win,score,finished_at,ascension from public.daily_leaderboard
       where p_period='day' and run_date=v_today
     union all
-    select player_id,hero,floor,win,score,finished_at from public.alltime_leaderboard where p_period='all'
+    select player_id,hero,floor,win,score,finished_at,ascension from public.alltime_leaderboard where p_period='all'
     union all
-    select player_id,hero,floor,win,score,finished_at from weekly
+    select player_id,hero,floor,win,score,finished_at,ascension from weekly
   ), top_list as (
-    select c.*,p.nickname,p.verified,p.true_ending,coalesce(p.fingerprint=v_fingerprint,false) as me
+    select c.*,p.nickname,p.verified,p.true_ending,p.peak,coalesce(p.fingerprint=v_fingerprint,false) as me
     from candidates c join public.players p using(player_id)
     where not v_only or p.verified
     order by c.score desc,c.finished_at,c.player_id limit 50
   )
   select coalesce(jsonb_agg(jsonb_build_object(
-      'name',nickname,'hero',hero,'floor',floor,'win',win,'score',score,'me',me,'verified',verified,'crown',true_ending
+      'name',nickname,'hero',hero,'floor',floor,'win',win,'score',score,'me',me,'verified',verified,
+      'crown',true_ending,'peak',peak,'ascension',ascension
     ) order by score desc,finished_at,player_id),'[]'::jsonb)
   into v_items from top_list;
   return jsonb_build_object('date',to_char(v_today,'YYYY-MM-DD'),'items',v_items);

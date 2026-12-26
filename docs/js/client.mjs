@@ -1,35 +1,30 @@
 import {SUPABASE_URL,SUPABASE_ANON_KEY,VERIFY_TELEGRAM} from './config.js'
 import {hasCloud,readCloud,writeCloud} from './cloud.mjs'
-import {remote,summary,moscowDay,daily,record,localTop} from './records.mjs'
+import {remote,summary,moscowDay,daily,record,localTop,playerName} from './records.mjs'
+import {migrateLadder} from './limits.mjs'
 import {score} from './engine.mjs'
 export {telegram,buzz,nav} from './telegram.mjs'
 export {account,persist,restore,save,start,top,syncLabel,refreshDay,board}
 
 const tg=window.Telegram?.WebApp
 const board=remote({url:SUPABASE_URL,key:SUPABASE_ANON_KEY,verify:VERIFY_TELEGRAM},tg?.initData)
-const tgUser=tg?.initData?tg.initDataUnsafe?.user:null
-const user=tgUser?.id
+const user=tg?.initDataUnsafe?.user?.id
+const nickname=playerName(user?tg.initDataUnsafe.user:null)
 const key='spire.game.v2.'+(user?'tg.'+user:'guest')
-function cleanTelegramName(u){
- if(!u)return 'Гость'
- if(typeof u.username==='string'&&/^[A-Za-z0-9_]{2,32}$/.test(u.username))return '@'+u.username
- const raw=String(u.first_name||'').replace(/[^\p{L}\p{N}_ -]/gu,'').replace(/\s+/g,' ').trim().slice(0,24)
- return raw.length>=2?raw:'Странник Таверны'
-}
 const randomHex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('')
 const badges={
  trueEnd:'По ту сторону броска',first:'Первый тост',elite:'Не по зубам',clean:'Без царапин',boss:'Этажом выше',
- gold:'Всё блестит',collector:'Полная стойка',daily:'На связи',win:'Топ-1!',trio:'Золотой триплет',summit:'Выше звёзд'
+ gold:'Всё блестит',collector:'Полная стойка',daily:'На связи',win:'Топ-1!',trio:'Золотой триплет',squad:'За одним столом',summit:'Выше звёзд',peak:'Вершина Шпиля'
 }
 const challenges={
  trueEnd:'Разбить Печать и победить Архонта',first:'Завершить первый поход',elite:'Победить элиту',clean:'Трижды победить без потери здоровья за один забег',
  boss:'Одолеть первого босса',gold:'Закончить забег с пятью золотыми картами',collector:'Собрать десять реликвий за забег',
- daily:'Завершить забег дня',win:'Покорить Шпиль',trio:'Победить каждым из трёх героев',summit:'Победить на Возвышении V'
+ daily:'Завершить забег дня',win:'Покорить Шпиль',trio:'Победить тремя разными героями',squad:'Победить всеми четырьмя героями',summit:'Победить на Возвышении V',peak:'Победить на Возвышении XV'
 }
 const account={
  version:2,revision:0,updatedAt:0,playerKey:randomHex(32),guest:!user,
  run:null,history:[],queue:[],unlocked:[],profile:{
-  name:cleanTelegramName(tgUser),runs:0,wins:0,best:0,ascension:0,unlocks:[],cards:[],achievements:[],badges,challenges
+  name:nickname,runs:0,wins:0,best:0,ascension:0,unlocks:[],cards:[],achievements:[],badges,challenges
  }
 }
 let message=()=>{},refresh=()=>{},cloudTimer,retryTimer,writing=false,sending=false,readyForCloud=false,blocked=false,localOK=true,synced=-1
@@ -41,9 +36,7 @@ function adopt(v){
  Object.assign(account,v)
  account.profile.badges=badges;account.profile.challenges=challenges
  account.guest=!user
- if(tgUser&&(!account.profile.name||account.profile.name==='Гость'||account.profile.name==='Странник Таверны')){
-  account.profile.name=cleanTelegramName(tgUser)
- }
+ account.profile.name=nickname
 }
 function newer(a,b){return a.revision>b.revision||a.revision===b.revision&&a.updatedAt>b.updatedAt}
 function cache(){
@@ -125,7 +118,7 @@ async function sendScores(){
 }
 async function refreshDay(){
  const date=moscowDay()
- if(account.date!==date||!account.dailySeed)Object.assign(account,await daily(date))
+ Object.assign(account,await daily(date))
 }
 async function restore(warn,changed){
  message=warn;refresh=changed
@@ -133,6 +126,7 @@ async function restore(warn,changed){
  if(hasCloud()){
   try{await recoverCloud()}catch{message('Telegram CloudStorage недоступно. Загружено локальное сохранение.')}
  }
+ migrateLadder(account.profile)
  await refreshDay()
  cache()
  if(hasCloud()&&readyForCloud&&account.revision!==synced&&account.revision>0)void sendCloud()
@@ -140,6 +134,7 @@ async function restore(warn,changed){
 }
 async function start({mode,hero,ascension}){
  if(blocked)throw Object.assign(new Error('Перезагрузите игру для синхронизации.'),{status:409})
+ if(mode==='normal'&&(!Number.isInteger(ascension)||ascension<0||ascension>account.profile.heroAscension[hero]))throw Error('Возвышение пока закрыто')
  const startedAt=Date.now(),date=moscowDay(startedAt)
  if(mode==='daily'){
   Object.assign(account,await daily(date))
@@ -154,13 +149,15 @@ function save(run){
   const points=score(run),time=Date.now()
   account.unlocked=record(account.profile,run,points)
   const item={runId:run.runId,hero:run.hero,name:account.profile.name,mode:run.mode,
-   crown:!!run.trueEnding,score:points,win:run.won,floor:run.totalFloor,date:run.mode==='daily'?run.date:moscowDay(time),time,me:true}
+   peak:account.profile.achievements.includes('peak'),ascension:run.ascension,crown:!!run.trueEnding,score:points,win:run.won,floor:run.totalFloor,date:run.mode==='daily'?run.date:moscowDay(time),time,me:true}
   account.history.unshift(item)
   // Храним последние походы и лучшие 50 результатов для каждого периода.
   const retain=new Set(['all','day','week'].flatMap(p=>localTop(account.history,p).items.map(v=>v.runId)))
   account.history=account.history.filter((v,i)=>i<100||retain.has(v.runId))
   if(board.canSubmit){
-   account.queue.push(summary(run,points,account.profile.name))
+   const result=summary(run,points)
+   if(user&&!VERIFY_TELEGRAM)result.displayName=nickname
+   account.queue.push(result)
    if(account.queue.length>50)account.queue.shift()
   }
  }
@@ -175,7 +172,8 @@ async function top(period,personal=false){
   }catch{message('Общий рейтинг недоступен. Показываю личные результаты.')}
  }
  const local=localTop(account.history,period)
- if(account.profile.achievements.includes('trueEnd'))local.items=local.items.map(v=>({...v,crown:true}))
+ const crown=account.profile.achievements.includes('trueEnd')
+ local.items=local.items.map(v=>({...v,name:nickname,peak:account.profile.achievements.includes('peak')||v.peak,crown:crown||v.crown}))
  return local
 }
 function flush(){void sendCloud();void sendScores()}

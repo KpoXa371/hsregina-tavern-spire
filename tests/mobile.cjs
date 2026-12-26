@@ -4,6 +4,32 @@ const {chromium}=require('playwright')
 const fs=require('node:fs')
 const assert=require('node:assert/strict')
 const url=process.env.APP_URL||'http://localhost:8790'
+const mascotScreens={
+ prologue:'.comic-mascot',prologue2:'.comic-mascot',prologue3:'.comic-mascot',
+ map:'.mapfoot',shop:'.counter-shop',shop340:'.counter-shop','shop-after':'.counter-shop','mini-mascot':'.bfx-face',
+ reward:'.counter-reward',event:'.counter-event',rest:'.camp-lines',
+ result:'.outcome-pose',crowned:'.outcome-pose','summit-win':'.outcome-pose'
+}
+async function checkMascot(page,name){
+ const container=mascotScreens[name]
+ if(!container)return
+ const data=await page.locator(container+' svg image').evaluateAll(async images=>Promise.all(images.map(async image=>{
+  // Проверяем декодирование встроенного спрайта и преобразования всех его предков.
+  if(typeof image.decode==='function')await image.decode()
+  else{
+   const source=new Image()
+   source.src=image.href.baseVal
+   await source.decode()
+  }
+  const {a,b,c,d}=image.getScreenCTM()
+  const sx=Math.hypot(a,b),sy=Math.hypot(c,d)
+  return {src:image.href.baseVal,ratio:sx/sy,skew:(a*c+b*d)/(sx*sy),area:a*d-b*c}
+ })))
+ assert.equal(data.length,1,'Спрайт Маскота · '+name)
+ const {src,ratio,skew,area}=data[0]
+ assert.match(src,/^\.\/assets\/(regina-mascot-v2|pose-[a-z-]+)\.png$/,name)
+ assert(area>0&&Math.abs(ratio-1)<.001&&Math.abs(skew)<.001,'Искажён силуэт · '+name+' · '+src)
+}
 // Для готового к публикации репозитория не отправляем результаты автотеста в реальный топ.
 async function isolate(page){
  await page.route('**/*',async route=>{
@@ -22,6 +48,10 @@ async function isolate(page){
 const out=process.env.SPIRE_SHOTS||'.tmp'
 fs.mkdirSync(out,{recursive:true})
 const executablePath=process.env.CHROME_PATH||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync)
+async function toChoices(p){
+  for(let i=0;i<6&&!await p.locator('[data-a^="reply:"]').count();i++)await p.locator('[data-a="advance"]').tap()
+  await p.waitForSelector('[data-a^="reply:"]')
+}
 async function run(){
  const browser=await chromium.launch({executablePath,headless:true})
  const failures=[]
@@ -32,7 +62,8 @@ async function run(){
    p.on('pageerror',err=>failures.push(err.stack))
    p.on('console',m=>{if(['warning','error'].includes(m.type()))failures.push(m.type()+': '+m.text().slice(0,200))})
    p.on('response',async r=>{if(r.status()>=400)failures.push(r.status()+' '+r.url()+' '+(await r.text().catch(()=>'' )).slice(0,120))})
-   p.setDefaultTimeout(4800)
+   p.setDefaultTimeout(9000)
+   p.setDefaultNavigationTimeout(20000)
    await isolate(p)
    await p.goto(url)
    await p.waitForSelector('[data-a="skip"]')
@@ -44,6 +75,7 @@ async function run(){
   const click=async cmd=>{await get(cmd).tap()}
   const snap=async(name,page=p)=>{
    await page.waitForTimeout(360)
+   await checkMascot(page,name)
    const check=await page.evaluate(()=>({
     text:document.body.innerText.trim().slice(0,120).replace(/\n/g,' '),
     clipped:[...document.querySelectorAll('body,#stage,#game,.landing,.view,.sheet-body,.battle,.atlas,.route,.launch,.enemyrow,.player,.rowplay,.piles,.cinema')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>[e.className,e.scrollWidth,e.clientWidth]),
@@ -53,8 +85,13 @@ async function run(){
    if(check.clipped.length)failures.push(name+' horizontal overflow')
    await page.screenshot({path:out+'/'+name+'.png'})
   }
+  await require('./v3.cjs')(open,snap)
+  await require('./travel.cjs')(open,snap)
+  await require('./relic-belt.cjs')(open,snap)
+  await require('./event-loot.cjs')(open,snap)
+  await require('./gestures.cjs')(open,snap)
   const phase=async page=>page.locator('#stage').getAttribute('data-page')
-  const node=async id=>{await click('node:'+id);await p.waitForTimeout(120)}
+  const node=async id=>{await click('node:'+id);await p.waitForTimeout(540)}
   const read=()=>p.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith('spire.game.')))))
   const saved=async()=>p.waitForFunction(()=>{const v=JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith('spire.game.'))));return v&&!v.dirty})
   await snap('prologue')
@@ -66,20 +103,37 @@ async function run(){
   await click('hero:alchemist');await snap('alchemist')
   await click('hero:chrono');await snap('chrono')
   await click('hero:keeper')
-  await click('sound');await click('normal');await snap('enter1');await click('reply:0');await click('advance')
+  await click('sound');await snap('mixer')
+  await p.locator('#vol-music').fill('37')
+  await p.locator('#vol-effects').fill('55')
+  await click('mute');assert.equal(await p.evaluate(()=>localStorage.getItem('spire.muted')),'1')
+  await click('mute');await click('mixclose')
+  assert.deepEqual(await p.evaluate(()=>[localStorage.getItem('spire.music'),localStorage.getItem('spire.effects')]),['37','55'])
+  await click('normal');await snap('enter1');await toChoices(p);await click('reply:0');await click('advance')
   await p.waitForSelector('.node.live')
   await snap('map')
   await node('a1f1x0');await snap('battle')
+  await click('dictionary');await snap('dictionary')
+  assert(await p.locator('.enemy-plan').count())
+  await p.locator('.live-terms .tag').first().tap()
+  assert(await p.locator('.live-terms .term-copy').count())
+  await p.locator('.lookup input').fill('Божественный щит')
+  await p.locator('details[data-key=shield]').tap()
+  await snap('dictionary-search')
+  await click('back')
   await click('intent:0');await snap('intent');await click('back')
   await click('select:0');await snap('selection')
-  await click('zoom');await snap('zoom');await click('back')
+  await click('zoom');await snap('zoom')
+  await p.locator('.cardinfo .tag').first().tap()
+  assert(await p.locator('.cardinfo .term-copy').count())
+  await snap('zoom-help');await click('back')
   if(await get('cast').count())await click('cast');else await click('target:0')
   await saved()
   const before=(await read()).run
   assert(before.stats.cardsPlayed===1)
   await p.reload();await p.waitForSelector('.battle')
   assert.deepEqual((await read()).run,before)
-  await click('potion:0');await snap('potion');await click('use:0');await click('target:0')
+  await click('potion:0');await snap('potion');await click('use:0');await snap('potion-forecast');await click('target:0')
   const settle=()=>p.waitForFunction(()=>!document.getElementById('game').inert)
   await settle()
   for(let turn=0;turn<35&&await phase(p)==='battle';turn++){
@@ -93,16 +147,53 @@ async function run(){
   assert.equal(await phase(p),'reward')
   await click('offer:0');await click('take:0');await node('a1f2x0')
   await snap('shop')
+  await p.setViewportSize({width:340,height:640})
+  await snap('shop340')
+  await p.setViewportSize({width:390,height:844})
   const m=(await read()).run
   const idx=m.shop.items.findIndex(g=>g.price<=m.gold&&g.type==='card')
   assert(idx>=0)
+  const {cardInfo}=await import('../docs/js/engine.mjs')
+  assert.equal(await p.locator('[data-store]').count(),m.shop.items.filter(g=>g.type==='card').length)
+  for(const [i,g] of m.shop.items.entries()){
+   if(g.type!=='card')continue
+   const row=p.locator('[data-store="'+i+'"]'),v=cardInfo(g.id)
+   const kind={attack:'Атака',skill:'Навык',power:'Талант'}[v.type]
+   assert.equal(await row.locator('.mana-medallion').textContent(),String(v.cost))
+   assert.equal(await row.locator('.shop-meta').textContent(),kind+v.cost)
+   assert.equal(await row.locator('.store-zoom').count(),1)
+  }
+  const offer=m.shop.items[idx]
+  await click('compare:'+idx)
+  assert.equal(await p.locator('.store-info .card.full .card-desc').textContent(),cardInfo(offer.id).desc)
+  await snap('shop-card')
+  await click('version:'+idx+':1')
+  await snap('shop-gold')
+  assert.equal(await p.locator('.store-info .golden .pip').textContent(),String(cardInfo({id:offer.id,gold:true}).cost))
+  assert.equal(await p.locator('.store-info .golden .card-desc').textContent(),cardInfo({id:offer.id,gold:true}).desc)
+  await click('version:'+idx+':0')
+  await click('back')
+  const stock=get('item:'+idx)
+  await stock.scrollIntoViewIfNeeded()
+  const stockRect=await stock.boundingBox()
+  await p.mouse.move(stockRect.x+24,stockRect.y+stockRect.height/2)
+  await p.mouse.down();await p.waitForTimeout(540);await p.mouse.up()
+  assert(await p.locator('.store-info .card.full').isVisible())
+  assert.deepEqual((await read()).run,m,'Просмотр ничего не покупает')
+  await click('back')
   await click('item:'+idx);await click('buy:'+idx)
+  assert.equal((await read()).run.deck.at(-1).id,offer.id)
+  assert(!(await read()).run.deck.at(-1).gold)
   assert((await read()).run.gold<m.gold)
+  await p.locator('.shop').evaluate(e=>e.scrollTop=0)
+  await snap('shop-after')
+  assert.equal(await p.locator('.counter-shop image').getAttribute('href'),'./assets/pose-positive-finish.png')
   await click('leave');await node('a1f3x0');await snap('rest')
-  await click('forge');await click('smith:deck:0');await snap('forge');await click('improve:0')
+  await click('forge');await click('smith:deck:0');await snap('forge');await click('improve:0');await p.waitForSelector('.node.live')
   assert((await read()).run.deck[0].gold)
   await node('a1f4x0');await snap('event')
   await p.locator('[data-a^="choose:"]:enabled').first().tap()
+  assert.equal(await p.locator('.event-drop').count(),(await read()).run.event.loot.length)
   await click('continue');await saved()
   await click('pause');await click('giveup');await click('surrender');await saved()
   await snap('result')
@@ -130,7 +221,7 @@ async function run(){
    await q.locator('[data-a="skip"]').click()
    await q.waitForSelector('.node.live')
    await q.locator('[data-a="node:a1f1x0"]').click()
-   await snap('battle'+w,q)
+   await q.waitForSelector('.battle');await snap('battle'+w,q)
    await q.close()
   }
 
@@ -138,7 +229,7 @@ async function run(){
   const tap=cmd=>q.locator('[data-a="'+cmd+'"]').first().tap()
   await tap('normal');await tap('skip')
   await tap('node:a1f1x0')
-  await q.waitForTimeout(510)
+  await q.waitForTimeout(940)
   const card=q.locator('[data-hand="0"]')
   const box=await card.boundingBox()
   const x=box.x+box.width*.42,y=box.y+box.height*.52
@@ -154,7 +245,8 @@ async function run(){
   await q.waitForTimeout(500)
   const localRun=()=>q.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith('spire.game.')))).run)
   assert.equal((await localRun()).stats.cardsPlayed,1,'Свайп должен разыграть ровно одну карту')
-  await tap('sound');await tap('end')
+  await q.waitForFunction(()=>!document.getElementById('game').inert)
+  await tap('sound');await tap('mixclose');await tap('end')
   await q.waitForTimeout(650)
   assert.equal((await localRun()).battle.turn,2)
   await q.reload()
@@ -176,12 +268,13 @@ run().catch(e=>{console.error(e);process.exitCode=1})
 
 async function checkFinale(p,snap,click,read){
  const {createRun,act,cardInfo}=await import('../docs/js/engine.mjs')
+ const {secretSeeds}=await import('./secret-seeds.mjs')
  const {decideSecret}=await import('./simulate_balance.mjs')
  const {track,storyState,followUp}=await import('../docs/js/story.mjs')
  const {createHash}=require('node:crypto')
  const data=await read(),st=storyState()
  st.seen.push('prologue')
- const s=createRun({runId:'01'.repeat(16),hero:'keeper',seed:createHash('sha256').update('tavern-test-2000').digest('hex'),mode:'normal',date:data.date})
+ const s=createRun({runId:'01'.repeat(16),hero:'keeper',seed:createHash('sha256').update('tavern-test-'+secretSeeds.keeper).digest('hex'),mode:'normal',date:data.date})
  s.startedAt=Date.now()-400000
  let n=0
  track(st,s,null)
@@ -198,9 +291,10 @@ async function checkFinale(p,snap,click,read){
  await p.evaluate(v=>localStorage.setItem('spire.game.v2.guest',JSON.stringify(v)),data)
  await p.reload()
  await p.waitForSelector('.cinema');await snap('act4')
- await click('reply:1');await click('advance');await snap('key')
- await click('node:a4f1x2');await snap('archon-talk');await click('skip')
+ await toChoices(p);await click('reply:1');await click('advance');await snap('key')
+ await click('node:a4f1x2');await p.waitForSelector('.cinema');await snap('archon-talk');await click('skip')
  await snap('archon')
+ await p.emulateMedia({reducedMotion:'reduce'})
  const fast=async a=>{
   await p.evaluate(name=>{
    const button=[...document.querySelectorAll('button')].find(e=>e.dataset.a===name)
@@ -209,6 +303,7 @@ async function checkFinale(p,snap,click,read){
   },a)
  }
  while(true){
+  await p.waitForFunction(()=>!document.getElementById('game').inert)
   const current=(await read()).run
   if(current.phase==='result')break
   assert(++n<6500)
@@ -216,7 +311,12 @@ async function checkFinale(p,snap,click,read){
   if(a.type==='end')await fast('end')
   if(a.type==='potion'){
    await fast('potion:'+a.index);await fast('use:'+a.index)
-   if(await p.locator('.targetprompt').count())await fast('target:'+a.target)
+   if(current.potions[a.index]==='discover')await fast('unearth:'+a.index+':'+a.choice)
+   else if(current.potions[a.index]==='reforge'){
+    for(const n of a.choice)await fast('mark:'+a.index+':'+n)
+    await fast('recast:'+a.index+':'+a.choice.join(','))
+   }else if(await p.locator('.targetprompt').count())await fast('target:'+a.target)
+   else if(await p.locator('[data-a=cast]').count())await fast('cast')
   }
   if(a.type==='play'){
    await fast('select:'+a.index)
@@ -225,8 +325,11 @@ async function checkFinale(p,snap,click,read){
  }
  assert.equal((await read()).run.trueEnding,true)
  await p.waitForSelector('.cinema')
- await click('advance');await snap('trueEnding');await click('reply:0');await click('advance')
+ await toChoices(p);await snap('trueEnding');await click('reply:0');await click('advance')
  await snap('crowned')
+ const victoryDownload=p.waitForEvent('download')
+ await click('download')
+ await (await victoryDownload).saveAs(out+'/victory-card.png')
  await click('top')
  assert(await p.locator('.ranking .crown').count())
  await snap('topCrown')
@@ -248,7 +351,7 @@ async function transfer(browser,snap,failures){
    const calls=window.calls=[]
    const ok=fn=>async(...args)=>{const done=args.pop();await new Promise(resolve=>setTimeout(resolve,5));done(null,fn(...args))}
    window.Telegram={WebApp:{
-    initData:crypto.randomUUID(),initDataUnsafe:{user:{id:1103}},
+    initData:crypto.randomUUID(),initDataUnsafe:{user:{id:1103,username:'spire_guest',first_name:'Test'}},
     isVersionAtLeast:()=>true,ready:()=>calls.push('ready'),expand:()=>calls.push('expand'),
     disableVerticalSwipes:()=>calls.push('noSwipe'),setHeaderColor:()=>{},setBackgroundColor:()=>{},
     onEvent:()=>{},safeAreaInset:{top:19,bottom:13},contentSafeAreaInset:{top:10},
@@ -267,7 +370,7 @@ async function transfer(browser,snap,failures){
  const a=await device({})
  const tap=name=>a.locator('[data-a="'+name+'"]').first().tap()
  await tap('skip');await tap('hero:chrono');await tap('normal')
- await tap('reply:1');await tap('advance');await tap('node:a1f1x0')
+ await toChoices(a);await tap('reply:1');await tap('advance');await tap('node:a1f1x0')
  await tap('select:0')
  await a.evaluate(()=>window.pressBack())
  await tap('end')
@@ -280,6 +383,7 @@ async function transfer(browser,snap,failures){
  await b.waitForSelector('.battle')
  await snap('synced',b)
  const copy=await b.evaluate(()=>JSON.parse(localStorage['spire.game.v2.tg.1103']))
+ assert.equal(copy.profile.name,'@spire_guest')
  assert.deepEqual(copy.run,data.profile.run)
  assert.deepEqual(copy.story,data.profile.story)
  assert.equal(await b.evaluate(()=>document.documentElement.style.getPropertyValue('--inset-top')),'29px')

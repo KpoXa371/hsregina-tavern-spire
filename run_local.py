@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import argparse
 import threading
+import sys
+import errno
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -33,15 +35,28 @@ def http_server(port=8790, base='/'):
             self.path = '/' + path[len(base):]
             return super().send_head()
 
-    return ThreadingHTTPServer(('127.0.0.1', port), Pages)
+    class AssetsServer(ThreadingHTTPServer):
+        # При первой загрузке браузер запрашивает стили и граф модулей одновременно.
+        request_queue_size = 48
+        # В Windows повторное использование адреса может отдать запросы старой копии игры.
+        allow_reuse_address = sys.platform != 'win32'
+
+    return AssetsServer(('127.0.0.1', port), Pages)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Шпиль Таверны · HSRegina')
-    parser.add_argument('--port', type=int, default=8790)
+    parser.add_argument('--port', type=int)
     parser.add_argument('--open', action='store_true')
     args = parser.parse_args()
-    with http_server(args.port) as httpd:
+    try:
+        serving = http_server(8790 if args.port is None else args.port)
+    except OSError as err:
+        if args.port is not None or err.errno not in (errno.EADDRINUSE, 10048):
+            raise
+        print('Порт 8790 занят. Запускаю на 8791. Браузер хранит прогресс для каждого порта отдельно.', flush=True)
+        serving = http_server(8791)
+    with serving as httpd:
         url = f'http://localhost:{httpd.server_port}/'
         print('HSRegina ·', url, flush=True)
         if args.open:

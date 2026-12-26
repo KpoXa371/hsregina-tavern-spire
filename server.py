@@ -6,6 +6,7 @@ import base64
 import binascii
 import threading
 import hashlib
+import unicodedata
 import hmac
 import json
 import logging
@@ -35,8 +36,8 @@ except ModuleNotFoundError as exc:
 
 ROOT = Path(__file__).resolve().parent
 MSK = timezone(timedelta(hours=3))
-HEROES = ('keeper', 'chrono', 'alchemist')
-PHASES = ('map', 'battle', 'reward', 'shop', 'rest', 'event', 'result')
+HEROES = ('keeper', 'chrono', 'alchemist', 'mech')
+PHASES = ('map', 'battle', 'reward', 'shop', 'rest', 'event', 'accessory', 'result')
 TITLES = {
     'first': ('Первый тост', 'Завершить первый поход'),
     'elite': ('Не по зубам', 'Победить элиту'),
@@ -46,8 +47,10 @@ TITLES = {
     'collector': ('Полная стойка', 'Собрать десять реликвий за забег'),
     'daily': ('На связи', 'Завершить забег дня'),
     'win': ('Топ-1!', 'Покорить Шпиль'),
-    'trio': ('Золотой триплет', 'Победить каждым из трёх героев'),
+    'trio': ('Золотой триплет', 'Победить тремя разными героями'),
+    'squad': ('За одним столом', 'Победить всеми четырьмя героями'),
     'summit': ('Выше звёзд', 'Победить на Возвышении V'),
+    'peak': ('Вершина Шпиля', 'Победить на Возвышении XV'),
     'trueEnd': ('По ту сторону броска', 'Разбить Печать и победить Архонта'),
 }
 LOG = logging.getLogger('spire')
@@ -116,6 +119,13 @@ def telegram_identity(init_data, token, now=None):
         key = 'tg:' + str(user_id)
         if isinstance(name, str) and re.fullmatch(r'[A-Za-z0-9_]{1,32}', name):
             return key, '@' + name
+        first = user.get('first_name')
+        if isinstance(first, str):
+            cleaned = ''.join(ch for ch in first if unicodedata.category(ch) not in
+                              ('Cc', 'Cf', 'Zl', 'Zp') and ch not in '<>')
+            cleaned = ' '.join(cleaned.split())[:40]
+            if cleaned:
+                return key, cleaned
         return key, 'Странник ' + hashlib.sha256(key.encode()).hexdigest()[:6]
     except (ValueError, KeyError, TypeError, RecursionError):
         raise Refusal('Подпись Telegram неверна или устарела. Откройте игру через бота заново.', 401) from None
@@ -134,7 +144,19 @@ def identity(headers, token, local):
 
 def fresh_profile(name):
     return {'name': name, 'runs': 0, 'wins': 0, 'best': 0, 'ascension': 0,
+            'heroAscension': {hero: 0 for hero in HEROES}, 'peak': False,
             'achievements': [], 'cards': [], 'unlocks': [], 'crown': False}
+
+
+def migrate_profile(profile):
+    profile.setdefault('crown', False)
+    profile.setdefault('peak', 'peak' in profile['achievements'])
+    levels = profile.get('heroAscension')
+    if not isinstance(levels, dict):
+        levels = {hero: max(1, min(5, profile['ascension'])) for hero in profile['unlocks']}
+    profile['heroAscension'] = {hero: min(15, max(0, levels.get(hero, 0))) for hero in HEROES}
+    profile['ascension'] = max(profile['heroAscension'].values())
+    return profile
 
 
 def public_profile(profile):
@@ -143,6 +165,7 @@ def public_profile(profile):
 
 
 def record(profile, run, score):
+    migrate_profile(profile)
     win = run['won']
     stats = run['stats']
     profile['runs'] += 1
@@ -153,15 +176,19 @@ def record(profile, run, score):
         if run['hero'] not in profile['unlocks']:
             profile['unlocks'].append(run['hero'])
         if run['mode'] == 'normal':
-            profile['ascension'] = min(5, max(profile['ascension'], run['ascension'] + 1))
+            levels = profile['heroAscension']
+            hero = run['hero']
+            levels[hero] = min(15, max(levels[hero], run['ascension'] + 1))
+            profile['ascension'] = max(levels.values())
+            profile['peak'] |= run['ascension'] == 15
     seen = {card['id'] for card in run['deck']}
     profile['cards'] = sorted(set(profile['cards']) | seen)
     achieved = {
         'first': True, 'elite': stats['elites'] > 0, 'clean': stats['perfect'] >= 3,
         'boss': stats['bosses'] > 0, 'gold': sum(c.get('gold', False) for c in run['deck']) >= 5,
         'collector': len(run['relics']) >= 10, 'daily': run['mode'] == 'daily', 'win': win,
-        'trio': len(profile['unlocks']) == 3, 'summit': win and run['ascension'] == 5,
-        'trueEnd': profile['crown'],
+        'trio': len(profile['unlocks']) >= 3, 'squad': len(profile['unlocks']) >= 4, 'summit': win and run['ascension'] >= 5,
+        'trueEnd': profile['crown'], 'peak': profile['peak'],
     }
     profile['achievements'] = [k for k in TITLES if achieved[k] or k in profile['achievements']]
 
@@ -175,33 +202,51 @@ def as_int(source, field, lo, hi):
 def score_for(run):
     stats = run.get('stats')
     check(isinstance(stats, dict) and type(run.get('won')) is bool)
-    floor = as_int(run, 'totalFloor', 0, 46)
+    level = as_int(run, 'ascension', 0, 15)
+    double = level == 15
+    regular_floor, regular_bosses = 45 + double, 3 + double
+    floor = as_int(run, 'totalFloor', 0, regular_floor + 1)
     shards, secret = run.get('shards', []), run.get('trueEnding', False)
     check(isinstance(shards, list) and len(shards) <= 3 and type(secret) is bool
           and all(k in ('rest', 'shop', 'elite') for k in shards) and len(set(shards)) == len(shards),
           'Неверные осколки или концовка.', 422)
     fights = as_int(stats, 'fights', 0, floor)
     elites = as_int(stats, 'elites', 0, fights)
-    bosses = as_int(stats, 'bosses', 0, min(fights, floor // 15 + (floor == 46)))
+    rooms = min(3, floor // 15) + max(0, floor - 45)
+    bosses = as_int(stats, 'bosses', 0, min(fights, rooms))
     perfect = as_int(stats, 'perfect', 0, fights)
     check(elites + bosses <= fights and bosses >= run['act'] - 1)
     if run['act'] == 4:
-        check(len(shards) == 3 and elites > 0, 'Для входа в четвёртый акт нужны три осколка.', 422)
-    complete = floor == 45 and bosses == 3 and run['act'] == 3
+        check(len(shards) == 3 and elites > 0 and bosses >= regular_bosses, 'Для входа в четвёртый акт нужны три осколка.', 422)
+    complete = floor == regular_floor and bosses == regular_bosses and run['act'] == 3
     check(not complete or len(shards) < 3, 'Путь к Архонту ещё открыт.', 422)
-    check(secret == (floor == 46 and bosses == 4 and run['act'] == 4)
+    check(secret == (floor == regular_floor + 1 and bosses == regular_bosses + 1 and run['act'] == 4)
           and run['won'] == (complete or secret), 'Неверно указана концовка похода.', 422)
     if run['won']:
         check(run['hp'] > 0 and run['phase'] == 'result', 'Победа требует завершения похода.', 422)
     base = floor * 50 + fights * 20 + elites * 70 + bosses * 200 + perfect * 30
-    return (base + (1000 if run['won'] else 0)) * (10 + run['ascension']) // 10
+    score = (base + (1000 if run['won'] else 0)) * (100 + 10 * level) // 100
+    check(0 <= score <= 32500, 'Счёт выходит за допустимые пределы.', 422)
+    return score
+
+
+def floor_at(position, ascension):
+    # Индекс в истории начинается с нуля. На XV первый узел IV акта идёт за вторым боссом III.
+    if ascension == 15 and position == 45:
+        return 3, 16
+    act, level = divmod(position - int(ascension == 15 and position > 45), 15)
+    return act + 1, level + 1
 
 
 def validate_history(run, previous):
     history = run.get('history')
     check(isinstance(history, list) and len(history) == run['totalFloor'], 'Неполная история этажей.', 422)
     if previous:
-        check(history[:len(previous['history'])] == previous['history'], 'Маршрут уже пройден.', 409)
+        prior = previous['history'][:]
+        if (previous['phase'] == 'event' and prior and len(history) >= len(prior)
+                and isinstance(history[len(prior)-1], dict) and history[len(prior)-1].get('gladiator') is True):
+            prior[-1] = dict(prior[-1], gladiator=True)
+        check(history[:len(prior)] == prior, 'Маршрут уже пройден.', 409)
     shards = run.get('shards', [])
     if previous:
         old = previous.get('shards', [])
@@ -210,15 +255,16 @@ def validate_history(run, previous):
     empowered_at = None
     shard_sites = []
     last = None
+    level_of_difficulty = run['ascension'] if run.get('version') == 3 else 0
     for pos, entry in enumerate(history):
-        act, level = divmod(pos, 15)
+        act, level = floor_at(pos, level_of_difficulty)
         check(isinstance(entry, dict) and isinstance(entry.get('id'), str)
-              and re.fullmatch(fr'a{act + 1}f{level + 1}x[0-4]', entry['id']),
+              and re.fullmatch(fr'a{act}f{level}x[0-4]', entry['id']),
               'Неверный номер узла карты.', 422)
-        node = tower(run['seed'], act + 1).get(entry['id'])
+        node = tower(run['seed'], act, level_of_difficulty).get(entry['id'])
         kind = entry.get('type')
         check(node is not None and node['type'] == kind and
-              (level == 0 or entry['id'] in last['next']), 'Маршрут не соответствует сиду.', 422)
+              (level == 1 or entry['id'] in last['next']), 'Маршрут не соответствует сиду.', 422)
         last = node
         enhanced = entry.get('empowered', False)
         check(type(enhanced) is bool and (not enhanced or kind == 'elite' and empowered_at is None),
@@ -227,14 +273,17 @@ def validate_history(run, previous):
             empowered_at = len(encounters)
         if kind in ('rest', 'shop') or enhanced:
             shard_sites.append(kind)
-        if kind in ('fight', 'elite', 'boss'):
+        check('gladiator' not in entry or kind == 'event' and entry['gladiator'] is True)
+        if entry.get('gladiator'):
+            encounters.append('fight')
+        elif kind in ('fight', 'elite', 'boss'):
             encounters.append(kind)
     stats = run['stats']
     if run['phase'] == 'battle':
-        check(history and history[-1]['type'] in ('fight', 'elite', 'boss'))
+        check(history and (history[-1]['type'] in ('fight', 'elite', 'boss') or history[-1].get('gladiator')))
         encounters.pop()
     elif (run['phase'] == 'result' and not run['won'] and history and
-          history[-1]['type'] in ('fight', 'elite', 'boss') and stats['fights'] == len(encounters) - 1):
+          (history[-1]['type'] in ('fight', 'elite', 'boss') or history[-1].get('gladiator')) and stats['fights'] == len(encounters) - 1):
         encounters.pop()
     check(('elite' in shards) == (empowered_at is not None and empowered_at < len(encounters)),
           'Осколок элиты выдаётся за победу в усиленном бою.', 422)
@@ -251,13 +300,16 @@ def validate(run, ticket, previous):
     if ticket['mode'] == 'daily':
         check(ticket['seed'] == daily_seed(ticket['date']), 'Неверный сид дня.', 422)
     act = as_int(run, 'act', 1, 4)
-    floor = as_int(run, 'floor', 0, 1 if act == 4 else 15)
-    check(run.get('totalFloor') == (act - 1) * 15 + floor and run.get('phase') in PHASES)
+    double = ticket.get('ascension') == 15
+    floor = as_int(run, 'floor', 0, 1 if act == 4 else 15 + (act == 3 and double))
+    total = (act - 1) * 15 + floor + (act == 4 and double)
+    check(run.get('totalFloor') == total and run.get('phase') in PHASES)
     maximum = as_int(run, 'maxHp', 1, 100000)
     as_int(run, 'hp', -100000, maximum)
     as_int(run, 'gold', 0, 10000000)
+    slots = 2 if ticket.get('version') == 3 and ticket['ascension'] >= 11 else 3
     for field in ('deck', 'relics', 'potions'):
-        check(isinstance(run.get(field), list) and len(run[field]) <= (3 if field == 'potions' else 500))
+        check(isinstance(run.get(field), list) and len(run[field]) <= (slots if field == 'potions' else 500))
     for card in run['deck']:
         check(isinstance(card, dict) and isinstance(card.get('id'), str)
               and re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', card['id']) and type(card.get('gold', False)) is bool)
@@ -291,11 +343,14 @@ class Store:
                 run_id TEXT PRIMARY KEY, player TEXT NOT NULL REFERENCES players(player),
                 played_on TEXT NOT NULL, mode TEXT NOT NULL, hero TEXT NOT NULL,
                 floor INTEGER NOT NULL, score INTEGER NOT NULL, win INTEGER NOT NULL,
-                finished INTEGER NOT NULL
+                finished INTEGER NOT NULL, ascension INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS board ON results(played_on, mode, score DESC);
             CREATE INDEX IF NOT EXISTS personal ON results(player, score DESC);
         """)
+
+        if 'ascension' not in {row['name'] for row in self.db.execute('PRAGMA table_info(results)')}:
+            self.db.execute('ALTER TABLE results ADD COLUMN ascension INTEGER NOT NULL DEFAULT 0')
 
     def close(self):
         self.db.close()
@@ -307,12 +362,12 @@ class Store:
         group = 'guest:*' if player.startswith('guest:') else 'tg:*'
         query = """
             WITH ranked AS (
-                SELECT player, hero, floor, score, win, finished,
+                SELECT player, hero, floor, score, win, finished, ascension,
                        row_number() OVER (PARTITION BY player ORDER BY score DESC, finished, run_id) AS n
                 FROM results
                 WHERE player GLOB ? AND played_on >= ? AND played_on <= ? AND (? != 'day' OR mode='daily')
             )
-            SELECT player, name, profile, hero, floor, score, win FROM ranked JOIN players USING (player)
+            SELECT player, name, profile, hero, floor, score, win, ascension FROM ranked JOIN players USING (player)
             WHERE n = 1 ORDER BY score DESC, finished, player LIMIT ?
         """
         start = {'day': today, 'week': monday, 'all': '0001-01-01'}[period]
@@ -320,7 +375,8 @@ class Store:
         return {'date': today, 'items': [
             dict(name=r['name'], hero=r['hero'], floor=r['floor'], score=r['score'],
                  win=bool(r['win']), me=r['player'] == player, verified=r['player'].startswith('tg:'),
-                 crown=bool(json.loads(r['profile']).get('crown'))) for r in rows]}
+                 ascension=r['ascension'], crown=bool(profile.get('crown')), peak=bool(profile.get('peak')))
+            for r in rows for profile in [json.loads(r['profile'])]]}
 
     def request(self, player, name, action, payload):
         with self.db:
@@ -329,9 +385,8 @@ class Store:
                 ON CONFLICT(player) DO UPDATE SET name=excluded.name WHERE name<>excluded.name
             """, (player, name, pack(fresh_profile(name))))
             row = self.db.execute('SELECT * FROM players WHERE player=?', (player,)).fetchone()
-            profile = json.loads(row['profile'])
+            profile = migrate_profile(json.loads(row['profile']))
             profile['name'] = name
-            profile.setdefault('crown', False)
             revision = row['revision']
             today = day()
             previous = json.loads(row['state']) if row['state'] else None
@@ -354,8 +409,8 @@ class Store:
                 if mode == 'daily':
                     hero = daily_hero(today)
                 check(mode in ('normal', 'daily') and hero in HEROES, 'Неизвестный режим или герой.')
-                level = as_int(payload, 'ascension', 0, profile['ascension'] if mode == 'normal' else 0)
-                ticket = dict(runId=uuid4().hex, seed=daily_seed(today) if mode == 'daily' else secrets.token_hex(32),
+                level = as_int(payload, 'ascension', 0, profile['heroAscension'][hero] if mode == 'normal' else 0)
+                ticket = dict(version=3, runId=uuid4().hex, seed=daily_seed(today) if mode == 'daily' else secrets.token_hex(32),
                               date=today, mode=mode, hero=hero, ascension=level)
                 self.db.execute('UPDATE players SET revision=?, ticket=?, state=NULL WHERE player=?',
                                 (revision, pack(ticket), player))
@@ -371,10 +426,10 @@ class Store:
             check('score' not in payload or payload['score'] == score, 'Неверное количество очков.', 422)
             record(profile, run, score)
             self.db.execute("""
-                INSERT INTO results(run_id, player, played_on, mode, hero, floor, score, win, finished)
-                VALUES(?,?,?,?,?,?,?,?,?)
+                INSERT INTO results(run_id, player, played_on, mode, hero, floor, score, win, finished, ascension)
+                VALUES(?,?,?,?,?,?,?,?,?,?)
             """, (run['runId'], player, run['date'] if run['mode'] == 'daily' else today,
-                  run['mode'], run['hero'], run['totalFloor'], score, run['won'], time.time_ns()))
+                  run['mode'], run['hero'], run['totalFloor'], score, run['won'], time.time_ns(), run['ascension']))
             self.db.execute('UPDATE players SET revision=?, profile=?, ticket=NULL, state=NULL WHERE player=?',
                             (revision, pack(profile), player))
             return dict(revision=revision, profile=public_profile(profile), score=score)
@@ -430,7 +485,7 @@ async def bot_loop(store, token, public_url, lock=None, stopped=None):
                     params['text'] = (
                         '🏰 Шпиль Таверны · HSRegina\n\n'
                         'За дальним столом шепчутся о золотом триплете. '
-                        'Выбери героя, собери колоду и поднимись на 45 этажей. '
+                        'Выбери героя, собери колоду и открой все 15 уровней Возвышения. '
                         'В забеге дня у всех один маршрут. Сверяй рекорды через /top.\n\n'
                         'Честный ролл, без скама! 💜'
                     )
@@ -447,7 +502,8 @@ async def bot_loop(store, token, public_url, lock=None, stopped=None):
                         result = store.top('tg:', 'day', 10)
                     lines = [f"🏆 Шпиль Таверны · {result['date']}"]
                     for rank, entry in enumerate(result['items'], 1):
-                        lines.append(f"{rank}. {entry['name']} — {entry['score']} · этаж {entry['floor']}")
+                        badges = (' 👑' if entry['crown'] else '') + (' 🔥 XV' if entry['peak'] else '')
+                        lines.append(f"{rank}. {entry['name']}{badges} — {entry['score']} · этаж {entry['floor']}")
                     if len(lines) == 1:
                         lines.append('Пока тихо. Кто первым откроет счёт?')
                     params['text'] = '\n'.join(lines)

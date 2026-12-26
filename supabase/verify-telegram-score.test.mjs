@@ -39,11 +39,11 @@ after(() => {
 
 await import('./functions/verify-telegram-score/index.ts')
 
-function signed(age = 0, id = 42, username = 'HSRegina') {
+function signed(age = 0, id = 42, username = 'HSRegina', first_name) {
   const params = new URLSearchParams({
     signature: 'test_ABC',
     auth_date: String(Math.floor(Date.now()/1000)-age),
-    user: JSON.stringify({id, username}),
+    user: JSON.stringify({id, username, first_name}),
     query_id: 'ABC+/==',
     chat_type: 'private'
   })
@@ -118,4 +118,12 @@ test('Клиент видит ограничение частоты. Подро�
   const failure = await post({initData,p_run:{}})
   assert.equal(failure.status,503)
   assert.equal((await failure.text()).includes('private details'),false)
+})
+
+test('Имя без username берётся исключительно из подписанного Telegram user', async()=>{
+  const initData = signed(0,42,'','  Орбита\u202e   18 ')
+  assert.equal((await post({initData,p_run:{displayName:'spoof'}})).status,200)
+  assert.equal(calls[0].params.p_username,':Орбита 18')
+  assert.equal((await post({initData:signed(0,42,'sky','Орбита'),p_run:{}})).status,200)
+  assert.equal(calls[1].params.p_username,'sky')
 })

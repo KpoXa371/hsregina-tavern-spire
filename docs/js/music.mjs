@@ -1,0 +1,469 @@
+// Шпиль Таверны · авторская партитура HSRegina. Время в шестнадцатых долях.
+// Ступени в мелодиях относительны к корню текущего аккорда. Ноль — первая ступень.
+const modes = {
+  major: [0,2,4,5,7,9,11], minor: [0,2,3,5,7,8,10],
+  dorian: [0,2,3,5,7,9,10], mix: [0,2,4,5,7,9,10],
+  phrygian: [0,1,3,5,7,8,10], lydian: [0,2,4,6,7,9,11]
+}
+const themes = {
+  // Две фразы по восемь тактов с ответом второго солиста и вариациями в репризе.
+  workshop: {
+    root:60,mode:'mix',bpm:92,beats:16,lead:'harp',reply:'keys',
+    chords:[0,-3,1,0,-2,-1,-3,0],bass:[0,6,12],arp:[0,3,6,8,12,14],
+    call:[[0,2],[3,4],[4,2],[8,5],[11,4],[14,2]],answer:[[1,0],[4,2],[6,3],[8,2],[12,0]]
+  },
+  queenBee: {
+    root:61,mode:'dorian',bpm:123,beats:12,lead:'flute',reply:'harp',
+    chords:[0,3,-2,1,-1,2,-3,0],bass:[0,5,8],arp:[0,2,4,5,8,9,10],
+    call:[[0,4],[2,5],[3,4],[5,7],[7,4],[8,2],[10,3]],answer:[[0,5],[1,4],[4,2],[6,0],[8,2],[10,1]]
+  },
+  corsair: {
+    root:58,mode:'mix',bpm:114,beats:12,lead:'lute',reply:'flute',
+    chords:[0,-3,0,2,3,-1,-3,0],bass:[0,4,6,10],arp:[0,3,5,7,9,11],
+    call:[[0,0],[3,4],[4,7],[6,6],[9,4],[10,3]],answer:[[0,2],[2,1],[4,0],[6,4],[8,0],[10,2]]
+  },
+  conductor: {
+    root:59,mode:'phrygian',bpm:125,beats:16,lead:'keys',reply:'bell',
+    chords:[0,1,3,0,-3,1,-1,0],bass:[0,3,7,10,14],arp:[0,3,5,7,9,11,14],
+    call:[[0,2],[3,3],[6,2],[7,0],[10,4],[13,5],[14,4]],answer:[[0,7],[3,4],[5,2],[8,1],[11,0],[14,2]]
+  },
+  midnight: {
+    root:60,mode:'minor',bpm:118,beats:14,lead:'bell',reply:'keys',
+    chords:[0,-2,3,-3,-1,0,2,-3],bass:[0,6,10],arp:[0,2,4,6,10,12],
+    call:[[0,7],[4,4],[6,5],[9,3],[10,2],[12,1]],answer:[[0,0],[3,4],[6,2],[8,1],[10,0],[13,4]]
+  },
+  oracle: {
+    root:63,mode:'lydian',bpm:105,beats:16,lead:'harp',reply:'flute',
+    chords:[0,1,-2,2,-3,0,-1,1],bass:[0,4,10,12],arp:[0,2,5,7,10,12,14],
+    call:[[0,0],[2,3],[5,4],[6,7],[10,4],[12,2],[14,3]],answer:[[0,7],[4,5],[6,4],[8,2],[11,3],[14,0]]
+  },
+  winterStag: {
+    root:57,mode:'dorian',bpm:120,beats:16,lead:'flute',reply:'lute',
+    chords:[0,3,0,-1,-2,3,-3,0],bass:[0,4,8,11,14],arp:[0,3,4,8,9,11,14],
+    call:[[0,0],[4,4],[6,3],[8,2],[10,1],[11,2],[14,4]],answer:[[0,5],[3,7],[6,5],[8,4],[12,2],[14,0]]
+  },
+  tavern: {
+    root:62, mode:'major', bpm:84, beats:12, lead:'lute', reply:'flute',
+    chords:[0,-2,-4,-3,2,-2,-3,0], bass:[0,8], arp:[0,4,6,8,10],
+    call:[[0,2],[3,4],[5,5],[6,4],[8,2],[10,1]],
+    answer:[[0,0],[4,2],[6,4],[9,1],[10,2]]
+  },
+  cellar: {
+    root:60, mode:'dorian', bpm:71, beats:12, lead:'flute', reply:'lute',
+    chords:[0,-3,2,-1,0,3,-1,0], bass:[0], arp:[2,4,7,10],
+    call:[[0,0],[4,4],[8,3],[10,2]], answer:[[2,2],[5,4],[6,5],[10,4]]
+  },
+  forge: {
+    root:59, mode:'minor', bpm:97, beats:16, lead:'keys', reply:'harp',
+    chords:[0,3,2,-1,0,-2,3,-3], bass:[0,6,10], arp:[0,3,6,8,11,14],
+    call:[[0,0],[3,2],[6,4],[8,2],[11,4],[14,7]],
+    answer:[[0,5],[2,4],[5,2],[6,1],[8,2],[12,0]]
+  },
+  snow: {
+    root:62, mode:'lydian', bpm:68, beats:16, lead:'harp', reply:'bell',
+    chords:[0,1,0,-2,-3,1,-2,0], bass:[0], arp:[0,4,7,10,14],
+    call:[[0,4],[4,7],[8,6],[10,4],[12,2]], answer:[[2,2],[6,4],[9,3],[10,2],[14,0]]
+  },
+  vault: {
+    root:59, mode:'dorian', bpm:78, beats:14, lead:'bell', reply:'flute',
+    chords:[0,2,3,-1,-3,2,-1,0], bass:[0,8], arp:[0,4,6,8,12],
+    call:[[0,0],[4,2],[7,4],[8,7],[12,5]], answer:[[0,4],[4,1],[6,2],[10,0]]
+  },
+  folk: {
+    root:62, mode:'mix', bpm:111, beats:12, lead:'lute', reply:'flute',
+    chords:[0,-1,3,0,0,-1,-3,0], bass:[0,6,10], arp:[0,3,4,6,9,10],
+    call:[[0,0],[2,2],[4,3],[5,4],[6,7],[8,4],[10,2]],
+    answer:[[0,4],[3,2],[4,1],[6,0],[9,1],[10,2]]
+  },
+  machine: {
+    root:58, mode:'dorian', bpm:116, beats:16, lead:'keys', reply:'lute',
+    chords:[0,0,-3,-1,3,0,-1,2], bass:[0,3,6,10,14], arp:[0,3,6,8,11,15],
+    call:[[0,0],[3,4],[6,2],[7,1],[9,0],[12,4],[14,5]],
+    answer:[[0,4],[2,2],[5,0],[7,2],[8,4],[11,3],[12,2]]
+  },
+  frost: {
+    root:60, mode:'minor', bpm:106, beats:16, lead:'keys', reply:'bell',
+    chords:[0,-2,3,-3,0,-1,-2,-3], bass:[0,2,8,12], arp:[0,2,4,8,10,12,14],
+    call:[[0,7],[3,6],[4,4],[6,5],[8,4],[12,2],[14,0]],
+    answer:[[0,0],[4,4],[7,2],[8,0],[10,1],[12,2]]
+  },
+  keeperVoid: {
+    root:59, mode:'dorian', bpm:120, beats:12, lead:'lute', reply:'flute',
+    chords:[0,-1,3,0,-3,2,-1,0], bass:[0,4,6,9], arp:[0,2,4,6,8,10],
+    call:[[0,4],[1,5],[2,4],[4,0],[6,2],[8,4],[9,7],[11,6]],
+    answer:[[0,4],[3,0],[4,2],[6,4],[8,2],[10,0]]
+  },
+  baron: {
+    root:60, mode:'phrygian', bpm:126, beats:16, lead:'keys', reply:'bell',
+    chords:[0,1,0,-2,3,1,-1,0], bass:[0,3,6,8,11,14], arp:[0,3,6,8,10,11,14],
+    call:[[0,0],[1,1],[3,0],[6,4],[8,7],[11,4],[14,2]],
+    answer:[[0,0],[3,2],[5,1],[6,0],[8,4],[10,3],[11,2],[14,0]]
+  },
+  lich: {
+    root:62, mode:'minor', bpm:113, beats:16, lead:'flute', reply:'keys',
+    chords:[0,2,-2,3,-3,-1,-2,0], bass:[0,4,8,10,14], arp:[0,2,5,6,8,10,12,14],
+    call:[[0,7],[4,5],[6,4],[8,2],[11,3],[12,4]],
+    answer:[[0,5],[3,4],[4,2],[7,3],[8,4],[11,1],[12,0]]
+  },
+  archon: {
+    root:60, mode:'minor', bpm:129, beats:14, lead:'bell', reply:'keys',
+    chords:[0,-2,2,-1,3,-3,-2,0], bass:[0,2,6,8,12], arp:[0,2,4,6,7,8,10,12],
+    call:[[0,0],[2,4],[3,7],[4,6],[6,4],[8,2],[10,1],[12,0]],
+    answer:[[0,7],[3,2],[4,4],[7,6],[8,7],[10,5],[11,4],[12,2]]
+  }
+}
+
+// Семейство, транспозиция в полутонах, поправка темпа и основной инструмент.
+const cast = {
+  bodyguard:['folk',1,1,'lute'],shaman:['folk',-1,-1,'flute'],pickpocket:['folk',1,8,'harp'],
+  beetle:['folk',2,3,'bell'],brewer:['folk',-3,3,'lute'],duelist:['folk',-2,6,'keys'],
+  bastion:['machine',-2,-4,'keys'],welder:['machine',3,4,'lute'],bombardier:['machine',1,6,'bell'],
+  saw:['machine',4,3,'keys'],magnet:['machine',0,2,'harp'],mirrorGolem:['machine',-2,-1,'keys'],
+  mammoth:['frost',-4,-3,'harp'],cantor:['frost',1,3,'flute'],frostFox:['frost',2,4,'harp'],
+  snowdrift:['frost',-2,-3,'keys'],wisp:['frost',3,4,'bell'],revenant:['frost',-3,2,'keys'],
+  rat:['folk',0,3,'lute'], goblin:['folk',-2,7,'flute'], barrel:['folk',-5,-3,'lute'],
+  slime:['folk',-3,-6,'harp'], imp:['folk',2,5,'flute'], boar:['folk',-2,0,'lute'],
+  mimic:['folk',1,0,'keys'], bouncer:['folk',-4,-2,'lute'],
+  drone:['machine',2,2,'keys'], gear:['machine',0,0,'lute'], bomb:['machine',3,5,'keys'],
+  smith:['machine',-1,-3,'lute'], spider:['machine',5,4,'harp'], automaton:['machine',1,1,'keys'],
+  siege:['machine',-2,-5,'keys'], engineer:['machine',4,3,'lute'],
+  ghost:['frost',-1,-2,'keys'], raven:['folk',0,3,'flute'], wolf:['folk',-3,1,'lute'],
+  risen:['frost',2,2,'keys'], witch:['frost',3,-3,'keys'], icicle:['frost',4,2,'bell'],
+  dragon:['frost',-2,0,'keys'], yeti:['folk',-5,-3,'lute']
+}
+const bosses = ['keeperVoid','baron','lich','archon','queenBee','corsair','conductor','midnight','oracle','winterStag']
+const maps = ['cellar','forge','snow','vault']
+const mod = (n,k)=>(n%k+k)%k
+function hash(text){
+  let h=0x811c9dc5
+  for(const c of text)h=Math.imul(h^c.charCodeAt(0),0x01000193)
+  return h>>>0
+}
+
+// Генератор не трогает игровой RNG. Карта, лавка и меню сохраняют фразу при перерисовке.
+export function scoreFor({place='home',act=1,hero='',enemy='',type='fight',phase=1,seed=''}={}){
+  const fight=place==='battle', shop=place==='shop', map=place==='map'
+  const boss=fight&&(bosses.includes(enemy)||type==='boss'), elite=fight&&type==='elite'
+  const second=boss&&phase===2
+  const family=cast[enemy]||['folk',0,0,'lute']
+  const theme=boss?(bosses.includes(enemy)?enemy:bosses[act-1]||bosses[0]):
+    fight?family[0]:map?maps[act-1]||maps[0]:hero==='mech'&&!shop?'workshop':'tavern'
+  const key=fight?[theme,act,enemy,type,second?2:1,seed].join('/'):shop?'shop':theme
+  const motif=hash(fight?[enemy,act,seed].join('/'):theme)
+  const score={...themes[theme],theme,key,shop,fight,elite,boss,second,motif}
+  if(hero==='mech'&&(map||fight&&!boss)){
+    score.key+='/mech'
+    score.reply=score.lead==='keys'?'harp':'keys'
+    score.arp=[...new Set([...score.arp,3,score.beats-3])].sort((a,b)=>a-b)
+  }
+  if(shop){score.bpm+=5;score.lead='harp';score.reply='lute'}
+  if(fight&&!boss){
+    const shift=motif%5-2
+    score.root+=family[1]+shift
+    score.bpm+=family[2]+((motif>>>4)%7-3)+(act-1)*3+(elite?15:0)
+    score.lead=family[3]
+    if(score.reply===score.lead)score.reply=theme==='folk'?'lute':'bell'
+    // В другом бою меняются лад, расположение аккордов и синкопы баса.
+    if(theme==='folk'&&act===3)score.mode='dorian'
+    else if((motif>>>7)&1)score.mode=theme==='folk'?'major':theme==='frost'?'phrygian':'minor'
+    const chords=score.chords.slice()
+    if((motif>>>8)&1)chords[1]=theme==='folk'?-2:chords[5]
+    if((motif>>>9)&1)[chords[2],chords[6]]=[chords[6],chords[2]]
+    if((motif>>>10)&1)chords[4]=chords[2]
+    score.chords=chords.map(n=>score.mode==='major'&&n===-1?-3:n)
+    const offbeat=1+((motif>>>11)%(score.bass.length-1))
+    score.bass=score.bass.map((s,i)=>i===offbeat?s+((motif>>>15)&1?1:-1):s)
+    if((motif>>>16)&1)[score.call,score.answer]=[score.answer,score.call]
+  }
+  if(second)score.bpm+=17
+  return score
+}
+
+function pitch(score,degree){
+  return score.root+modes[score.mode][mod(degree,7)]+Math.floor(degree/7)*12
+}
+const at=(values,n)=>values[mod(n,values.length)]
+const notes = (pattern,i,length)=>(pattern[i+1]??length)-pattern[i]
+
+export function arrangeBar(score,bar){
+  const {beats,theme,elite,boss,second,fight,shop,motif}=score
+  const force=elite||boss, cold=['frost','lich','archon'].includes(theme)
+  const clock=['forge','machine','baron'].includes(theme)
+  const soft=!fight&&!clock
+  const harmonic=at(score.chords,bar), end=bar%8===7, middle=bar%8===3
+  const section=Math.floor(bar/8)%4, variation=section%2===1
+  const solo=section===2&&!second
+  const swap=(bar%4===2||middle||variation&&bar%4===1)
+  const lead=swap?score.reply:score.lead
+  const events=[]
+  const add=(voice,step,degree,length,level,pan=0)=>{
+    events.push({voice,step,note:pitch(score,harmonic+degree),length,level,pan})
+  }
+
+  // Длинная гармоническая опора с близким расположением голосов.
+  const pad=cold||theme==='vault'||second?'choir':'pad'
+  for(const [i,tone] of [0,2,4].entries()){
+    const octave=harmonic+tone>2?-7:0
+    add(pad,i*.055,tone+octave,beats+.3,(force ? .043:.036)*(i===1 ? .82:1),[-.36,.1,.38][i])
+  }
+  if(second||cold&&bar%4===0)add('choir',0,7,beats-.5,.023,.24)
+  const bass=score.bass
+  const walk=(motif>>>18)%3
+  bass.forEach((s,i)=>{
+    const tone=i===0?0:at([[0,4,0,7],[0,0,4,0],[0,7,4,0]][walk],i+bar%2)
+    const span=notes(bass,i,beats)
+    const octave=pitch(score,harmonic+tone-14)<31?-7:-14
+    add('bass',s,tone+octave,span*(clock ? .68:.88),(i===0 ? .146:.108)*(soft ? .77:1))
+  })
+  if(second)add('bass',beats-1,-7,.9,.09)
+  const figure=variation?[0,4,7,2,4,7,4,2]:[0,2,4,7,4,2,7,4]
+  const pluck=clock||cold?'keys':theme==='folk'||shop?'lute':'harp'
+  score.arp.forEach((s,i)=>{
+    if(solo&&i%2)return
+    const degree=at(figure,i+(fight?motif%3:0))+(soft?0:-7)
+    add(pluck,s+(i%2&&!clock ? .14:0),degree,Math.min(3.2,notes(score.arp,i,beats)+.4),
+      (force ? .061:soft ? .037:.051)*(i===0?1:.8),i%2 ? .28:-.24)
+  })
+
+  // Музыкальный вопрос, ответ и пауза перед новой фразой.
+  const line=bar%2?score.answer:score.call
+  const melody=(!end&&!middle)?line:line.slice(0,-2).concat([[beats-4,end?0:4]])
+    .filter(([s],i,a)=>!a[i+1]||s<a[i+1][0])
+  melody.forEach(([s,d],i)=>{
+    if(solo&&i===0)return
+    let degree=d
+    if(variation&&i===1)degree=d===0?2:4
+    if(variation&&i===2&&d===4)degree=7
+    if(fight&&!boss&&i===2&&((motif>>>21)&1))degree=d>=4?2:4
+    const length=(melody[i+1]?.[0]??beats)-s
+    const intensity=(i===0||s===beats/2?1:.89)*(force?1.06:1)
+    add(lead,s,degree,length*(end ? .83:.94),.123*intensity,-.06)
+    if(second&&i%2===0)add('lute',s+.03,degree-7,1.5,.075,.19)
+  })
+  if(force||variation||theme==='snow'||theme==='vault'){
+    const voices=second?[0,2,4,2]:[4,2]
+    voices.forEach((d,i)=>{
+      const s=Math.floor(i*beats/voices.length)+(second?1:2)
+      const instrument=second?'flute':cold||theme==='snow'?'harp':'bell'
+      add(instrument,s,d+(second?0:7),second?2.5:3.4,force ? .047:.031,.38)
+    })
+  }
+  // Низкий рамочный барабан, деревянные щелчки и тихая щётка.
+  if(fight||shop||clock){
+    const beatsLow=clock?[0,6,10]:beats===12?[0,6]:beats===14?[0,6,10]:[0,8]
+    beatsLow.forEach((s,i)=>{
+      if(solo&&i>0)return
+      add('drum',s,0,2,(fight ? .13:.056)*(i ? .72:1))
+    })
+    for(let s=2;s<beats;s+=force?2:4){
+      add(clock?'wood':'brush',s,0,.7,(fight ? .045:.023)*(s%4===0 ? .72:1),s%4 ? .26:-.26)
+    }
+    if(fight)add('wood',beats===12?3:4,0,1,.047,.15)
+    if(second||force&&end){
+      for(const s of [beats-3,beats-2,beats-1])add('drum',s,4,.9,.069,-.12)
+    }
+  }else if(theme==='cellar'||theme==='vault'){
+    add('drum',0,0,2,.049)
+    if(bar%2===1)add('brush',beats-2,0,1,.022,.28)
+  }
+  return events.sort((a,b)=>a.step-b.step)
+}
+
+// Гармоники от основной частоты вверх. Высокие обертоны щипка затухают раньше деки.
+const harmonics={
+  lute:[1,.34,.21,.115,.045,.02], harp:[1,.21,.09,.04,.021],
+  pick:[.05,.35,.23,.47,.19,.1,.036], keys:[1,.46,.24,.14,.12,.08,.026],
+  bass:[1,.36,.15,.06], flute:[1,.125,.047,.013], bell:[1,.071,.036],
+  choir:[1,.24,.19,.16,.053,.025], pad:[1,.22,.07,.032]
+}
+const hz=midi=>440*Math.pow(2,(midi-69)/12)
+function bank(ctx,output){
+  const waves={}
+  for(const [name,partials] of Object.entries(harmonics)){
+    waves[name]=ctx.createPeriodicWave(new Float32Array(partials.length+1),new Float32Array([0,...partials]))
+  }
+  let x=0x5d63bfa2
+  const white=()=>{
+    x^=x<<13;x^=x>>>17;x^=x<<5
+    return (x>>>0)/2147483648-1
+  }
+  const buffer=ctx.createBuffer(1,Math.floor(.4*ctx.sampleRate),ctx.sampleRate)
+  const data=buffer.getChannelData(0)
+  for(let n=0;n<data.length;n++)data[n]=white()
+  const tone=ctx.createBiquadFilter()
+  tone.type='lowpass'
+  tone.frequency.value=4900
+  tone.Q.value=-2
+  const clean=ctx.createBiquadFilter()
+  clean.type='highpass';clean.frequency.value=38
+  tone.connect(clean).connect(output)
+  // Общая для всех партий комната оставляет естественный хвост при смене сцены.
+  const room=ctx.createConvolver()
+  const impulse=ctx.createBuffer(2,Math.round(1.7*ctx.sampleRate),ctx.sampleRate)
+  for(let channel=0;channel<2;channel++){
+    const side=impulse.getChannelData(channel)
+    let prev=0
+    for(let i=Math.round(.018*ctx.sampleRate);i<side.length;i++){
+      prev=.66*prev+.34*white()
+      side[i]=prev*Math.pow(1-i/side.length,3.8)
+    }
+  }
+  room.buffer=impulse
+  const reflection=ctx.createGain()
+  reflection.gain.value=.18
+  clean.connect(room).connect(reflection).connect(output)
+
+  // У каждой ноты есть собственная огибающая. Осцилляторы завершаются на аудиопотоке.
+  function play(out,note,time,tick){
+    const {voice,note:midi,pan,level,length}=note
+    const f=hz(midi),duration=length*tick
+    let dest=out
+    if(pan&&ctx.createStereoPanner){
+      dest=ctx.createStereoPanner();dest.pan.value=pan;dest.connect(out)
+    }
+    function shape(source,gain,attack,hold,tail,last=source){
+      const env=ctx.createGain()
+      env.gain.setValueAtTime(0,time)
+      env.gain.linearRampToValueAtTime(gain,time+attack)
+      env.gain.linearRampToValueAtTime(gain*.82,time+attack+hold)
+      const end=time+attack+hold+tail
+      env.gain.exponentialRampToValueAtTime(.00003,end)
+      last.connect(env).connect(dest)
+      source.start(time);source.stop(end+.008)
+      return source
+    }
+    function pitched(name,freq,gain,attack,hold,tail){
+      const osc=ctx.createOscillator()
+      if(waves[name])osc.setPeriodicWave(waves[name])
+      else osc.type='sine'
+      osc.frequency.setValueAtTime(freq,time)
+      return shape(osc,gain,attack,hold,tail)
+    }
+    function air(center,gain,span){
+      const noise=ctx.createBufferSource()
+      noise.buffer=buffer
+      const filter=ctx.createBiquadFilter()
+      filter.type='bandpass';filter.frequency.value=center;filter.Q.value=.82
+      noise.connect(filter)
+      shape(noise,gain,.006,.003,span,filter)
+    }
+
+    switch(voice){
+      case 'bass':
+        pitched('bass',f,level,.014,duration*.55,duration*.64+.18)
+        break
+      case 'flute': {
+        const flute=pitched(voice,f,level*.84,.046,Math.max(0,duration-.07),.27)
+        // Дыхание и неглубокое вибрато появляются только на протяжных нотах.
+        flute.detune.setValueAtTime(-7,time)
+        flute.detune.linearRampToValueAtTime(0,time+.049)
+        for(let i=0;duration>.33&&.14+i*.095<duration;i++){
+          flute.detune.linearRampToValueAtTime(i%2?-4:4,time+.14+i*.095)
+        }
+        air(f*3,level*.095,.23)
+        break
+      }
+      case 'harp':case 'lute':case 'keys': {
+        const sharp=voice==='keys'
+        pitched(voice,f,level,.009,Math.min(.072,duration*.15),duration*(sharp?1:1.55)+(sharp ? .3:.72))
+        pitched('pick',f*1.001,level*(sharp ? .31:voice==='lute' ? .185:.103),.006,.002,sharp ? .26:.15)
+        break
+      }
+      case 'bell':
+        pitched(voice,f,level*.77,.016,.045,1.66)
+        pitched('sine',f*2.013,level*.15,.009,0,.98)
+        pitched('sine',f*3.976,level*.046,.009,0,.47)
+        break
+      case 'choir':case 'pad':
+        pitched(voice,f*.9975,level*.76,.23,duration*.66,.93)
+        pitched(voice,f*1.0025,level*.63,.32,duration*.65,1.08)
+        break
+      case 'drum': {
+        const hz0=Math.min(105,Math.max(62,f/4))
+        const body=pitched('sine',hz0*2.1,level,.005,.03,.38)
+        body.frequency.exponentialRampToValueAtTime(hz0,time+.077)
+        air(670,level*.27,.096)
+        break
+      }
+      case 'wood':
+        pitched('sine',f*1.73,level,.003,.008,.09)
+        pitched('sine',f*2.93,level*.19,.003,0,.07)
+        air(1680,level*.38,.08)
+        break
+      case 'brush':
+        air(3860,level,.19)
+        break
+    }
+  }
+  return {input:tone,play}
+}
+
+// Небольшой запас запланированных нот защищает ритм от задержек отрисовки.
+// В фоне не копим старые ноты. При возвращении продолжаем со следующей доли.
+export function createMusic(ctx,output){
+  const synth=bank(ctx,output)
+  const offline=typeof ctx.startRendering==='function'
+  const page=globalThis.document
+  let current=null,timer=null
+
+  function clear(){
+    if(timer!==null)clearTimeout(timer)
+    timer=null
+  }
+  function pump(){
+    clear()
+    if(!current||(!offline&&(page?.hidden||ctx.state!=='running')))return
+    const t=ctx.currentTime
+    const limit=offline?ctx.length/ctx.sampleRate:t+.19
+    const part=current
+    if(part.start+part.events[part.index].step*part.tick<t-.035){
+      part.start=t+.016-part.events[part.index].step*part.tick
+    }
+    while(part.start+part.events[part.index].step*part.tick<limit){
+      const note=part.events[part.index++]
+      const onset=part.start+note.step*part.tick
+      synth.play(part.out,note,Math.max(t,onset),part.tick)
+      if(part.index===part.events.length){
+        part.start+=part.tick*part.score.beats
+        part.events=arrangeBar(part.score,++part.bar)
+        part.index=0
+      }
+    }
+    if(!offline)timer=setTimeout(pump,55)
+  }
+  function fadeOut(seconds){
+    if(!current)return
+    const t=ctx.currentTime
+    const out=current.out
+    out.gain.cancelScheduledValues(t)
+    out.gain.setTargetAtTime(0,t,seconds/5)
+    setTimeout(()=>out.disconnect(),(seconds+.12)*1000)
+    current=null
+  }
+  function watch(active){
+    if(offline)return
+    const method=active?'addEventListener':'removeEventListener'
+    page?.[method]('visibilitychange',pump)
+    ctx[method]('statechange',pump)
+  }
+  function set(scene){
+    const score=scoreFor(scene)
+    if(current?.score.key===score.key)return
+    const transition=current?.score.theme===score.theme&&score.boss
+    const start=ctx.currentTime+.018
+    if(current)fadeOut(transition ? .64:1.37)
+    else watch(true)
+    const out=ctx.createGain()
+    out.gain.setValueAtTime(0,ctx.currentTime)
+    out.gain.setTargetAtTime(1,start,transition ? .105:.185)
+    out.connect(synth.input)
+    current={score,out,start,tick:15/score.bpm,bar:0,index:0,events:arrangeBar(score,0)}
+    pump()
+  }
+  function stop(){
+    clear()
+    fadeOut(.35)
+    watch(false)
+  }
+  return {set,stop}
+}

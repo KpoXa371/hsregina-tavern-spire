@@ -1,3 +1,4 @@
+import {rank,lastFloor} from './limits.mjs'
 import {score,HEROES,CARDS,RELICS} from './engine.mjs'
 import {heroArt,cardArt,relicArt} from './art.mjs'
 
@@ -63,12 +64,88 @@ const bodyFont='Inter,"Segoe UI",Arial,sans-serif'
 const yellow='#fde047', purple='#c084fc', white='#faf6ff', gray='#d5c9e8', ice='#38bdf8'
 const rarityColor={common:'#9986b2',rare:ice,epic:purple,legendary:'#facc15'}
 
+function ellipse(ctx,x,y,rx,ry,fill,edge,width=1){
+ ctx.beginPath()
+ ctx.ellipse(x,y,rx,ry,0,0,2*Math.PI)
+ if(fill){ctx.fillStyle=fill;ctx.fill()}
+ if(edge){ctx.strokeStyle=edge;ctx.lineWidth=width;ctx.stroke()}
+}
+
+function dais(ctx,won){
+ const gold=ctx.createLinearGradient(51,0,471,0)
+ for(const [x,color] of [[0,'#763b29'],[.1,'#ffb84b'],[.24,'#fff7b2'],[.47,'#d37b26'],[.53,'#ffbb3c'],[.78,'#fff5b4'],[.94,'#e68c46'],[1,'#723544']])gold.addColorStop(x,color)
+ const stone=ctx.createRadialGradient(261,632,0,261,635,210)
+ stone.addColorStop(0,won?'#c16c66':'#70538d')
+ stone.addColorStop(1,'#392047')
+ glow(ctx,254,412,260,won?'#ffbd55aa':'#be8cff8a')
+ glow(ctx,167,325,174,'#ffbc5f86')
+ for(const r of [184,190])ellipse(ctx,261,415,r,r,null,'#ffcf8177',r===184?1.5:3)
+ for(let i=0;i<36;i++){
+  const a=i*Math.PI/18
+  spark(ctx,261+190*Math.cos(a),415+190*Math.sin(a),i%3?3:7,'#ffda88')
+ }
+ glow(ctx,261,611,212,'#f59b4673')
+ ellipse(ctx,261,663,213,30,'#110921ab')
+ ellipse(ctx,261,651,210,31,'#38233d',gold,4)
+ ellipse(ctx,261,645,210,31,'#572c44',gold,2)
+ ellipse(ctx,261,635,210,31,stone,gold,6)
+ ellipse(ctx,261,635,186,23,null,'#ffe8a293',2)
+ for(const x of [70,261,452])spark(ctx,x,x===261?673:656,x===261?13:8,'#fff3b6')
+}
+
+// Границы видимой части двух исходных PNG. Один масштаб по обеим осям,
+// подошвы опираются на подиум, а заколка и штурвал остаются в кадре.
+function mascotOnDais(ctx,portrait,won){
+ const [cx,top,bottom]=won?[424,52,1599]:[478,62,1594]
+ const scale=466/(bottom-top)
+ const layer=document.createElement('canvas')
+ layer.width=Math.ceil(portrait.naturalWidth*scale)
+ layer.height=Math.ceil(portrait.naturalHeight*scale)
+ const sprite=layer.getContext('2d')
+ sprite.imageSmoothingQuality='high'
+ sprite.drawImage(portrait,0,0,portrait.naturalWidth*scale,portrait.naturalHeight*scale)
+ sprite.globalCompositeOperation='source-atop'
+ sprite.fillStyle='#ffbd580a'
+ sprite.fillRect(0,0,layer.width,layer.height)
+ const x=Math.round(172-cx*scale),y=Math.round(643-bottom*scale)
+ if(won){
+  ellipse(ctx,146,628,32,7,'#160d26c9')
+  ellipse(ctx,222,641,30,7,'#160d26c9')
+ }else ellipse(ctx,166,641,49,8,'#160d26c9')
+ ctx.save()
+ // Контровой свет идёт от двух противоположных сторон силуэта.
+ for(const [dx,color] of [[-5,'#c68bff'],[5,'#ffce61']]){
+  ctx.shadowOffsetX=dx
+  ctx.shadowColor=color
+  ctx.shadowBlur=15
+  ctx.drawImage(layer,x,y)
+  ctx.shadowBlur=3
+  ctx.drawImage(layer,x,y)
+ }
+ ctx.restore()
+ const outline=document.createElement('canvas')
+ outline.width=layer.width
+ outline.height=layer.height
+ const ink=outline.getContext('2d')
+ ink.drawImage(layer,0,0)
+ ink.globalCompositeOperation='source-in'
+ ink.fillStyle='#201326'
+ ink.fillRect(0,0,outline.width,outline.height)
+ for(let i=0;i<12;i++){
+  const angle=i*Math.PI/6
+  ctx.drawImage(outline,x+2.6*Math.cos(angle),y+2.6*Math.sin(angle))
+ }
+ ctx.drawImage(layer,x,y)
+ for(const [sx,sy,r] of [[88,254,11],[291,214,9],[80,517,7],[260,449,7],[449,337,11]])spark(ctx,sx,sy,r,'#ffe498')
+}
+
 async function resultCanvas(s){
  const cards=highlights(s.deck,s.hero)
  const relics=s.relics.length>3?[s.relics[0],...s.relics.slice(-2)]:s.relics
- const [hero,avatar,art,badges]=await Promise.all([
+ const [hero,avatar,portrait,art,badges]=await Promise.all([
   raster(heroArt(s.hero),800,1000),
   loadImage('./assets/hsregina-avatar.png'),
+  loadImage(new URL(s.won?'../assets/pose-victory-wheel.png':'../assets/pose-sad.png',import.meta.url).href),
   Promise.all(cards.map(c=>raster(cardArt(c.id),608,380))),
   Promise.all(relics.map(id=>raster(relicArt(id),256,256))),
   document.fonts?.ready
@@ -124,25 +201,32 @@ async function resultCanvas(s){
  write('HSRegina',1004,105,46,purple,294,'right',true)
  rule(162)
 
- ctx.drawImage(hero,58,162,384,480)
- const mode=s.mode==='daily'?'ЗАБЕГ ДНЯ  ·  '+s.date:'ОБЫЧНЫЙ ПОХОД'+(s.ascension?'  ·  ВОЗВЫШЕНИЕ '+s.ascension:'')
- write(mode,465,224,26,purple,537)
- write(s.trueEnding?'Истинный финал':s.won?'Победа!':'Поражение',462,305,84,s.won?yellow:white,536,'left',true)
- write(HEROES[s.hero].name,465,378,35,gray,530)
- write('ОЧКИ',467,453,25,yellow)
- write(score(s).toLocaleString('ru-RU'),463,536,102,yellow,275,'left',true)
- write('ЭТАЖ',784,453,25,ice)
- write(s.totalFloor+(s.act===4?' / 46':' / 45'),781,536,59,white,215,'left',true)
- rule(626)
+ dais(ctx,s.won)
+ ctx.drawImage(hero,204,298,286,357.5)
+ mascotOnDais(ctx,portrait,s.won)
+ const summit=s.won&&s.ascension===15
+ const mode=s.mode==='daily'?'ЗАБЕГ ДНЯ  ·  '+s.date:'ОБЫЧНЫЙ ПОХОД'+(!summit&&s.ascension?'  ·  ВОЗВЫШЕНИЕ '+rank[s.ascension]:'')
+ write(mode,511,260,26,purple,summit?350:491)
+ if(summit){
+   frame(ctx,876,233,124,52,21,'#802526','#ffbd4c',3)
+   write('🔥 XV',938,261,30,yellow,110,'center',true)
+ }
+ write(s.trueEnding?'Истинный финал':s.won?'Победа!':'Поражение',508,343,84,s.won?yellow:white,499,'left',true)
+ write(HEROES[s.hero].name,511,419,35,gray,493)
+ write('ОЧКИ',511,502,25,yellow)
+ write(score(s).toLocaleString('ru-RU'),508,583,85,yellow,256,'left',true)
+ write('ЭТАЖ',803,502,25,ice)
+ write(s.totalFloor+' / '+lastFloor(s),800,583,59,white,204,'left',true)
+ rule(708)
 
- write('Лучшие карты',72,679,36,white,572,'left',true)
- write('В колоде  ·  '+s.deck.length,1006,680,27,gray,324,'right')
+ write('Лучшие карты',72,754,36,white,572,'left',true)
+ write('В колоде  ·  '+s.deck.length,1006,755,27,gray,324,'right')
  const tileW=296
  const cardStart=(1080-(cards.length*(tileW+22)-22))/2
  cards.forEach((card,i)=>{
-  const x=cardStart+i*(tileW+22),y=722
+  const x=cardStart+i*(tileW+22),y=791
   const c=CARDS[card.id],tone=card.gold?yellow:rarityColor[c.rarity]
-  frame(ctx,x,y,tileW,250,20,'#151026',tone,4)
+  frame(ctx,x,y,tileW,232,20,'#151026',tone,4)
   ctx.save()
   ctx.clip()
   ctx.drawImage(art[i],x,y,tileW,185)
@@ -156,17 +240,17 @@ async function resultCanvas(s){
    frame(ctx,x+tileW-58,y+10,47,47,23,'#151026',yellow)
    write('★',x+tileW-34,y+33,31,yellow,42,'center')
   }
-  write(c.name,x+tileW/2,y+211,27,card.gold?yellow:white,tileW-23,'center')
+  write(c.name,x+tileW/2,y+207,27,card.gold?yellow:white,tileW-23,'center')
  })
 
- write('Реликвии',72,1033,36,white,470,'left',true)
- write('Собрано  ·  '+s.relics.length,1006,1033,27,gray,324,'right')
+ write('Реликвии',72,1067,36,white,470,'left',true)
+ write('Собрано  ·  '+s.relics.length,1006,1068,27,gray,324,'right')
  const relStart=(1080-(relics.length*(tileW+22)-22))/2
  relics.forEach((id,i)=>{
   const x=relStart+i*(tileW+22)+tileW/2
-  glow(ctx,x,1123,100,'#a855f750')
-  ctx.drawImage(badges[i],x-52,1068,104,104)
-  write(RELICS[id].name,x,1196,27,white,tileW,'center')
+  glow(ctx,x,1140,100,'#a855f750')
+  ctx.drawImage(badges[i],x-48,1094,96,96)
+  write(RELICS[id].name,x,1210,27,white,tileW,'center')
  })
  rule(1238)
  write('Таверна HSRegina',72,1278,27,purple,454)
@@ -219,4 +303,3 @@ export async function shareResult(s,action,toast){
  saveLocal(blob)
  if(share)toast('Скачиваем PNG. Прикрепите его в чате Telegram.')
 }
-

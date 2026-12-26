@@ -1,4 +1,4 @@
-// Все рисунки строятся в векторе. Пространство имён каждой миниатюры изолировано.
+// Пространство имён каждой миниатюры изолировано.
 const ink='#201326', ivory='#fff4c2', glint='#fffde9', gold='#ffc858', steel='#adcde8', dark='#35253f'
 const palettes={
  sun:['#fff4ad','#ffbf48','#a44821'], brass:['#f4af51','#ac592e','#522536'],
@@ -202,10 +202,73 @@ function alchemist(){
  p('M110 101 142 79 158 87 143 105 116 116Z','red',2.7)+jewel(147,92,9)+
  stars([[189,65,6],[29,95,9],[59,109,5],[90,30,7],[188,198,8],[26,179,6]],'#f7ffba')
 }
-export function heroArt(id){return svg(240,300,({keeper,chrono,alchemist}[id]||keeper)())}
+// Орбитальные дроны и силовой экзоскелет Инженера.
+function mech(){
+ const drone=(color,angle)=>at(0,0,1,
+  e(0,24,7,color,0,ink,13)+p('M-8 9 -5 22H5L8 9Z','metal')+
+  pair(p('M10 1 24 -13 21 5 13 10Z','sun'))+
+  e(0,0,17,'brass',2.8)+e(0,0,12,'night',2.1)+e(0,1,8,color,1.8)+e(-2,-2,3,glint,0)+
+  l('M-9 -10Q0 -17 9 -10',gold,2.7),angle)
+ const lens=at(0,0,1,e(0,0,16,'sun',3)+e(0,0,12,'night',2)+e(0,0,10,'ice',1.8)+
+  f('M-10 3Q-7 -10 3 -9L-4 3Z',glint)+l('M2 7 8 0','#d3feff',1.8))
+ const boots=p('M-14 3 -22 45 -53 48 -54 7Z','black',3.3)+
+  p('M-58 27 -21 19 -17 35 -19 47 -10 64 -18 72 -73 72Q-78 51 -55 46Z','brass',3.4)+
+  p('M-64 4 -14 -5 -18 12 -23 34 -63 42Z','leaf',3.4)+
+  p('M-64 4 -14 -5 -18 7 -63 17Z M-62 32 -22 24 -23 34 -63 42Z','sun',2.6)+
+  l('M-50 20 -29 15M-49 26 -30 22','#71ffe4',3)+gearRing(-29,46,15)+
+  p('M-74 62Q-71 48 -45 49L-39 62Z','metal',2.3)+f('M-75 64H-13L-18 71H-72Z',ink)
+ const escutcheon=p('M-31 6 -29 -13 -18 -29 11 -29 28 -12 32 12 20 24Q0 33 -23 19Z','leaf',3.3)+
+   p('M-28 2Q-8 -22 28 -13L31 -4Q-3 -11 -28 13Z','sun')+gearRing(0,3,17,'brass')+jewel(0,3,9,'mint')
+ const wrench=p('M-7 58 -8 -31Q-42 -54 -14 -76L-14 -53 1 -47 14 -56 10 -77Q42 -60 8 -30L9 58Q0 69 -7 58Z','metal',3.1)+
+  p('M-10 -25H10V19H-10Z','wood')+l('M-9 -15H8M-9 -7H8M-9 1H8M-9 9H8',gold,3)+
+  e(1,52,4,'black',1.5)+jewel(0,-39,8,'mint')+l('M-14 -40Q-27 -50 -20 -61',glint,3)
+ return baseShadow+aura('#72fce8',15)+
+  g('rotate(-27 120 96)',e(120,96,124,'none',1.4,'#a8ffe5',46),.75)+
+  g('rotate(21 120 108)',e(120,108,118,'none',1.4,gold,48),.7)+
+  at(28,66,.94,drone('ruby',-12))+at(204,45,1.14,drone('ice',16))+
+  // Паровые трубы за спиной и ноги с храповиками.
+  p('M54 111 53 73 75 69 83 126 148 126 165 61 188 63 179 143 161 164 83 163Z','brass',3.6)+
+  p('M48 75 49 62 77 57 81 72Z M161 66 164 52 193 57 190 71Z','sun',3.2)+
+  p('M78 201 46 236 77 232 82 247 117 221 135 229 144 241 172 226 185 231 157 183Z','blue',3.3)+
+  p('M78 163 156 162 178 215 147 230 119 197 98 226 62 216Z','wood',3)+at(119,205,1,pair(boots))+
+  // Стальная кираса с магнитной катушкой.
+  p('M74 113Q118 89 161 114L152 154 164 181 116 199 73 180 85 155Z','night',3.5)+
+  p('M71 113 115 131 166 112 157 153 145 171 95 168 79 150Z','leaf',3.3)+
+  p('M78 130 118 145 163 129 157 142 120 157 79 143Z','sun',2.6)+
+  p('M72 164 120 172 162 163 165 180 119 191 70 180Z','wood',3)+
+  gearRing(117,146,23)+bolt(117,146,.49,9)+p('M103 171H133V188H103Z','sun')+e(118,179,6,'night',2)+
+  at(74,180,.59,flask('ruby'),22)+at(159,180,.77,fist('brass'))+
+  // Рука с ключом, раскрытый силовой захват.
+  at(67,124,1,escutcheon,10)+at(169,124,1,escutcheon,-14)+
+  p('M80 143 67 178 43 171 30 157 33 136 62 144Z','metal',3)+
+  at(37,156,1,wrench,-17)+at(40,153,.9,fist('brass'),19)+
+  p('M166 135 195 121 213 149 217 169 191 191 162 173Z','metal',3.4)+
+  at(191,169,1.16,fist('leaf'),-15)+at(193,165,.65,lens)+
+  at(227,103,.53,drone('mint',-11))+
+  // Рыжие волосы, шейный платок и двойная линза.
+  p('M86 89Q110 82 150 86L169 92 147 117 110 128 90 112 80 96Z','red',3.3)+
+  l('M88 96Q118 118 151 97M96 109Q121 121 132 112','#ffba62',2.6)+
+  p('M76 58Q67 54 62 37L78 43Q68 18 105 16L100 6 120 14 150 7 146 16 171 16 158 34 174 32 161 62 152 77 86 82Z','hair',3.2)+
+  p('M84 56 94 35 147 43 145 83 132 98 106 103 85 90Z','skin',3.1)+
+  f('M88 61 100 68 123 55 138 65 139 81 147 63 140 46H88Z','#ad4d484a')+
+  e(82,73,8,'skin',2.1,ink,10)+at(152,64,.85,gearRing(0,0,17,'brass')+bolt(0,0,.4))+
+  eye(102,72,'leaf')+eye(129,69,'leaf',-1)+
+  l('M94 61Q101 62 107 65 M121 64Q127 58 135 57','#6e2d28',3.1)+
+  f('M115 73 119 79H113Z','#c47751')+p('M107 86Q123 87 130 81Q126 94 116 92Z',glint,1.7)+
+  l('M92 80 100 82 M133 78 137 76','#ac4734',2.4)+
+  p('M80 39 134 26 162 38 150 55 135 48 124 59 125 48 98 61 99 53 87 72 77 58Z','hair',2.8)+
+  l('M85 28Q93 16 108 20M131 22 150 15M99 48 91 56','#ffd264',3.2)+
+  p('M73 40Q116 23 165 33L162 48Q137 39 73 54Z','wood',3)+
+  at(113,38,1,pair(at(18,0,1,lens)),-7)+
+  stars([[15,107,6],[213,214,6],[177,22,6],[59,26,4],[207,84,5]])
+}
+
+export function heroArt(id){return svg(240,300,({keeper,chrono,alchemist,mech}[id]||keeper)())}
 
 // Контурные пиктограммы наследуют цвет интерфейса.
 const signs={
+ ice:'M12 2V22M3.3 7 20.7 17M3.3 17 20.7 7M9 4 12 7 15 4M9 20 12 17 15 20M3 11 7 9 7 5M21 13 17 15 17 19M3 13 7 15 7 19M21 11 17 9 17 5',
+ collection:'M12 2 16 6 12 10 8 6ZM6 8 10 12 6 16 2 12ZM18 8 22 12 18 16 14 12ZM12 14 16 18 12 22 8 18Z',
  hp:'M12 21C9 18 2 14 2 8A5.4 5.4 0 0 1 12 5A5.4 5.4 0 0 1 22 8C22 14 15 18 12 21Z',
  block:'M12 2 21 5Q22 17 12 22Q2 17 3 5ZM12 6V17',
  energy:'M14 2 4 14H11L9 22 20 9H13Z',
@@ -259,7 +322,7 @@ const signs={
  evade:'M2 7H10M2 12H8M2 17H10M12 5 20 12 12 19V15L15 12 12 9Z',
  shield:'M12 2 21 5Q21 17 12 22Q3 17 3 5ZM12 6 13 10 17 11 13 12 12 16 11 12 7 11 11 10Z'
 }
-const aliases={heart:'hp',lightning:'energy',str:'sword',dex:'evade',armor:'block',storm:'energy',venom:'poison',echo:'reroll',nextFree:'star',nextEnergy:'energy',acid:'potion',attack:'sword',skill:'block',power:'energy',curse:'skull',status:'info',fight:'sword',elite:'skull',boss:'crown',event:'help',rest:'fire',shop:'gold',victory:'trophy',remove:'trash',calendar:'daily',volume:'sound',gem:'relic'}
+const aliases={taunt:'shield',stolen:'gold',timer:'clock',mirror:'reroll',magnetism:'energy',frostShell:'shield',bark:'block',rage:'sword',revive:'hp',heart:'hp',lightning:'energy',str:'sword',dex:'evade',armor:'block',storm:'energy',venom:'poison',echo:'reroll',nextFree:'star',nextEnergy:'energy',acid:'potion',attack:'sword',skill:'block',power:'energy',curse:'skull',status:'info',fight:'sword',elite:'skull',boss:'crown',event:'help',rest:'fire',shop:'gold',victory:'trophy',remove:'trash',calendar:'daily',volume:'sound',gem:'relic'}
 export function icon(key){return '<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" viewBox="0 0 24 24"'+attrs+'>'+l(signs[aliases[key]||key]||signs.star,'currentColor',1.9)+'</svg>'}
 const sword=p('M-6 7V-19L0 -29 6 -19V7Z','metal',2.4)+f('M0 -25 4 -18V6H0Z','#586397')+p('M-3 9H3V22H-3Z','wood',2.2)+p('M-15 3 -6 6H6L15 3 13 12 0 10 -13 12ZM-5 24 0 20 5 24 0 29Z','sun',2)+jewel(0,8,4,'red')
 const skull=p('M-13 19V10Q-24 8 -23 -6Q-22 -25 0 -25Q22 -25 23 -6Q24 8 13 10V19L0 23Z','bone',2.8)+
@@ -328,8 +391,21 @@ const trophies={
 export function relicArt(id){return svg(64,64,at(32,32,1,trophies[id]||trophies.goblet))}
 const potionColors={fire:'red',frost:'ice',life:'ruby',rage:'hair',poison:'acid',divine:'sun',mana:'blue',focus:'violet',spikes:'wine',growth:'mint',thunder:'ice',stones:'metal'}
 const potionSymbols={fire, frost:crystal('ice'),life:heart(),rage:sword,poison:skull,divine:sun,mana:jewel(0,0,20,'ice'),focus:moon,spikes:rose,growth:trophies.leaf,thunder:bolt(0,0,1),stones:roundShield}
+function apothecary(c,shape){
+ // Разные сосуды у алхимика, стеклодува, кузнеца и часовщика.
+ const [outline,liquid,gloss]=[
+  ['M-7 -19V-10L-21 -1 -15 20 0 24 15 20 21 -1 7 -10V-19Z','M-17 1Q-9 -4 0 1T17 1L12 17 0 20 -12 17Z','M-12 3 -9 14'],
+  ['M-7 -19V-11Q-21 -11 -21 0V17L-16 22H16L21 17V0Q21 -11 7 -11V-19Z','M-17 -2Q-10 4 1 0T17 -1V15L14 18H-14L-17 15Z','M-13 3V13'],
+  ['M-6 -19V-10L-21 12Q-25 22 -13 22H13Q25 22 21 12L6 -10V-19Z','M-8 0Q-3 5 8 0L17 13Q19 18 13 18H-13Q-19 18 -17 13Z','M-8 4 -14 14'],
+  ['M-6 -19V-9C-36 -14 -18 15 0 25C18 15 36 -14 6 -9V-19Z','M-16 -2Q-10 2 0 0T16 -2Q16 9 0 20Q-16 9 -16 -2Z','M-13 0Q-12 5 -8 8']
+ ][shape]
+ return p(outline,'metal',2.8)+at(0,0,.91,f(outline,'night'))+f(liquid,c)+
+  p('M-7 -27H7L6 -18H-6Z','wood',2)+p('M-10 -21H10V-15H-10Z','sun',2)+
+  l(gloss,glint,2.4)+e(-5,12,1.8,glint,0)
+}
 export function potionArt(id){
  const i=Object.keys(potionColors).indexOf(id)
+ if(i>=12)return svg(64,64,at(32,34,1.07,apothecary(potionColors[id],i%4)+at(4,5,.5,potionSymbols[id],i%2?14:-10),i%3*12-12)+stars([[12,15,5],[51,21,4]]))
  return svg(64,64,at(32,34,1.1,flask(potionColors[id]||'blue',i)+at(8,5,.43,potionSymbols[id]||sun,i%2?14:-10),i%3*12-12)+stars([[12,15,5],[51,21,4]]))
 }
 
@@ -462,6 +538,131 @@ const creatures={
 }
 function lensEye(x,y,z){return at(x,y,z,e(0,0,19,'metal',3)+e(0,0,14,'ruby',3)+e(0,1,6,'night',2)+e(-5,-5,4,glint,0))}
 const hammer=p('M-4 -9H4V29H-4Z','wood',2.7)+p('M-23 -23H23L27 -17V-4L21 2H-21L-27 -4V-17Z','metal',2.7)+p('M-19 -23H-11V2H-19ZM19 -23H11V2H19Z','sun',2)+jewel(0,-10,8)
+// Силуэты трёх новых семейств. Руки, оружие и головные уборы собраны в отдельных слоях.
+const mantle=(cloth,trim)=>p('M-17 -33Q-51 -24 -54 -1L-75 63 0 84 74 64 48 -10Q47 -25 17 -33Z',cloth,4)+
+ pair(p('M0 71 29 21 24 -14 42 13 52 59Z','night',2.4)+l('M1 77 63 60 43 2',trim,4))
+const hood=(c,fire)=>p('M-46 17Q-60 -25 -30 -45L0 -61 36 -39Q56 -19 48 22L0 41Z',c,4)+
+ p('M-34 10Q-34 -12 0 -33Q39 -10 32 14L0 32Z','night',3)+gaze(fire,.83)+jewel(0,-29,10,fire)
+const antlers=(c)=>pair(p('M20 -23 45 -48 43 -83 55 -66 66 -88 67 -57 91 -75 79 -45 49 -20 81 -26 59 -12 30 -6Z',c,3.8)+
+ l('M36 -20 70 -50M61 -47 61 -64',glint,2.4))
+const paw=(x,y,c='metal')=>at(x,y,.88,fist(c),-12)
+const featherWings=c=>pair(p('M16 -9C59 -95 104 -87 88 -38Q74 -14 59 -6Q103 -10 87 19Q73 42 25 6Z',c,3.5)+
+ l('M25 -3 79 -55 M49 -23 52 -43 M37 1 77 11',ivory,3))
+const ironMask=(c='metal')=>p('M-39 -22Q0 -53 39 -22L35 11 0 40 -35 11Z',c,3.3)+gaze('#fc546a',.91)+
+ p('M-16 9 0 15 16 9 7 28H-7Z','black',2.6)+l('M-5 15 0 21 5 15',ivory,2.7)
+const bladeFins=wheel(12,0,0,p('M-20 -56 -12 -80 19 -91 6 -66 18 -59Z','metal',3.3))
+const enemiesV3={
+ bodyguard:()=>at(4,4,.93,armor('wood'))+at(2,-40,.89,helmet('brass','ice'))+
+  at(-44,28,1.71,roundShield,-12)+at(54,22,1.65,hammer,17)+paw(46,45,'brass'),
+ shaman:()=>mantle('leaf',gold)+at(-7,-28,.91,hood('wood','acid'))+
+  at(-9,-32,.66,horns('bone'))+at(-11,24,.96,skull)+
+  l('M61 -51 47 76',ink,12)+l('M61 -51 47 76','wood',6)+
+  at(60,-55,1.18,flask('acid'))+paw(54,17,'wood')+at(-60,23,1.11,tankard,-21)+
+  stars([[37,-68,9],[82,-27,6],[-54,51,5]]),
+ pickpocket:()=>at(-16,1,.85,mantle('blue',steel),9)+
+  at(-14,-32,.94,hood('blue','sun'),-11)+
+  p('M11 70Q-12 8 33 8L29 -9 63 -5 54 12Q94 11 92 44Q94 76 41 80Z','wood',3.7)+
+  at(46,43,.98,coin())+l('M27 8 63 14',gold,5)+paw(34,8,'wood')+
+  at(-64,23,1.06,sword,-29)+paw(-58,38,'wood')+
+  at(63,-41,.7,coin(),35)+at(34,-69,.48,coin(),-20),
+ beetle:()=>halo(0,0,83,'#ffb03b',.36)+featherWings('bone')+
+  pair(p('M20 5 62 8 89 59 64 33 36 25 64 57 59 82 43 58 16 43Z','black',3.6))+
+  e(0,12,54,'sun',4,ink,65)+p('M0 -46Q-22 26 0 75Q22 26 0 -46Z','night',3)+
+  at(0,-27,.93,horns('sun'))+at(0,-30,.94,ironMask('brass'))+
+  at(0,33,.82,shield('sun','mint'))+stars([[-34,14,9],[76,12,8],[42,-1,6]]),
+ brewer:()=>at(-4,20,.96,barrelBody)+
+  p('M-44 -20Q-68 -59 -33 -59Q-6 -90 28 -55Q64 -56 41 -18Z','mist',3.6)+
+  at(0,-9,1.13,gaze('#fbf396'))+p('M0 11Q-14 3 -28 19L-42 14Q-41 37 0 22Q43 38 43 12L27 17Q12 1 0 11Z','bone',3)+
+  e(0,11,12,'red',2.5)+at(58,18,1.27,flask('mint'),23)+paw(61,41,'wood')+
+  at(-60,25,1.04,heart('ruby'))+stars([[78,-21,8],[49,-53,7]]),
+ duelist:()=>at(-8,6,.86,mantle('ruby',gold),-11)+
+  at(6,-31,.97,ironMask('mist'),-9)+
+  at(-38,-60,1.37,feather('red'),-84)+p('M-74 -44 -33 -56 -19 -88 39 -65 41 -49 75 -56Q1 -20 -74 -44Z','night',3.4)+
+  at(-13,-49,.53,rose)+
+  p('M-64 32 72 -14 88 -9 -43 43Z','metal',3.3)+at(-33,32,1,rose)+paw(-55,47,'wine')+paw(55,23,'wine'),
+ queenBee:()=>halo(0,-4,89,'#ff9138',.36)+at(0,5,1.01,featherWings('sun'))+
+  p('M-35 5Q-54 44 0 91Q52 42 36 5Z','sun',4)+
+  f('M-36 21Q0 41 36 20L33 38Q0 53 -34 38ZM-25 55Q0 65 24 55L16 71Q0 77 -15 71Z',ink)+
+  pair(p('M20 -10Q61 2 47 33L78 62 64 11 32 -27Z','brass',3.2))+
+  at(0,-22,1.02,ironMask('sun'))+at(0,-65,1.3,crown)+jewel(0,17,13,'ruby')+
+  stars([[74,-68,8],[-59,42,8],[86,42,9],[-43,-64,6]]),
+ corsair:()=>mantle('blue',gold)+at(0,-20,1.43,skull)+
+  p('M-84 -61 -36 -49Q-3 -111 36 -54L85 -66 53 -28Q0 -46 -54 -28Z','night',4)+
+  l('M-67 -54 -47 -36Q5 -54 48 -35L72 -56',gold,4)+at(-1,-55,.65,skull)+
+  l('M-28 -29 30 -10',ink,6)+e(15,-21,12,'night',3)+
+  at(5,38,.59,barrelBody)+at(-54,15,1.1,sword,-31)+paw(-52,33,'brass')+
+  e(53,34,32,'brass',4)+e(53,34,23,'night',2.5)+at(53,35,.71,fire)+stars([[80,-8,8],[24,4,5]]),
+ bastion:()=>at(0,4,.93,armor('brass'))+at(0,-39,.85,helmet('metal','ice'))+
+  pair(at(50,27,.88,shield('metal','ice'),10))+gearRing(0,20,25)+jewel(0,20,13,'ruby'),
+ welder:()=>pair(p('M25 14 44 -49 63 -39 72 46 36 42Z','brass',3.3))+at(-4,20,.75,barrelBody)+
+  p('M-51 -68Q0 -92 53 -67L42 2 0 23 -43 2Z','leaf',4)+
+  p('M-41 -52H39V-23H-41Z','night',3)+f('M-34 -46H33L28 -30H-28Z','#91f9ff')+
+  l('M-21 -10H20M-16 -2H16',ink,4)+at(-59,26,1.2,hammer,-15)+paw(-53,42)+
+  lightning('M62 43 50 18 76 28 67 -8 91 3','#99ffe9')+paw(56,44,'brass'),
+ bombardier:()=>at(0,12,.87,greaves('wood'))+
+  e(0,4,70,'night',4)+p('M-23 -60H23V-79H-23Z','brass',3)+
+  l('M0 -77Q18 -93 43 -71',gold,7)+at(53,-68,.88,fire,31)+
+  at(-2,25,1.48,clockFace)+at(-1,-33,1.25,gaze('#ff6a46'))+pair(paw(71,33,'brass')),
+ saw:()=>halo(0,0,86,'#da7346',.4)+bladeFins+gearRing(0,0,68,'brass',16)+lensEye(0,0,1.88)+
+  pair(l('M35 64Q72 44 79 7',ivory,3)+stars([[56,-10,8],[42,-61,8]])),
+ magnet:()=>gearRing(0,-11,53,'metal')+
+  p('M-79 -59H-39V14Q0 66 39 14V-59H79V21Q0 124 -79 21Z','ruby',4)+
+  pair(p('M39 -59H79V-28H39Z','metal',3.3)+l('M47 -12V15',ivory,3))+
+  lensEye(0,-8,1.45)+lightning('M-52 -71 -14 -55 -8 -80 20 -64 49 -82'),
+ mirrorGolem:()=>halo(0,-5,90,'#e690fc',.37)+at(0,7,.94,armor('violet'))+
+  pair(at(54,-40,1.27,crystal('ice'),31))+at(0,-29,1.91,mirror)+
+  at(0,-40,.81,gaze('#fc48a5'))+jewel(0,32,22,'ice')+
+  stars([[47,24,7],[-42,-45,10],[17,-58,6],[-23,13,6]]),
+ conductor:()=>halo(0,-6,86,'#44eafe',.4)+mantle('night',gold)+
+  pair(p('M52 -47H76V9H52Z','metal',3)+e(64,-53,18,'sun',3)+
+   repeat(4,i=>e(64,-33+i*11,24,'brass',2.4,ink,6)))+
+  lightning('M-65 -53 -52 -90 -27 -59 -9 -80 11 -67 48 -94 64 -60')+
+  at(0,-34,1,ironMask('metal'))+p('M-70 41 66 -21 71 -16 -68 54Z','bone',2.4)+
+  paw(-59,43,'metal')+paw(70,21,'metal')+at(0,40,.87,bolt(0,0,1.4)),
+ midnight:()=>halo(0,-9,89,'#8e4de8')+gearRing(0,-8,81,'sun',12)+
+  pair(at(64,-19,.98,feather('violet'),30))+mantle('cloth',gold)+
+  at(0,-39,1.56,clockFace)+at(0,-34,.93,gaze('#ff6631'))+
+  at(-1,37,1.29,hourglass)+pair(at(56,17,1.16,moon,15))+
+  stars([[47,-61,8],[73,-15,6],[-74,-48,5],[45,61,6]]),
+ mammoth:()=>at(0,9,.93,greaves('wood'))+
+  pair(p('M15 5 38 -62Q94 -79 92 -8L70 36Z','wood',4))+
+  p('M-55 -31 -58 -74 -33 -63 -12 -85 13 -67 41 -78 62 -51 53 24 22 40 0 12 -23 43 -58 12Z','brass',4)+
+  at(0,-16,1.32,gaze('ice'))+
+  pair(p('M26 6Q79 55 96 -10Q95 74 28 40Z','bone',4))+
+  p('M-19 6Q-15 119 35 64L35 40Q8 60 17 5Z','wood',3.6)+
+  l('M-10 15H10M-8 26H9M-6 38H10',ink,3.8)+jewel(0,-44,17,'ice'),
+ cantor:()=>halo(0,-5,84,'#69ddea',.36)+featherWings('mist')+mantle('blue',ivory)+
+  at(0,-27,.96,hood('ice','violet'))+at(-3,34,1.24,openBook)+
+  pair(paw(49,44,'ice')+at(66,-40,1,e(0,0,10,'violet',2,ink,7)+p('M6 0V-33L25 -21 11 -22V0Z','violet',2),10)),
+ frostFox:()=>pair(p('M9 29Q39 2 87 -19L81 2 94 -4Q82 91 12 70Z','ice',4)+
+   p('M54 26 81 15Q64 41 42 49Z','mist',2.4))+
+  p('M-34 34 -30 -5H32L39 66 19 75 -5 68 -27 76Z','mist',3.4)+
+  pair(p('M0 -52 28 -56 63 -91 55 -41 69 -17 57 -22 66 -3 0 36Z','mist',3.1)+
+   f('M39 -52 57 -78 49 -46Z M13 4 54 -30 20 -20Z','#609cce'))+
+  at(0,-16,1.08,gaze('#6670ff'))+p('M-12 9H12L0 19Z',ink)+jewel(0,-37,10,'ice')+
+  at(0,46,.55,crystal('ice'))+stars([[36,36,6],[-52,-23,8],[75,30,8]]),
+ snowdrift:()=>pair(at(57,-29,1.6,crystal('ice'),27))+at(0,11,1.13,slimeBody('mist'))+
+  at(-4,-10,1.19,gaze('#3ec4e8'))+at(1,21,1.62,maw)+
+  pair(e(71,57,23,'ice',3,ink,18)+e(41,66,21,'mist',3,ink,17))+stars([[48,-43,7],[-64,25,6],[24,-31,10]]),
+ wisp:()=>halo(0,0,78,'#57bbff',.4)+wheel(5,0,0,at(0,-70,.86,crystal('ice'),22))+
+  p('M-38 31Q-59 -14 -24 -34L-8 -22 6 -59Q46 -34 39 6Q49 50 -11 70L1 41Z','blue',4)+
+  at(0,4,.93,gaze('#a4ffdc'))+stars([[5,-35,7],[32,22,6],[-23,54,10]]),
+ revenant:()=>at(0,6,.94,armor('night'))+at(0,-37,1.34,skull)+
+  at(0,-25,.88,horns('ice'))+at(0,-41,.88,gaze('#62f5f8'))+at(-57,15,1.35,tankard,-21)+
+  at(55,23,1.5,sword,31)+paw(47,45,'leaf')+jewel(0,29,17,'mint'),
+ oracle:()=>halo(0,0,94,'#9b93ff',.31)+wheel(9,0,-12,at(0,-66,.64,crystal('ice')))+
+  mantle('violet','#afffff')+at(0,-28,.96,hood('blue','ice'))+at(0,-69,1.03,crown)+
+  e(0,39,39,'ice',3.5)+p('M-29 40Q-1 6 29 40Q-1 69 -29 40Z','mist',3.6)+lensEye(0,39,.77)+
+  pair(paw(54,34,'mist')+stars([[28,11,9],[63,-17,8],[26,61,6]])),
+ winterStag:()=>halo(0,-6,87,'#7aeaf9',.37)+mantle('leaf',ivory)+antlers('ice')+
+  pair(p('M10 0Q78 10 92 -26Q69 -30 28 -12Z','night',3.5))+
+  p('M0 -61 46 -20 16 31 12 52 0 66 -17 49 -21 24 -48 -20Z','bone',4)+
+  at(0,-7,.98,gaze('#58fff6'))+p('M0 5 10 36 -11 36Z','wood',2.8)+
+  p('M-12 38H11L0 48Z','black')+at(0,-53,.91,crown)+jewel(0,-23,13,'ice')+
+  pair(at(46,45,.88,crystal('ice'),17))+stars([[75,-67,6],[21,29,7],[-29,-33,8]])
+}
+Object.assign(creatures,enemiesV3)
+
 export function enemyArt(id){return svg(200,200,e(100,179,73,'#130e2299',0,ink,10)+at(100,102,.986,(creatures[id]||creatures.slime)()))}
 
 // Сюжетные виньетки. Координаты предметов отсчитываются от центра рамки.
@@ -560,13 +761,190 @@ const scene={
  plague:()=>bramble+at(-7,2,1.36,rose)+at(9,-7,.81,skull,18),
  elixir:()=>radiate('sun')+at(0,0,1.48,crystal('ruby'))+pair(vine(28,9,.78,-17))+stars([[0,1,11],[32,-23,8],[-26,-15,6]])
 }
+// Эмали и гравировка повторяются на реликвиях, картах и печатях алхимика.
+const arcCell=(c='ice')=>p('M-8 -24H8V-17H-8Z','brass')+
+ p('M-15 -18H15V23H-15Z','metal')+p('M-11 -12H11V17H-11Z',c,2)+
+ l('M-6 10V-7M-2 -7V2',glint,2.4)+l('M-16 -17H16M-16 21H16',gold,3.8)
+const lodestone=p('M-24 -22H-9V6Q0 21 9 6V-22H24V8C22 35 -22 35 -24 8Z','red',2.8)+
+ p('M-24 -22H-9V-10H-24ZM9 -22H24V-10H9Z','metal',2.2)+l('M-19 -5V6Q-17 13 -11 15',ivory,2.7)
+const coilRotor=c=>wheel(3,0,0,p('M-4 -1Q-22 -13 -14 -22Q-2 -30 11 -24Q-2 -15 5 -4Z',c,2.3))+
+ e(0,0,10,'brass',2)+jewel(0,0,7,'ice')
+const droneBadge=(c='ice')=>pair(p('M12 3 26 -15 22 5 10 11Z','sun',2))+
+ p('M-6 11 -4 24H4L6 11Z',c,2.4)+e(0,0,18,'brass')+e(0,0,13,'night')+e(0,0,9,c,2)+
+ e(-3,-3,3,glint,0)+l('M-8 -12Q0 -17 8 -12',gold,2.4)
+const ringCore=c=>gearRing(0,0,26,'metal',8)+e(0,0,12,c,2)+stars([[0,0,11]])
+const gleam=stars([[-22,-19,7],[20,-12,6],[24,12,4]],'#fffcd2')
+const wall=p('M-25 23V-22H-15V-13H-6V-22H6V-13H15V-22H25V23Z','metal',2.7)+
+ l('M-24 -8H24M-24 2H24M-24 12H24M-13 12V22M0 12V22M13 12V22M-9 2V12M9 2V12M-15 -8V2M0 -8V2M15 -8V2',dark,2)
+const iris=(c='violet')=>p('M-27 0Q0 -31 27 0Q0 29 -27 0Z','bone',2.7)+e(0,0,13,c,2)+e(0,0,4,ink,0,ink,10)+e(-5,-5,3,glint,0)
+const seal=(base,gem)=>pair(p('M3 9 12 4 22 27 11 22 5 28Z','wine',2.1))+
+ e(0,-5,20,base)+e(0,-5,15,'night',1.8)+jewel(0,-5,12,gem)
+const bubble=(x,y,r,c='mint')=>e(x,y,r,c,1.8)+e(x-r*.32,y-r*.32,r*.28,glint,0)
+const chisel=at(0,0,1,p('M-5 5H5V21L-7 29Z','metal')+p('M-8 -25H8L6 8H-6Z','wood')+
+ p('M-10 -25H10V-19H-10ZM-8 2H8V9H-8Z','sun',1.9)+l('M-3 -14V-5',ivory,2),33)
+const wingShield=(c='ice')=>pair(p('M7 3 29 -17 24 0 17 10 6 13Z',c,2.4)+l('M18 0 25 -4',ink,2))+
+ at(0,0,.43,shield('blue',c))
+const roundFrame=c=>e(0,0,26,c,2.3)+e(0,0,21,'night',1.9)
+const looseFlame=(c='ice')=>p('M-3 -28Q23 -9 18 2L22 -5Q29 19 0 25Q-26 20 -19 -11L-12 -4Q-2 -16 -3 -28Z',c,2.8)+
+ f('M-2 -9Q15 16 0 20Q-11 20 -11 6L-7 10Z',ivory)
+const press=p('M-23 -22H23V-13H-23ZM-5 -13H5V-6H-5ZM-16 -6H16V2H-16ZM-24 15H24V23H-24Z','brass',2.4)+
+ l('M-19 -12V14M19 -12V14','metal',4)+e(0,9,13,'sun',2,ink,4)
+Object.assign(trophies,{
+ reactor:ringCore('ice')+at(0,0,.84,bolt(0,0,1,-7)),
+ buckle:p('M-28 -13H28V13H-28Z','wood')+p('M-19 -20H19V20H-19Z','sun')+p('M-13 -13H13V13H-13Z','night')+l('M-17 0H4',gold,6)+e(4,0,4,'red',1.8),
+ match:at(0,1,1,p('M-3 29V-10H3V29Z','bone')+e(0,-8,6,'red')+at(0,-15,.59,fire),37)+gleam,
+ magpie:at(-5,0,1.13,feather('night'))+at(1,1,.87,iris('sun'),-12),
+ bottleRack:pair(at(13,0,.74,flask('ruby'),8))+at(0,-2,.94,flask('leaf'))+p('M-28 4H28L25 22H-25Z','wood',2.3)+l('M-25 9H25',gold,2)+jewel(0,14,7,'sun'),
+ masonry:wall+at(0,10,.29,shield('wine','red')),
+ glassBell:p('M-22 14Q-14 3 -14 -6Q0 -29 14 -6Q14 2 22 14Z','ice')+e(0,-19,6,'sun',2)+e(0,16,6,'violet',2)+l('M-22 13H22','sun',5)+l('M-8 0 -6 -6',glint,3)+gleam,
+ stamp:seal('sun','ruby'),
+ metronome:p('M-20 23 -6 -24H6L20 23Z','wood')+p('M-10 12 0 -17 10 12Z','night',1.8)+l('M0 11 21 -20',ink,5)+l('M0 11 21 -20',steel,2.4)+at(11,-6,.43,coin())+e(0,11,5,'sun',2),
+ sieve:p('M-26 -8Q-21 22 0 19Q23 19 26 -8Z','metal')+l('M-19 6H19M-16 12H16M-14 1V12M0 1V18M14 1V12M-7 1V16M7 1V16',dark,1.7)+e(0,-8,27,'mist',2.5,ink,9)+e(0,-9,21,'night',2,ink,5)+gleam,
+ escapement:gearRing(-7,6,20)+p('M-7 3 -18 -21 -7 -12 12 -23 24 -14 14 -11 8 -15 0 -9 2 1Z','metal')+e(-6,4,5,'ruby',2),
+ spores:at(0,6,.86,trophies.purse)+bubble(-10,-15,6,'acid')+bubble(1,-23,5)+bubble(11,-14,8,'acid')+at(1,11,.45,skull),
+ lapidary:jewel(-11,9,16)+chisel+stars([[-17,-10,5],[13,13,9]]),
+ nettles:pair(vine(12,1,.61,20))+vine(0,1,.63,2)+p('M-14 4H13L9 11H-11Z','sun',2),
+ satellite:at(0,1,1,droneBadge(),-13)+at(0,0,1,e(0,0,29,'none',2.4,gold,9),-30)+stars([[23,-16,6]]),
+ horseshoe:at(0,0,1,p('M-24 -23H-10V5Q0 22 10 5V-23H24V9C17 32 -17 32 -24 9Z','sun')+pair(repeat(3,i=>e(17,-15+11*i,2,ink,0))),-15),
+ dynamo:gearRing(-6,4,21,'metal',8)+p('M-8 1 11 -21 16 -14 -3 8Z','brass',2)+e(14,-18,8,'ruby')+bolt(-4,5,.62),
+ keep:wall+p('M-13 24V1Q0 -20 13 1V24Z','night')+l('M-7 -1V22M0 -4V22M7 -1V22M-12 8H12',gold,2.6),
+ paladin:wingShield('sun')+stars([[0,-24,7]]),
+ mintPress:press+at(10,9,.55,coin())+gleam,
+ trinity:roundFrame('metal')+at(0,0,.83,coilRotor('sun')),
+ incinerator:looseFlame()+stars([[17,-17,9],[-19,-16,6]]),
+ sundial:at(0,1,.99,sun)+e(0,2,16,'night',2)+f('M-1 -17 -7 4 15 11Z','sun')+f('M-1 -17 0 4 15 11Z','brass'),
+ evergreen:at(0,4,.9,trophies.coal)+bubble(-9,-7,11,'leaf')+bubble(-2,4,9,'mint')+bubble(11,-11,11,'acid')+bubble(16,3,6,'leaf')+bubble(-12,-22,4,'acid'),
+ scarlet:p('M-23 23V5H-17V-22L0 -29 17 -22V5H23V23Z','wine')+pair(p('M13 2H25V10H20V24H13Z','sun',2.2))+jewel(0,-6,16)+l('M-12 16H12',gold,4),
+ porcupine:wheel(9,0,0,p('M-5 -10 0 -29 6 -10Z','bone',2))+e(0,0,19,'ruby')+jewel(0,0,12,'red'),
+ carrierDock:at(0,-10,.65,droneBadge('ruby'))+p('M-28 2 0 10 28 2 16 19 0 26 -16 19Z','metal')+l('M-20 8 -12 15 0 19 12 15 20 8','sun',3)+jewel(0,16,8,'ice'),
+ magnetar:at(0,2,.95,lodestone,-34)+bolt(3,-9,.73,15)+gleam,
+ generator:at(-9,0,.85,moon)+gearRing(7,6,20,'metal',8)+bolt(8,7,.79),
+ sunDebt:at(-4,-5,.9,sun)+at(8,10,.6,ticket,13),
+ ironLung:pair(p('M4 13V-9L14 -19Q28 -10 25 16L19 24 9 20Z','metal')+l('M6 -3 20 -8M6 5 21 0M6 12 22 8',dark,2.6))+l('M0 -25V-9M-10 3 0 -9 10 3',gold,4),
+ frozenHeart:wheel(6,0,0,jewel(0,-21,7,'ice'))+at(0,1,.86,heart('ice'))+stars([[-6,-8,7],[14,2,5]]),
+ blankSeal:seal('violet','night')+e(0,-5,10,'#160d24',1.8,ivory),
+ brokenClock:at(-1,0,.93,clockFace)+p('M-9 -24 3 -8 -6 0 7 11 0 24 17 12 6 0 13 -8Z','night',1.4),
+ bloodOath:at(0,1,.81,heart())+at(0,-1,.91,sword,29)+jewel(0,6,7),
+ rainCrown:at(0,-8,.37,storm)+pair(bolt(14,9,.65))+at(0,0,.94,crown),
+ ironVeil:p('M-24 -14 0 -20 24 -14 21 10 0 26 -21 10Z','metal')+l('M-11 -1V13M0 1V19M11 -1V13',dark,3)+p('M-26 -15 0 -24 26 -15 0 -6Z','brass')+jewel(0,-14,9,'violet')
+})
+Object.assign(potionColors,{
+ discover:'violet',gild:'sun',catalysis:'mint',aegis:'bone',reforge:'red',double:'ice',
+ recovery:'leaf',purity:'mint',tinder:'hair',frailty:'wine',granite:'mist',continuum:'blue',
+ rubyWine:'ruby',oil:'brass',inertia:'metal',shockwave:'violet'
+})
+Object.assign(potionSymbols,{
+ discover:fan(jewel(0,0,19,'violet'),.6),gild:crown,catalysis:trophies.mortar,aegis:wingShield('sun'),
+ reforge:hammer,double:pair(at(10,0,.62,crystal('ice'),13)),recovery:trophies.clover,purity:feather('bone'),
+ tinder:trophies.coal,frailty:crystal('wine')+l('M-12 -9 2 0 -6 6 8 15',ink,3),granite:wall,
+ continuum:hourglass,rubyWine:jewel(0,0,24),oil:lodestone,inertia:gearRing(0,0,24),shockwave:coilRotor('violet')
+})
+
+// Сцены дополнения. Каждая ветвь использует собственную палитру за фигурой.
+const cardStock=(c='violet')=>p('M-16 -23H16V23H-16Z','sun',2.4)+p('M-12 -19H12V19H-12Z',c,1.9)+stars([[0,0,10]])
+const wings=c=>pair(p('M8 -2Q34 -14 57 -32L49 -13 56 -16 42 3 48 2Q35 19 10 16Z',c,2.4)+l('M38 -2 23 5M32 7 19 11',ivory,2))
+const runes=(c,n=8)=>wheel(n,0,0,jewel(0,-37,6,c))
+const musicWave=c=>pair(l('M36 -20Q50 0 36 20M44 -27Q62 0 44 27',c,3))
+const crestStone=at(0,0,1.48,wall)+p('M-12 33 -8 -9H8L12 33Z','bone')+l('M-7 12H7M-10 23H10',ink,2.5)
+const pendulumArm=c=>l('M0 0V58',ink,7)+l('M0 0V58',gold,3.8)+e(0,59,15,'brass')+jewel(0,59,11,c)
+const fangHook=p('M-3 -38H6V14L21 23 34 7 23 13 34 -12 43 2Q47 27 23 34Q1 33 -3 15Z','metal')+
+ l('M1 -30V8M8 20Q16 32 28 26',glint,2.3)+p('M-9 -32H12V-18H-9Z','brass')
+const fluxOrb=c=>wheel(3,0,0,at(0,0,1,e(0,0,48,'none',2.4,c,16),20))+at(0,0,.92,orb(c))
+const flight=(c,angle=0)=>at(0,0,1,p('M-9 13 0 40 9 13Z',c,2)+droneBadge(c),angle)
+const pole=c=>p('M-7 -32H7V30H-7Z','metal')+repeat(5,i=>at(0,-22+i*11,1,e(0,0,16,c,2,ink,6),-10))
+const barrelCannon=at(0,0,1,p('M-11 -26H11L15 10Q0 21 -15 10Z','night')+p('M-15 -28H15V-20H-15ZM-16 0H16V8H-16Z','brass')+e(0,-27,15,'metal',2,ink,5)+e(0,-27,10,ink,0,ink,3),54)
+const deckPalette={}
+scene.crownBurden=()=>wings('night')+at(0,-10,1.36,crown,-7)+
+ pair(repeat(4,i=>at(9+i*12,18-i*5,1,e(0,0,10,'none',5,ink,5)+e(0,0,10,'none',2.4,steel,5),i%2?-44:3)))+
+ at(0,18,1,p('M-16 -5H16V15L0 23 -16 15Z','metal')+e(0,-4,9,'none',4,ink)+e(0,3,5,'ruby',2)+l('M0 5V12',ink,4))
+deckPalette.crownBurden=['wine','#ff5e8e','#311b37']
+function gallery(palette,illustrations){
+ for(const [id,paint] of Object.entries(illustrations)){
+  scene[id]=paint
+  deckPalette[id]=palette
+ }
+}
+gallery(['wine','#ffda7e','#41183e'],{
+ buttress:()=>pair(at(34,11,.83,wall))+crestStone+at(0,-8,.42,shield('red','sun')),
+ capstan:()=>pair(at(47,17,.83,wall))+at(0,0,1.5,gearRing(0,0,24,'wood',8))+wheel(4,0,0,at(0,-30,.54,trophies.torch),43)+at(0,0,.64,roundShield),
+ rampart:()=>pair(at(26,-5,1.13,barrelCannon))+at(0,21,1.18,wall)+pair(at(45,29,.91,wall))+stars([[4,-21,9],[56,-29,12]]),
+ slam:()=>pair(p('M9 -44H45V45H9Z','wood')+l('M20 -40V40M33 -40V40',dark,2.3))+p('M-62 -9H56V10H-62Z','metal')+pair(p('M18 -17H32V18H18Z','brass')+e(25,1,4,'sun',2))+at(-47,-5,.84,gearRing(0,0,22,'metal',6)),
+ backflash:()=>radiate('sun')+runes('ice')+at(0,0,1.03,sun)+lightning('M12 -43 -6 -11 8 -14 -15 12 1 7 -14 44',gold),
+ resonance:()=>musicWave(ivory)+at(0,0,1.5,trophies.glassBell,13)+stars([[-23,-26,10],[21,21,6]]),
+ flare:()=>pair(at(20,1,1,p('M-13 -34 22 -21 19 0 -12 33 -2 9 -10 -3 0 -10Z','sun')+jewel(7,-9,10,'ice'),14))+runes('sun',7)+stars([[0,2,25]]),
+ aureole:()=>wings('sun')+e(0,0,36,'none',9,ink)+e(0,0,36,'none',5,ivory)+at(0,-2,.54,shield('wood','sun')),
+ gilt:()=>at(-12,14,1.23,coin())+at(18,-8,1.16,hammer,36)+stars([[-6,-15,11],[37,13,6]]),
+ fortune:()=>pair(at(28,0,1.31,ticket,33))+at(-3,4,1.22,trophies.purse)+pair(at(35,21,.58,coin()))+stars([[0,-25,13]]),
+ hallmark:()=>at(0,0,1.37,cardStock('wine'),-15)+at(7,3,1.22,trophies.stamp,16)+stars([[34,-21,9],[-29,11,7]]),
+ prospect:()=>pair(at(25,15,1.06,trophies.coal,32))+at(0,-3,1.42,crystal('sun'),12)+at(-26,-6,1.11,hammer,-45)+stars([[28,-23,10]])
+})
+gallery(['blue','#8bfbff','#191344'],{
+ staticLoop:()=>fluxOrb('ice')+lightning('M-17 37 2 3 -12 7 15 -37'),
+ discharge:()=>at(-25,7,1.17,trophies.purse,-21)+at(22,2,1.13,coin('ice'))+bolt(14,-4,1.54,11),
+ conductor:()=>pair(at(37,6,1.05,pole('ice'),16))+lightning('M-45 -23 -9 -7 -12 -18 15 -4 10 -16 43 -23')+at(0,11,1,ringCore('blue')),
+ thinAir:()=>at(5,16,.91,fog('mist'))+fan(cardStock('blue'),.98)+at(0,6,1.22,feather('ice'),-10),
+ ashWard:()=>pair(at(34,6,1.18,looseFlame('violet'),12))+at(0,0,.69,shield('black','ice'))+at(0,0,.59,trophies.coal),
+ flux:()=>at(-19,13,1.2,looseFlame())+at(-11,-9,1.06,kitchen,25)+lightning('M21 0 18 13 32 10 29 24')+at(38,9,1.15,crystal('ice'),14),
+ wisp:()=>wheel(5,0,0,at(0,-34,.48,looseFlame('ice')))+at(0,2,1.08,trophies.sieve)+stars([[-4,-13,15],[9,27,6]]),
+ sift:()=>at(-20,-8,.98,cardStock('night'),-18)+at(17,-8,.9,skull,11)+pair(at(21,16,1.02,looseFlame('blue'),13))+at(0,9,.86,tornado),
+ omen:()=>at(0,11,1.15,clockFace)+storm+bolt(12,5,1.28,7)+bolt(-30,19,.78),
+ pendulum:()=>p('M-46 -41H46V-31H-46Z','wood')+at(-4,-35,1,pendulumArm('ice'),23)+at(4,-35,1,pendulumArm('violet'),-23)+l('M-13 -35H13',gold,3),
+ salvage:()=>at(-15,6,1.27,cardStock('cloth'),-16)+at(12,1,1.43,cardStock('blue'),10)+at(18,-20,.93,crown,18)+stars([[10,4,17]]),
+ backbeat:()=>at(-12,0,1.45,clockFace)+at(20,5,1.18,sword,44)+at(9,-1,1.03,tornado,173)
+})
+gallery(['leaf','#baff83','#251b42'],{
+ carrier:()=>wings('acid')+at(0,4,1.38,skull,-6)+pair(bubble(27,21,8,'acid'))+bubble(20,-26,6),
+ outbreak:()=>wheel(3,0,0,at(0,-6,.88,splash(0,0,1)))+at(0,1,1,flask('acid'))+stars([[-6,9,12],[23,-21,8]]),
+ broth:()=>at(-2,-5,.95,splash(0,0,.88))+at(0,6,1.45,kitchen)+bubble(-10,-8,8,'acid')+bubble(14,-3,6,'mint')+bubble(18,-22,5,'acid'),
+ pestle:()=>at(-14,3,1.43,trophies.mortar,-11)+at(23,-11,1.13,flask('leaf'),56)+bubble(8,3,5,'acid'),
+ cut:()=>at(-11,6,1.35,crystal('ruby'),-16)+at(17,-6,1.48,chisel)+stars([[-5,-14,11],[28,15,7]]),
+ prism:()=>pair(l('M0 1 73 -29','#ff477e',6)+l('M0 1 72 -5',ivory,3)+l('M0 1 67 19','#ff78ae',5))+
+   p('M-42 31 0 -40 42 31Z','ruby',3)+f('M-30 20 -2 -26 -7 5Z',ivory)+f('M0 -33 34 26 -6 7Z','#68123f')+stars([[-4,3,11]]),
+ crystal:()=>wheel(6,0,0,at(0,-23,.65,crystal('ice')))+at(0,0,1.12,crystal('ruby'))+stars([[1,0,12]]),
+ bloodshot:()=>at(-10,1,1,tornado,13)+repeat(5,i=>at(-41+20*i,24-i*10,.69,crystal('ruby'),48+i*4)),
+ redline:()=>radiate('ruby')+gearRing(0,0,38,'metal')+at(0,0,.98,heart())+lightning('M-57 2H-20L-9 -15 3 22 17 -11 26 2H57','#ff5379'),
+ briarSong:()=>bramble+pair(at(36,8,.79,rose))+at(0,-7,1.21,rose)+bubble(2,-7,7,'ruby'),
+ lancet:()=>at(-10,-2,1.18,fangHook,39)+vine(-20,1,1.12,37)+jewel(22,12,11,'ruby'),
+ sapDrink:()=>pair(vine(28,3,.99,20)+bubble(35,10,9,'ruby')+bubble(43,-5,6,'ruby'))+vial('wine',-9)+at(1,10,.64,rose)
+})
+gallery(['night','#77ecff','#672f4a'],{
+ riveter:()=>at(-16,1,1.42,hammer,-39)+at(18,6,1.28,droneBadge('ruby'),16)+stars([[5,-16,11],[47,18,8]]),
+ hullbot:()=>wings('ice')+at(2,-2,.72,shield('blue','ice'))+at(1,0,.94,droneBadge()),
+ gunboat:()=>at(21,-10,1.22,barrelCannon)+at(-10,2,1.42,droneBadge('ruby'),11)+at(6,23,1.19,trophies.carrierDock,3),
+ bulkhead:()=>pair(at(35,4,1.24,wall))+at(0,-2,.61,shield('metal','ice'))+at(0,0,.63,droneBadge('ice')),
+ swarmFire:()=>pair(at(38,-6,.83,flight('ruby'),21))+at(0,1,1.08,flight('hair'))+pair(l('M42 16 53 33','#ffbb56',4)),
+ assembly:()=>gearRing(-24,-12,28,'brass')+gearRing(29,-7,25,'metal',8)+at(0,-6,1.27,droneBadge('ice'))+p('M-55 14H55V36H-55Z','black')+repeat(5,i=>gearRing(-43+21.5*i,25,9,'metal',6)),
+ sortie:()=>at(-33,4,.83,flight('ice'),43)+at(31,1,1.22,flight('ruby'),47)+at(1,-20,.64,flight('sun'),52)+l('M-48 38 -20 16M-28 39 4 14',ivory,3.1),
+ airship:()=>pair(at(41,1,.76,flight('ruby'),20))+at(0,-17,1.44,orb('metal'))+e(0,-17,52,'brass',3,ink,24)+e(0,-17,33,'sun',2,ink,24)+e(0,-17,13,'brass',2,ink,24)+at(0,9,1.38,trophies.carrierDock)
+})
+gallery(['cloth','#ff9ad6','#25164d'],{
+ lodestone:()=>pair(at(40,8,.67,gearRing(0,0,24,'metal',8)))+at(-2,-3,1.5,lodestone,-22)+at(-13,0,.66,crystal('blue'),-27),
+ magHammer:()=>at(-8,0,1.55,hammer,-32)+at(17,-3,1.22,lodestone,44)+bolt(-9,11,.91,25),
+ north:()=>at(-8,-3,1.51,trophies.compass,-24)+at(21,8,1.08,droneBadge('ruby'),23)+stars([[-12,-35,12]]),
+ magPlate:()=>at(0,-2,.74,shield('metal','ruby'))+at(1,1,.99,lodestone)+pair(bolt(42,0,.84,19)),
+ rail:()=>at(-12,4,1.13,pair(p('M8 28V-37H18V28Z','metal')+p('M5 24H21V35H5Z','brass'))+bolt(0,-9,1)+gearRing(0,22,17,'brass',8),61)+lightning('M11 -9 36 -20 31 -10 70 -29'),
+ reverse:()=>pair(at(30,0,.99,lodestone,-90))+at(1,2,1.21,bolt(0,0,1))+l('M-35 -31Q-8 -47 16 -33M35 31Q8 47 -16 33',ivory,2.6),
+ inductor:()=>pair(at(27,0,1.19,pole('brass'),19))+lightning('M-37 -29 -3 -12 -9 3 12 -5 5 11 19 27'),
+ coreStar:()=>runes('sun')+fluxOrb('ruby')+at(0,1,.83,heart('red'))+stars([[0,0,18]])
+})
+gallery(['blue','#fff295','#352548'],{
+ powerbank:()=>at(-14,3,1.34,arcCell('sun'),-17)+at(17,0,.96,flight('sun'),19),
+ windmill:()=>p('M-5 -2H5L14 44H-14Z','wood')+at(0,-4,1.46,coilRotor('sun'))+at(34,11,.72,droneBadge('sun')),
+ boiler:()=>pair(p('M20 3H44V-21H32V-8H20Z','brass')+bubble(39,-32,7,'mist'))+at(0,3,1.48,trophies.kettle)+at(1,10,.71,bolt(0,0,1)),
+ fuse:()=>pair(p('M24 -15H58V15H24Z','brass')+p('M13 -6H30V6H13Z','metal'))+lightning('M-13 0 -3 8 7 -7 13 0')+at(0,-10,.97,fire)+stars([[0,4,16],[-16,22,8]]),
+ capacitor:()=>pair(at(22,-6,1.25,arcCell('ice'),10))+at(0,10,.5,shield('blue','ice')),
+ arcWelder:()=>at(-26,0,1.1,pole('brass'),64)+pair(at(31,30,.97,wall))+lightning('M-4 -9 12 -17 9 -6 28 -11 18 9')+stars([[18,8,16],[42,-5,8]]),
+ turbine:()=>at(-1,1,1.46,trophies.trinity)+at(0,0,.92,bolt(0,0,1))+pair(at(45,8,.66,coilRotor('ice'))),
+ blackout:()=>storm+pair(lightning('M12 -38 7 -9 21 -16 19 14 33 11 29 36'))+pair(at(42,4,.75,flight('sun'),24))+at(0,8,1.05,droneBadge('sun'))
+})
+
 const sceneIds=Object.keys(scene)
 const backdrops=[
  ['wine','#ffbd62','#6d2640'],['wood','#ffe98b','#b13d30'],['blue','#7bf9ff','#231856'],['leaf','#b8ff6d','#29253c']
 ]
 export function cardArt(id){
  const i=sceneIds.indexOf(id)
- const [back,light,shade]=backdrops[i<22?0:i<39?1:i<56?2:3]
+ const [back,light,shade]=deckPalette[id]||backdrops[i<22?0:i<39?1:i<56?2:3]
  const sky=f('M-80 -50H80V50H-80Z',back)+halo(0,0,44,light,.2)+
  (i%3===0?g('',wheel(14,0,0,f('M-3 -18 6 -96 19 -93Z',light),i*7),.26):
  i%3===1?g('',repeat(7,n=>at(0,-65+n*20,1,f('M-94 21 92 -22 92 -17Z',light))),.35):
@@ -604,3 +982,177 @@ function watcher(){
 }
 creatures.archon=watcher
 
+// Кадры оригинальных спрайтов HSRegina. Координаты в пикселях исходного PNG.
+// Ни лицо, ни части тела по отдельности не рисуются и не анимируются.
+const originals={
+ base: {file:'regina-mascot-v2',w:926,h:1698,top:52,foot:1601,axis:480,face:445,head:322,hip:982},
+ follow:{file:'pose-follow',w:945,h:1663,top:126,foot:1424,axis:450,face:468,head:404,hip:1080},
+ walk:{file:'pose-walk',w:932,h:1688,top:81,foot:1583,axis:440,face:442,head:343,hip:979},
+ sad:{file:'pose-sad',w:915,h:1719,top:62,foot:1593,axis:468,face:450,head:327,hip:973},
+ rage:{file:'pose-rage',w:918,h:1713,top:63,foot:1580,axis:450,face:452,head:343,hip:980},
+ 'victory-wheel':{file:'pose-victory-wheel',w:922,h:1706,top:52,foot:1598,axis:425,face:450,head:311,hip:957},
+ 'sit-grounded':{file:'pose-sit-grounded',w:1024,h:1536,top:181,foot:1395,axis:490,face:515,head:521,hip:1090},
+ 'positive-finish':{file:'pose-positive-finish',w:800,h:478,top:42,foot:403,axis:396,face:221,head:226,hip:403}
+}
+const variations={shop:'base',smug:'base',shock:'walk',love:'follow'}
+const moods={
+ base:'spark',shop:'shine',smug:'stars',walk:'spark',shock:'shock',sad:'rain',rage:'rage',
+ follow:'heart',love:'hearts','victory-wheel':'stars','positive-finish':'spark','sit-grounded':'drop'
+}
+const accents={'💜':'heart','💧':'drop','✨':'spark','💢':'rage','❗':'shock'}
+const gleams=(points)=>stars(points.map(([x,y,r])=>[x,y,r*1.35]),'#a3482e')+stars(points,'#ffec88')+
+ stars(points.map(([x,y,r])=>[x,y,r*.54]),'#fffef3')
+function expression(symbol){
+ const star=p('M0 -18 6 -6 19 -4 9 5 11 18 0 11 -12 18 -10 5 -19 -4 -6 -6Z','sun',2)+l('M-11 -3 -5 -5 0 -13',ivory,2.3)
+ const love=p('M0 16C-31 -5 -10 -24 0 -11C10 -24 31 -5 0 16Z','violet',2.4,'#ffe1ff')+l('M-11 -5Q-11 -10 -6 -9',glint,2.3)
+ const tear=p('M0 -15C1 -10 15 1 7 11Q-1 18 -8 10C-14 3 -2 -9 0 -15Z','ice',2,ink)+l('M-6 5Q-6 0 -3 -3','#fff',2.4)
+ switch(symbol){
+  case 'rage':return wheel(4,0,0,p('M1 -7Q4 -13 2 -19Q7 -9 16 -9Q6 -8 3 -1Z','#ff5142',1.8,'#fff2be'),-6)
+  case 'shock':return p('M-5 -19Q1 -22 8 -19L4 5H-3Z','sun',2.4)+e(0,13,4.2,'sun',2)+l('M-14 -8 -21 -16 M-16 0 -24 -2',ivory,3)
+  case 'heart':return love+gleams([[-15,-16,5],[16,8,4]])
+  case 'hearts':return love+at(-13,-17,.5,love,-17)
+  case 'rain':return p('M-21 1Q-24 -9 -13 -10C-11 -24 7 -24 9 -13Q23 -14 22 -2Q21 4 11 4H-13Q-19 4 -21 1Z','mist',2.5)+
+   at(-10,14,.4,tear,14)+at(5,18,.5,tear,14)
+  case 'drop':return tear
+  case 'stars':return star+gleams([[-14,-17,6],[20,10,5]])
+  case 'shine':return gleams([[-7,-9,9],[6,5,14],[-9,15,5]])
+  default:return gleams([[-6,0,15],[9,-11,6],[9,9,5]])
+ }
+}
+
+// Фильтр применяется к исходной альфе до обрезки кадра. Контровой свет
+// находится за силуэтом, цвет кожи и ткани остаётся близким к исходному.
+function spriteFrame(src,w,h,cx,y,scale,focus=src.axis){
+ const pen=w===96 ? .95 : w===120 ? 1.35 : 1.75
+ return `<defs>
+ <filter id="@tavernLight" filterUnits="userSpaceOnUse" x="-14" y="-14" width="${w+28}" height="${h+28}" color-interpolation-filters="sRGB">
+  <feMorphology in="SourceAlpha" operator="dilate" radius="${pen}" result="edge"/>
+  <feFlood flood-color="#201326" result="plum"/>
+  <feComposite in="plum" in2="edge" operator="in" result="ink"/>
+  <feDropShadow in="ink" dx="1.7" dy="-1.7" stdDeviation=".85" flood-color="#ffe2a1" flood-opacity=".96" result="gold"/>
+  <feDropShadow in="gold" dx="-2" dy=".7" stdDeviation="1.2" flood-color="#d189ff" result="rim"/>
+  <feDropShadow in="rim" dx="0" dy="0" stdDeviation="5.6" flood-color="#bf6cff" flood-opacity=".52" result="halo"/>
+  <feColorMatrix in="SourceGraphic" values="1.025 .012 0 0 .002  0 1 .002 0 0  0 .003 .965 0 .002  0 0 0 1 0" result="warm"/>
+  <feMerge><feMergeNode in="halo"/><feMergeNode in="warm"/></feMerge>
+ </filter></defs>
+ <g class="tavern-sprite"><g filter="url(#@tavernLight)">
+  <g transform="translate(${cx} ${y}) scale(${scale}) translate(${-focus} ${-src.top})">
+   <image href="./assets/${src.file}.png" x="0" y="0" width="${src.w}" height="${src.h}" preserveAspectRatio="xMidYMid meet"/>
+  </g>
+ </g></g>`
+}
+
+const lampGlow=`<defs><radialGradient id="@taper">
+ <stop stop-color="#fff3a2" stop-opacity=".92"/><stop offset=".38" stop-color="#ffa746" stop-opacity=".49"/>
+ <stop offset="1" stop-color="#f36537" stop-opacity="0"/></radialGradient></defs>`
+function candle(x,y,z){
+ return at(x,y,z,e(0,-29,32,'url(#@taper)',0)+
+  e(0,4,14,'#170d2380',0,ink,4)+p('M-10 -4H10L12 3Q0 8 -12 3Z','brass',1.5)+e(0,-3,13,'sun',1.45,ink,3.8)+
+  p('M-7 -4V-24Q0 -29 7 -24V-4Q2 0 -7 -4Z','bone',1.55)+
+  p('M-7 -24Q0 -28 7 -24V-19Q6 -16 4 -19V-22L0 -21V-14Q-1 -11 -3 -14L-4 -21Q-9 -21 -7 -24Z',ivory,1,'#b86e42')+
+  l('M0 -24V-28',ink,2)+'<g class="counter-flame">'+
+  p('M0 -27C-12 -30 0 -40 -2 -47C9 -36 7 -28 0 -27Z','#ffc953',1.4,'#ff912a')+f('M0 -28Q-4 -30 1 -40Q6 -30 0 -28Z','#ffffe5')+'</g>')
+}
+const spiritCoin=(x,y,n=1)=>at(x,y,1,e(0,1.8,12,'#210f25a6',0,ink,3)+
+ repeat(n,i=>e(0,-i*3,9,'sun',1.15,'#632328',3.2)+l('M-5 '+(-i*3-1)+'h6',ivory,1.15)))
+export function counterArt(){
+ const shelf=p('M-3 54H363V80H-3Z','wood',2)+f('M0 68H360V79H0Z','#3c1831')+
+  l('M0 55H360M0 66H360','#ffcb79',1.75)+
+  repeat(6,i=>at(60*i,0,1,l('M0 55 -5 65M7 67V78','#602332',1.7)+
+   l('M4 61Q26 58 47 62M28 64H52','#8c3d35',1.1)+e(10,73,2,'sun',1,'#361635')))+
+  l('M0 70H360M0 78H360','#bb784a',1.2)+
+  at(180,71,.65,p('M-48 0 -11 -6 0 -11 11 -6 48 0 11 6 0 11 -11 6Z','sun',2.5)+jewel(0,0,8,'violet'))
+ return svg(360,80,lampGlow+shelf+candle(15,57,1.03)+candle(32,61,.64)+
+  spiritCoin(123,62,2)+spiritCoin(135,60,4)+spiritCoin(149,64)+at(117,57,.34,coin(),-18)+
+  e(312,61,42,'#210f2580',0,ink,4.5)+candle(346,56,1.16)+
+  at(319,44,.68,flask('violet'),7)+at(299,52,.5,flask('mint',1),-10)+
+  spiritCoin(283,60,3)+spiritCoin(272,63)+gleams([[135,43,4],[322,37,4],[26,31,3],[290,54,3]]))
+}
+// Арка над прилавком и полка с зельями остаются позади реплики.
+export function tavernShelf(){
+ const arch=p('M-16 216V82Q-5 34 71 8Q147 34 158 82V216Z','wine',9,'#30182e')+
+  l('M-10 216V84Q-3 40 71 14Q146 42 152 84V216','#cb7949',2.2)+
+  p('M3 207V87Q15 45 71 25Q129 45 140 87V207Z','#f3a451',4,'#59283c')+
+  p('M10 183V88Q20 51 71 31Q119 51 133 88V183Z','#d16435',3,'#ffb762')+
+  e(72,113,89,'url(#@taper)',0)+
+  l('M70 30V186M26 65V191M116 65V191M6 97H137M6 146H137','#703447',5)
+ const bottles=['ruby','violet','mint','sun','blue','wine']
+ const rack=at(157,0,1,
+  p('M0 0H212V230H0Z','#30172b',6,'#281629')+
+  repeat(3,n=>at(0,n*65+41,1,
+   f('M0 -59H209V6H0Z','#361d34')+
+   repeat(10,i=>at(9+i*21,0,1,
+    i===3||i===7?at(0,-18,.74,tankard,i===3?4:-5):
+    at(0,-10,.42+.09*((3*n+i)%3),flask(bottles[(i+n*2)%bottles.length]),(i%3-1)*6)))+
+   p('M-6 0H206V10H-6Z','wood',2)+l('M-5 1H206','#ed9c58',1.7)+
+   repeat(7,i=>e(i*30,6,1.3,'sun',0)))))+
+  p('M146 0H156V209H146ZM333 0H346V227H333Z','wood',2.8)
+ const lantern=at(189,33,.93,l('M0 -40V0',ink,2.4)+e(0,0,53,'url(#@taper)',0)+
+  p('M0 -19 13 -7 8 11 0 15 -8 11 -13 -7Z','sun',2.3)+
+  p('M-6 -5 0 -12 6 -5 4 9 0 12 -4 9Z','#fff4ba',1.1,'#ffbf5d')+
+  l('M-14 -7H14M-10 10H10',ink,2.4))
+ const garland=l('M-4 12Q96 51 188 3Q268 54 364 10','#24152b',5)+
+  l('M-4 12Q96 51 188 3Q268 54 364 10','#e28c44',1.45)+repeat(13,i=>{
+   const y=13+Math.sin((i%7)*Math.PI/6)*15
+   return at(14+28*i,y,1,e(0,0,14,'url(#@taper)',0)+e(0,0,2.25,'#ffe792',.8,'#ffc251'))
+  })
+ return svg(360,230,lampGlow+f('M0 0H360V230H0Z','#361837')+arch+g('',rack,.76)+
+  f('M0 0H360V230H0Z','#2e114334')+garland+lantern+
+  e(26,179,73,'url(#@taper)',0)+e(356,168,65,'url(#@taper)',0))
+  .replace('<svg ','<svg preserveAspectRatio="xMidYMid slice" ')
+}
+
+// Поясной портрет. Верх силуэта свободно выступает за обод, низ скрыт медальоном.
+function routeMedal(src){
+ const clip='<defs><clipPath id="@locket"><circle cx="60" cy="68" r="44"/><path d="M12 0H108V68H12Z"/></clipPath></defs>'
+ const backing=e(60,68,49,'brass',3)+e(60,68,47,'sun',1.8,'#ffe396')+
+  e(60,68,43,'cloth',2.2)+wheel(16,60,68,f('M60 26 63 36 60 59 57 36Z','#ecadff46'))+
+  e(60,68,37,'none',1,'#ffe1a586')
+ const portrait=spriteFrame(src,120,122,60,5,109/(src.hip*.78-src.top),src.face)
+ const rim=l('M14 68A46 46 0 0 0 106 68','sun',5)+l('M14 69A46 46 0 0 0 106 69',ivory,1.3)+
+  wheel(2,60,68,jewel(14,68,7,'sun')+jewel(14,68,4.2,'violet'))+
+  p('M34 104Q52 108 60 102Q68 108 86 104L79 112L60 118L41 112Z','sun',1.8)+
+  jewel(60,111,8.5,'violet')+gleams([[23,38,5],[92,93,4],[101,37,8],[40,11,4]])
+ return svg(120,122,clip+backing+'<g clip-path="url(#@locket)">'+portrait+'</g>'+rim)
+}
+function awardStage(src,won){
+ const shine=won?'#ffb738':'#c998ff'
+ const light=`<defs><radialGradient id="@limelight">
+  <stop stop-color="${shine}" stop-opacity=".85"/><stop offset=".48" stop-color="${shine}" stop-opacity=".32"/>
+  <stop offset="1" stop-color="#b454ff" stop-opacity="0"/></radialGradient></defs>`
+ const floor=e(150,301,112,'#140822a6',0,ink,16)+
+  e(150,294,103,'night',2.6,'sun',16)+e(150,289,104,'cloth',1.5,'#ffb459',16)+
+  e(150,283,104,'wine',4,'sun',16)+e(150,283,89,'none',1.5,'#ffd77e',12)+
+  e(150,281,62,'#250d2eb8',0,ink,9)+
+  (won?e(127,275,19,'#110921c9',0,ink,4.5)+e(179,283,18,'#110921dc',0,ink,4):e(148,283,34,'#0e061cd9',0,ink,6))+
+  jewel(150,303,9,'sun')+jewel(150,303,5.5,'violet')
+ const dome=e(150,148,150,'url(#@limelight)',0)+
+  g('',e(150,144,106,'none',1.2,'#ffc450')+e(150,144,100,'none',.85,'#ffe3a3')+
+   wheel(32,150,144,f('M150 31 152 39 150 45 148 39Z','#ffdf8a')), .84)+
+  wheel(8,150,144,jewel(150,38,6,'sun'),22.5)+
+  e(150,261,116,'url(#@limelight)',0,ink,36)
+ const k=Math.min(273/(src.foot-src.top),270/src.w)
+ const sprite=spriteFrame(src,300,318,150,283-k*(src.foot-src.top),k)
+ const spark=gleams([[41,133,10],[56,113,4],[213,65,5],[257,152,8],[234,235,6],[82,194,5],[123,39,4],[173,213,3],[76,77,4]])
+ return svg(300,318,light+dome+floor+sprite+'<g class="tavern-sparks">'+spark+'</g>')
+}
+export const mascotPose=pose=>Object.hasOwn(moods,pose)?pose:'base'
+export function mascotArt(pose='base',mode='portrait',mark=''){
+ pose=mascotPose(pose)
+ const src=originals[variations[pose]||pose]
+ if(mode==='waist')return routeMedal(src)
+ if(mode==='full')return awardStage(src,pose==='victory-wheel')
+ const mood=expression(Object.hasOwn(accents,mark)?accents[mark]:moods[pose])
+ if(mode==='face'){
+  return svg(96,96,spriteFrame(src,96,96,47,3,68/(src.head-src.top),src.face)+
+   (mark?at(80,19,.49,mood,13):''))
+ }
+ const reclined=pose==='positive-finish',seated=pose==='sit-grounded'
+ const w=reclined?500:200,h=270
+ const floor=reclined||seated?e(w/2,258,w*.46,'#170c29bd',0,ink,9):''
+ const scale=reclined?234/(src.foot-src.top):seated?247/(src.foot-src.top):255/(src.hip-src.top)
+ const sprite=spriteFrame(src,w,h,w/2,reclined?24:seated?12:15,scale)
+ const emoji=at(reclined?51:39,reclined?49:48,.86,mood,-14)
+ return svg(w,h,floor+sprite+'<g class="tavern-emotion">'+emoji+'</g>'+
+  '<g class="tavern-sparks">'+gleams([[w-34,87,7],[w-25,72,3],[26,179,6],[w-30,211,4]])+'</g>')
+}

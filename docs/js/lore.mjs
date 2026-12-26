@@ -1,4 +1,9 @@
-export {cardLore,relicLore,bossLore} from './flavor.mjs'
+import {CARDS,RELICS} from './content.mjs'
+import {cardLore as entries,relicLore as legends} from './flavor.mjs'
+export {bossLore} from './flavor.mjs'
+const expand=(defs,originals)=>Object.freeze(Object.fromEntries(Object.values(defs).map(v=>[v.id,v.lore||originals[v.id]])))
+export const cardLore=expand(CARDS,entries)
+export const relicLore=expand(RELICS,legends)
 export {sceneArt}
 
 let counter=0
@@ -73,5 +78,39 @@ function sceneArt(id){
  <radialGradient id="${tag}lit"><stop stop-color="${bright}"/><stop offset="1" stop-color="${hot}" stop-opacity="0"/></radialGradient></defs>
  <rect width="320" height="140" fill="url(#${tag}sky)"/>${scene}
  ${repeat(25,i=>star((i*43)%316+2,5+(i*37)%109,.16+(i%6)*.08,bright))}</svg>`
+}
+
+
+// Реквизит пролога в развороте. Контуры и блики остаются резкими на экранах с разным DPR.
+export function prologueArt(id){
+ const tag='prop'+counter++
+ const jewel=(x,y,n,pink)=>`<g transform="translate(${x} ${y}) scale(${n})">
+  <path d="M0-25 16 0 0 25-16 0Z" fill="${pink?'#931071':'#095a95'}" stroke="#35142c" stroke-width="4"/>
+  <path d="M0-25 16 0 0 7-16 0Z" fill="${pink?'#ff5581':'#62eaff'}"/>
+  <path d="M0-25-3-1-16 0Z" fill="#ffefdb"/><path d="M16 0 0 25-3-1Z" fill="${pink?'#e61151':'#0a86ed'}"/>
+  </g>`
+ const crown=`<g transform="translate(115 81) rotate(-13)" stroke-linejoin="round">
+ <path d="M-65 33-98-46-56-20-42-59-14-26 0-71 22-27 56-55 61-20 99-40 66 40Z" fill="#912344" stroke="#140b2e" stroke-width="6"/>
+ <path d="M-66 37-99-47-57-17-40-45-21-19 0-72 26-18 48-43 60-16 99-41 67 39Z" fill="url(#${tag}gold)" stroke="#251232" stroke-width="5"/>
+ <path d="M-99-47-62-14-76-9-66 22ZM0-72-9-35 2-38-11-18-22-17ZM99-41 75 4 72-15 52 0 58-15Z" fill="#fff5c3"/>
+ <path d="M-72 19Q0-10 73 19L66 44Q0 21-66 44Z" fill="url(#${tag}gold)" stroke="#140a27" stroke-width="5"/>
+ <path d="M-65 23Q0 0 66 23" fill="none" stroke="#fffae9" stroke-width="4"/>
+ ${jewel(0,-5,1.3,true)}${jewel(46,-6,.62,false)}${jewel(-46,-6,.62,false)}
+ </g>`
+ const blank=`<g transform="translate(119 80)rotate(10)" stroke="#160d24" stroke-linejoin="round" stroke-width="4">
+ ${[-27,24,0].map((r,i)=>`<g transform="rotate(${r})translate(${i===0?-32:i===1?32:0} ${i===2?-6:2})">
+ <rect x="-40" y="-62" width="80" height="124" rx="8" fill="#7134b9"/>
+ <rect x="-35" y="-57" width="70" height="114" rx="6" fill="url(#${tag}void)" stroke="#fdd79c" stroke-width="2"/>
+ <path d="M-30-38V-51H-17M30-38V-51H17M-30 38V51H-17M30 38V51H17" fill="none" stroke="#eca9ff" stroke-width="2"/>
+ </g>`).join('')}
+ <circle r="26" fill="#ab78ef" opacity=".8"/><circle r="16" fill="#241137" stroke="#fff1d2" stroke-width="3"/>
+ <path d="M-19 20 20-20" stroke="#38153a" stroke-width="10"/><path d="M-19 20 20-20" stroke="#ff827e" stroke-width="5"/>
+ </g>`
+ return `<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 230 160"><defs>
+ <linearGradient id="${tag}gold" x2=".2" y2="1"><stop stop-color="#fffbb8"/><stop offset=".46" stop-color="#ffd748"/><stop offset=".75" stop-color="#fe9d20"/><stop offset="1" stop-color="#de5310"/></linearGradient>
+ <radialGradient id="${tag}void"><stop stop-color="#7433b9"/><stop offset="1" stop-color="#241339"/></radialGradient></defs>
+ ${id==='crown'?crown:blank}
+ ${repeat(8,i=>`<path transform="translate(${i%2?178+i*5:52-i*6} ${14+i*51%130})scale(${.35+(i%3)*.24})" d="M0-18 3-3 15 0 3 3 0 19-3 3-15 0-3-3Z" fill="#fff8d5"/>`)}
+ </svg>`
 }
 

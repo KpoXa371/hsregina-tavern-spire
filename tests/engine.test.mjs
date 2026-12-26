@@ -3,6 +3,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createRun,act,available,canShard,canChoose,canPlay,intent,cardInfo,score,makeMap,HEROES,CARDS,EVENTS,POTIONS,RELICS,ENEMIES,STATUS} from '../docs/js/engine.mjs'
 import {decide,decideSecret} from './simulate_balance.mjs'
+import {secretSeeds} from './secret-seeds.mjs'
 
 const run=(hero='keeper',opts={})=>createRun({runId:'engine-check',seed:'cafe',date:'2026-01-02',hero,...opts})
 const card=(id,gold=false,uid=1000)=>({id,gold,uid})
@@ -24,7 +25,7 @@ function withCard(s,c){
 }
 
 test('Все карты и улучшения исполнимы, описания и численные эффекты различаются',()=>{
-  assert.equal(Object.keys(CARDS).length,73)
+  assert.ok(Object.keys(CARDS).length>=133)
   const rarities=new Set()
   for(const d of Object.values(CARDS)){
     rarities.add(d.rarity)
@@ -92,9 +93,10 @@ test('У всех врагов проверены все намерения, ф�
 })
 
 test('Проверка всех зелий и пояса',()=>{
-  assert.ok(Object.keys(POTIONS).length>=10)
+  assert.ok(Object.keys(POTIONS).length>=26)
   for(const id of Object.keys(POTIONS)){
-    const s=battle('keeper',{potions:[id],hp:35})
+    const hero=POTIONS[id].hero
+    const s=battle(hero==='all'?'keeper':hero,{potions:[id],hp:35})
     s.battle.enemies[0].hp=120
     act(s,{type:'potion',index:0,target:0})
     assert.equal(s.potions.length,0)
@@ -117,7 +119,15 @@ test('Срабатывают все реликвии, включая магаз�
   }
   const go=(s)=>check(s,{type:'node',id:available(s)[0].id})
   const ids=Object.keys(RELICS)
-  assert.ok(ids.length>=32)
+  assert.ok(ids.length>=75)
+  // Щитовой дрон в полной коллекции всегда выдаёт блок раньше Колокольчика.
+  const bells=battle('keeper',{relics:['bell','glassBell']})
+  const rat=bells.battle.enemies[0]
+  Object.assign(rat,{hp:80,maxHp:80,id:'rat',status:{},step:0})
+  bells.battle.status.shield=1
+  check(bells,{type:'end'})
+  assert.equal(rat.hp,72)
+  assert.ok(seen.has('bell')&&seen.has('glassBell'))
   for(const id of ['anvil','ruby']){
     const s=run()
     s.phase='shop';s.shop={items:[{type:'relic',id,price:1,sold:false}]}
@@ -159,16 +169,25 @@ test('Срабатывают все реликвии, включая магаз�
 
 test('Все ветки и варианты событий, траты и доходы',()=>{
   const all=Object.values(EVENTS)
-  assert.ok(all.length>=16)
+  assert.ok(all.length>=45)
   for(const event of all){
     for(const [index,option] of event.options.entries()){
       const outcomes=new Set()
       for(let j=0;j<40;j++){
         const s=run('keeper',{seed:'events-'+j})
+        s.act=event.act;s.floor=4
         s.deck.push(card('debt'));s.gold=300;s.hp=32
         s.phase='event';s.event={id:event.id,outcome:null}
         assert.ok(canChoose(s,index),event.id)
         act(s,{type:'choose',index})
+        if(option.effect.includes('duel')){
+          assert.equal(s.phase,'battle')
+          assert.ok(s.battle.gladiator)
+          s.battle.enemies[0].hp=1
+          s.potions=['fire']
+          act(s,{type:'potion',index:0,target:0})
+          assert.equal(s.phase,'event')
+        }
         assert.ok(s.event.outcome)
         outcomes.add(s.event.outcome)
         assert.ok(!canChoose(s,index))
@@ -211,7 +230,7 @@ test('Матрица карты, детерминизм суточных наг�
   }
 })
 
-test('Триплет, разряд, самоцветы, перемотка и предел хода',()=>{
+test('Триплет, разряд, самоцветы, магнетизм, перемотка и предел хода',()=>{
   for(const hero of Object.keys(HEROES)){
     const s=battle(hero),b=s.battle
     for(let i=0;i<3;i++)withCard(s,card('guard',false,120+i))
@@ -225,13 +244,22 @@ test('Триплет, разряд, самоцветы, перемотка и п
       withCard(s,card('rewind',true))
       assert.equal(b.energy,b.initialEnergy+1)
       assert.deepEqual(b.hand.map(c=>c.uid),b.initial)
-    }else{
+    }else if(hero==='alchemist'){
       assert.ok(b.hand.some(c=>c.id==='gem'))
       const block=b.block
+      const bonus=Number(cardInfo('gem',s).desc.match(/\+(\d+) блока/)[1])
       withCard(s,card('gem'))
       assert.equal(b.status.str,1)
       assert.equal(b.status.dex,1)
-      assert.equal(b.block,block+6)
+      assert.ok(bonus>0)
+      assert.equal(b.block,block+bonus)
+    }else{
+      assert.equal(hero,'mech')
+      assert.ok(b.drones.some(d=>d.type==='attack'))
+      const powers=b.drones.map(d=>d.power)
+      withCard(s,card('lodestone'))
+      assert.deepEqual(b.drones.map(d=>d.power),powers.map(n=>n+1))
+      assert.equal(b.status.shield,1)
     }
     b.plays=60
     assert.ok(!canPlay(s,0))
@@ -285,7 +313,7 @@ test('Возвышения и открытие легендарных карт',
       let total=0
       for(let i=0;i<80;i++){
         const s=run(hero,{seed:'asc-'+i,ascension,unlocks:[hero]})
-        assert.equal(s.deck.some(c=>c.id==='debt'),ascension>=4)
+        assert.ok(!s.deck.some(c=>['debt','crownBurden'].includes(c.id)))
         let actions=0
         while(s.phase!=='result'){
           assert(++actions<=5500)
@@ -543,8 +571,9 @@ test('Слои Архонта, молния, смена фазы и помеха
   assert.deepEqual(saved,s)
 })
 
-test('Все три героя добираются до истинной победы без правок забега',()=>{
-  for(const [hero,id] of Object.entries({keeper:2000,chrono:2002,alchemist:2001})){
+test('Все четыре героя добираются до истинной победы без правок забега',()=>{
+  assert.deepEqual(Object.keys(secretSeeds).sort(),Object.keys(HEROES).sort())
+  for(const [hero,id] of Object.entries(secretSeeds)){
     const seed=createHash('sha256').update('tavern-test-'+id).digest('hex')
     const s=run(hero,{seed})
     let moves=0

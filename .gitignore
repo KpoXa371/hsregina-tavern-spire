@@ -16,4 +16,7 @@ node_modules/
 coverage/
 playwright-report/
 test-results/
+botfather_*.png
 
+# Локальный лист предпросмотра, не входит в игру
+/HSRegina-mascot.png

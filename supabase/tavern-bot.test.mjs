@@ -89,7 +89,7 @@ test('Группа получает ссылку на личный чат и с�
 
 test('Топ-10 из публичного RPC по дате сервера, экранирование и отсутствие приватных данных',async()=>{
   const items=Array.from({length:18},(_,i)=>({name:'@nickname_'+(i+1),score:200-i}))
-  items[0]={name:'<a>\n&\u202Eлидер',score:420,crown:true,token:secret}
+  items[0]={name:'<a>\n&\u202Eлидер',score:420,crown:true,peak:true,token:secret}
   let captured
   const request=async(url,options)=>{
     captured={url,options}
@@ -105,7 +105,7 @@ test('Топ-10 из публичного RPC по дате сервера, эк
   assert.equal(captured.options.headers.Authorization,undefined)
   assert.equal(data.parse_mode,'HTML')
   assert.match(data.text,/26\.12\.2026/)
-  assert.match(data.text,/1\. &lt;a&gt;&amp;лидер 👑 — <b>420<\/b>/)
+  assert.match(data.text,/1\. &lt;a&gt;&amp;лидер 👑 🔥 XV — <b>420<\/b>/)
   assert.match(data.text,/10\. @nickname_10/)
   assert.doesNotMatch(data.text,/@nickname_11/)
   assert.ok(!JSON.stringify(data).includes(secret))

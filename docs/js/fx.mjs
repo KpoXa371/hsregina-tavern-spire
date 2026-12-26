@@ -1,39 +1,78 @@
+import {createMusic} from './music.mjs'
+
 const get = id=> document.getElementById(id)
-let muted=localStorage.getItem('spire.muted')==='1', ctx, bus, amb, wind, ambientTimer
-export const isMuted=()=>muted
+const defaults={music:62,effects:72}
+const read=(key,fallback)=>{try{return localStorage.getItem('spire.'+key)??fallback}catch{return fallback}}
+const store=(key,value)=>{try{localStorage.setItem('spire.'+key,value)}catch{}}
+const levels={...defaults}
+for(const key of Object.keys(defaults)){
+ const v=Number(read(key,defaults[key]))
+ if(v>=0&&v<=100)levels[key]=v
+}
+let muted=read('muted','0')==='1', ctx, bus, musicBus, music, wind
+let scene={place:'home',act:1}
+export const isMuted=()=>muted||!(levels.music||levels.effects)
+export const mix=()=>({...levels,muted})
+function applyMix(){
+ if(!ctx)return
+ const ramp=(node,level)=>{
+  const t=ctx.currentTime
+  node.gain.cancelScheduledValues(t)
+  node.gain.setTargetAtTime(muted?0:level,t,.018)
+ }
+ ramp(bus,levels.effects*.006)
+ ramp(musicBus,levels.music*.01)
+ if(levels.music&&!muted)music.set(scene)
+ else music.stop()
+}
+export function setLevel(channel,value){
+ if(!Object.hasOwn(levels,channel)||!Number.isFinite(value))return
+ levels[channel]=Math.max(0,Math.min(100,Math.round(value)))
+ store(channel,levels[channel])
+ if(levels[channel]){muted=false;store('muted',0)}
+ wake()
+ applyMix()
+}
 export function toggleSound(){
-  muted=!muted
-  localStorage.setItem('spire.muted',+muted)
-  if (muted) ctx?.suspend()
-  else {wake(); sound('block')}
+ muted=!isMuted()
+ if(!muted&&!levels.music&&!levels.effects){
+  Object.assign(levels,defaults)
+  for(const k of Object.keys(levels))store(k,levels[k])
+ }
+ store('muted',+muted)
+ wake()
+ applyMix()
+ if(!muted)sound('block')
+}
+export function soundtrack(place,s,chapter=0){
+ const battle=place==='battle'?s?.battle:null
+ const lead=battle?.enemies.find(e=>e.hp>0)
+ scene=lead?{place:'battle',type:battle.type,enemy:lead.id,phase:lead.phase,act:s.act,seed:s.seed+'-'+s.path.at(-1)}:
+  {place:['home','shop'].includes(place)?place:'map',act:chapter||s?.act||1}
+ scene.hero=s?.hero
+ if(music&&!muted&&levels.music)music.set(scene)
 }
 export function wake(){
- if(muted || document.hidden) return
- if(!ctx) {
+ if(isMuted()||document.hidden)return
+ if(!ctx){
   const Audio=window.AudioContext||window.webkitAudioContext
   if(!Audio)return
   ctx=new Audio()
-  bus=ctx.createGain(); bus.gain.value=.5; bus.connect(ctx.destination)
-  wind=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate)
+  const master=ctx.createDynamicsCompressor()
+  master.threshold.value=-10;master.knee.value=12;master.ratio.value=5
+  master.attack.value=.005;master.release.value=.24;master.connect(ctx.destination)
+  bus=ctx.createGain();musicBus=ctx.createGain()
+  for(const node of [bus,musicBus]){node.gain.value=0;node.connect(master)}
+  wind=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
   const data=wind.getChannelData(0)
-  for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1
-  amb=ctx.createBufferSource(); amb.buffer=wind; amb.loop=true
-  const filter=ctx.createBiquadFilter();filter.frequency.value=310
-  const v=ctx.createGain(); v.gain.value=.065
-  amb.connect(filter).connect(v).connect(bus); amb.start()
-  const fireplace=()=>{
-   if(!muted && !document.hidden){
-    noise(.05+Math.random()*.1,1300,.008+Math.random()*.025)
-    if(Math.random()<.14) note(90+Math.random()*60,.9,.012,'sine',0,95)
-   }
-   ambientTimer=setTimeout(fireplace,130+Math.random()*1400)
-  }
-  fireplace()
+  for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
+  music=createMusic(ctx,musicBus)
+  applyMix()
  }
- if(ctx.state==='suspended')ctx.resume().catch(()=>{})
+ if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{})
 }
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden)ctx?.suspend()
+ if(document.hidden)ctx?.suspend().catch(()=>{})
  else if(ctx)wake()
 })
 function env(src,duration,volume,delay,output=src){
@@ -56,15 +95,15 @@ function noise(dur,freq,vol,delay=0){
  src.connect(filter);env(src,dur,vol,delay,filter)
 }
 export function sound(type){
- if(!ctx||muted)return
+ if(!ctx||muted||!levels.effects||document.hidden)return
  switch(type){
   case 'victory':
    ;[329.63,493.88,659.26,830.61,987.77].forEach((f,i)=>{
     note(f,.8,.147,'triangle',i*.102); note(f/2,.83,.09,'sine',i*.102)
    });break
   case 'damage':case 'death':
-   noise(.19,2400,.43); note(220,.21,.51,'triangle',.04,34);note(640,.16,.07,'sawtooth',0,120);break
-  case 'lightning':noise(.39,3200,.6);note(1200,.23,.09,'sawtooth',0,65);break
+   noise(.19,2400,.43); note(220,.21,.51,'triangle',.04,34);note(640,.16,.058,'triangle',0,120);break
+  case 'lightning':noise(.39,3200,.6);note(1100,.23,.08,'triangle',0,65);break
   case 'shield':
    for(let i=0;i<9;i++)note(1080+Math.random()*2650,.4,.06,'sine',i*.023)
    noise(.2,4200,.29);break
@@ -132,7 +171,7 @@ export function burst(fx, buzz){
   }
   if(k==='draw')continue
   const dest=e.target==='hero'?'#fighter':'#foe'+Number(e.target)
-  const [x,y]=point(dest)||point('.prize')||[w*.5,h*.34]
+  const [x,y]=point(dest)||point('.resolved .counter-item')||point('.prize')||[w*.5,h*.34]
   const t=performance.now()+Math.min(480,(offset[e.target]||0)*105)
   offset[e.target]=(offset[e.target]||0)+1
   const color=({damage:'#ff8967',block:'#7ee2ff',shield:'#fffac0',heal:'#8bffab',poison:'#b2f457',lightning:'#a8dcff',death:'#fc7154'})[k]||'#ffdb73'

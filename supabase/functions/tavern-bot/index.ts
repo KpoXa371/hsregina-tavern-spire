@@ -2,7 +2,7 @@
 import { timingSafeEqual } from "node:crypto"
 
 type Env = (key: string) => string | undefined
-type Entry = { name?: unknown; score?: unknown; crown?: unknown }
+type Entry = { name?: unknown; score?: unknown; crown?: unknown; peak?: unknown; verified?: unknown }
 type Message = {
   text?: unknown
   from?: { is_bot?: boolean }
@@ -57,7 +57,7 @@ async function leaderboard(env: Env, request: typeof fetch): Promise<string> {
       ? entry.name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "").trim()
       : ""
     const label = escapeHTML(Array.from(clean).slice(0, 40).join("") || "Странник")
-    return (i + 1) + ". " + label + (entry.crown === true ? " 👑" : "") + " — <b>" + entry.score + "</b>"
+    return (i + 1) + ". " + label + (entry.verified === false ? " · гость" : "") + (entry.crown === true ? " 👑" : "") + (entry.peak === true ? " 🔥 XV" : "") + " — <b>" + entry.score + "</b>"
   })
   return [
     "🏆 <b>Топ-10 дня · HSRegina</b>",
@@ -72,7 +72,7 @@ async function leaderboard(env: Env, request: typeof fetch): Promise<string> {
 const welcome = [
   "⚔️ <b>Шпиль Таверны · HSRegina</b>",
   "",
-  "Заходи, у очага ещё есть место! Выбирай героя, собирай золотые триплеты и проложи свой путь через 45 этажей.",
+  "Заходи, у очага ещё есть место! Выбирай героя, собирай золотые триплеты и открой для каждого героя все 15 уровней Возвышения.",
   "",
   "💎 Говорят, три осколка открывают дверь за последним боссом.",
   "🏆 В Забеге дня у всех один маршрут. Смотри лучшие результаты по команде /top."

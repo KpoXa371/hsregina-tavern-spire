@@ -1,5 +1,11 @@
+import {migrateLadder} from './limits.mjs'
 export {remote,summary,moscowDay,daily,record,localTop}
 
+export function playerName(user){
+ if(typeof user?.username==='string'&&/^[a-zA-Z0-9_]{1,32}$/.test(user.username))return '@'+user.username
+ const first=typeof user?.first_name==='string'?user.first_name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]/gu,'').replace(/\s+/g,' ').trim():''
+ return [...first].slice(0,40).join('')||(user?'Странник Таверны':'Гость')
+}
 const configError=()=>{
  const err=new Error('Проверьте публичные параметры Supabase в js/config.js')
  err.status=400
@@ -14,8 +20,8 @@ function publicKey(key){
 }
 function validEntry(row){
  return row && typeof row.name==='string' && row.name.length<=100 &&
-  ['keeper','chrono','alchemist'].includes(row.hero) && Number.isSafeInteger(row.floor) &&
-  row.floor>=0 && row.floor<=46 && Number.isSafeInteger(row.score) && row.score>=0
+  ['keeper','chrono','alchemist','mech'].includes(row.hero) && Number.isSafeInteger(row.floor) &&
+  row.floor>=0 && row.floor<=47 && Number.isSafeInteger(row.score) && row.score>=0
 }
 function remote({url,key,verify},initData,request=fetch){
  url=url.trim().replace(/\/+$/,'');key=key.trim()
@@ -55,32 +61,38 @@ function remote({url,key,verify},initData,request=fetch){
   }
  }
 }
-function summary(run,score,playerName){
+function summary(run,score){
  const {runId,mode,date,seed,hero,ascension,act,totalFloor,won,startedAt}=run
  const {fights,elites,bosses,perfect}=run.stats
- const out={runId,mode,date,seed,hero,ascension,act,totalFloor,won,startedAt,score,shards:run.shards||[],trueEnding:!!run.trueEnding,stats:{fights,elites,bosses,perfect}}
- if(typeof playerName==='string'&&playerName&&playerName!=='Гость'&&playerName!=='Странник Таверны')out.playerName=playerName.slice(0,33)
- return out
+ return {runId,mode,date,seed,hero,ascension,act,totalFloor,won,startedAt,score,shards:run.shards||[],trueEnding:!!run.trueEnding,stats:{fights,elites,bosses,perfect}}
 }
 function moscowDay(now=Date.now()){return new Date(now+10800000).toISOString().slice(0,10)}
 async function daily(date=moscowDay()){
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(date))
  const dailySeed=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
- return {date,dailySeed,dailyHero:['keeper','chrono','alchemist'][parseInt(dailySeed.slice(0,8),16)%3]}
+ return {date,dailySeed,dailyHero:['keeper','chrono','alchemist','mech'][parseInt(dailySeed.slice(0,8),16)%4]}
 }
 function record(p,run,points){
+ migrateLadder(p)
  const t=run.stats
  p.runs++;p.best=Math.max(p.best,points)
  if(run.won){
   p.wins++
   if(!p.unlocks.includes(run.hero))p.unlocks.push(run.hero)
-  if(run.mode==='normal')p.ascension=Math.max(p.ascension,Math.min(5,run.ascension+1))
+  if(run.mode==='normal'){
+    const next=Math.min(15,run.ascension+1)
+    if(next>p.heroAscension[run.hero]){
+      p.heroAscension[run.hero]=next
+      p.selectedAscension[run.hero]=next
+    }
+    p.ascension=Math.max(p.ascension,next)
+  }
  }
  p.cards=[...new Set([...p.cards,...run.deck.map(c=>c.id)])]
  const conditions={
    trueEnd:!!run.trueEnding,first:true,elite:t.elites>0,clean:t.perfect>=3,boss:t.bosses>0,
    gold:run.deck.filter(c=>c.gold).length>=5,collector:run.relics.length>=10,daily:run.mode==='daily',
-   win:run.won,trio:p.unlocks.length===3,summit:run.won&&run.ascension===5
+   win:run.won,trio:p.unlocks.length>=3,squad:p.unlocks.length===4,summit:run.won&&run.ascension>=5,peak:run.won&&run.mode==='normal'&&run.ascension===15
  }
  const unlocked=Object.keys(conditions).filter(k=>conditions[k]&&!p.achievements.includes(k))
  p.achievements.push(...unlocked)

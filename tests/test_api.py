@@ -24,8 +24,10 @@ import server
 GUEST = {'X-Guest-Id': secrets.token_hex(16)}
 
 
-def signed(token, *, age=0, user_id=1234, nickname=None):
+def signed(token, *, age=0, user_id=1234, nickname=None, first_name=None):
     user = {'id': user_id}
+    if first_name:
+        user['first_name'] = first_name
     if nickname:
         user['username'] = nickname
     fields = {'user': json.dumps(user), 'query_id': 'ab+c/def=', 'auth_date': str(int(time.time()) - age),
@@ -42,21 +44,50 @@ def start(revision=0, mode='daily', hero='keeper', ascension=0):
 
 def state(ticket, total=3, phase='result', won=False):
     history = []
+    ascension = ticket['ascension'] if ticket.get('version') == 3 else 0
+    act, floor = 1, 0
     for i in range(total):
-        nodes = server.tower(ticket['seed'], i // 15 + 1)
-        options = [n for n in nodes.values() if n['y'] == 1] if i % 15 == 0 else [
+        act, floor = server.floor_at(i, ascension)
+        nodes = server.tower(ticket['seed'], act, ascension)
+        options = [n for n in nodes.values() if n['y'] == 1] if floor == 1 else [
             nodes[key] for key in nodes[history[-1]['id']]['next']]
         choice = max(options, key=lambda n: (n['type'] == 'fight', n['x']))
         history.append(dict(id=choice['id'], type=choice['type']))
-    act = max(0, total - 1) // 15 + 1
     fights = [n for n in (history[:-1] if phase == 'battle' else history)
               if n['type'] in ('fight', 'elite', 'boss')]
     counters = dict(fights=len(fights), bosses=sum(n['type'] == 'boss' for n in fights),
                     elites=sum(n['type'] == 'elite' for n in fights), perfect=0)
-    return dict(ticket, act=act, floor=total - (act - 1) * 15, totalFloor=total, phase=phase,
+    return dict(ticket, act=act, floor=floor, totalFloor=total, phase=phase,
                 won=won, hp=44, maxHp=70, gold=12, history=history, stats=counters,
                 deck=[dict(id='strike', gold=True)], relics=['charm'], potions=[],
                 battle={'hand': [{'id': 'strike'}]} if phase == 'battle' else None)
+
+
+def secret_state(ticket):
+    # Сохраняем один достижимый путь на каждый узел и набор посещённых комнат.
+    paths = {('', frozenset()): []}
+    ascension = ticket.get('ascension', 0)
+    total = 47 if ascension == 15 else 46
+    for position in range(total):
+        act, floor = server.floor_at(position, ascension)
+        nodes = server.tower(ticket['seed'], act, ascension)
+        step = {}
+        for (prev, visited), history in paths.items():
+            choices = ([n for n in nodes.values() if n['y'] == 1] if floor == 1
+                       else [nodes[uid] for uid in nodes[prev]['next']])
+            for node in choices:
+                kind = node['type']
+                entry = dict(id=node['id'], type=kind)
+                if kind == 'elite' and 'elite' not in visited:
+                    entry['empowered'] = True
+                visited_now = visited | ({kind} if kind in ('rest', 'shop', 'elite') else set())
+                step[(entry['id'], visited_now)] = history + [entry]
+        paths = step
+    history = next(h for (_, visited), h in paths.items() if len(visited) == 3)
+    shards = list(dict.fromkeys(n['type'] for n in history if n['type'] in ('rest', 'shop', 'elite')))
+    stats = dict(fights=sum(n['type'] in ('fight', 'elite', 'boss') for n in history),
+                 elites=sum(n['type'] == 'elite' for n in history), bosses=total - 42, perfect=2)
+    return dict(state(ticket, total, won=True), history=history, shards=shards, trueEnding=True, stats=stats)
 
 
 class Session:
@@ -118,6 +149,12 @@ class TestAPI(unittest.TestCase):
                 server.telegram_identity(invalid, token)
 
 
+    def test_first_name(self):
+        token = secrets.token_urlsafe(32)
+        assert server.telegram_identity(signed(token, first_name='   Искра\u202e '), token)[1] == 'Искра'
+        raw = signed(token, nickname='spire_member', first_name='Искра')
+        assert server.telegram_identity(raw, token)[1] == '@spire_member'
+
     def test_separated_guest_and_telegram(self):
         token = secrets.token_urlsafe(32)
         tg = {'X-Telegram-Init-Data': signed(token, nickname='spire_member')}
@@ -142,7 +179,7 @@ class TestAPI(unittest.TestCase):
         assert server.daily_seed(today) == seed != server.daily_seed(tomorrow)
 
         async def flow(s):
-            today_hero = server.HEROES[int(seed[:8], 16) % 3]
+            today_hero = server.HEROES[int(seed[:8], 16) % len(server.HEROES)]
             assert (await s.api('profile'))['dailyHero'] == today_hero
             first = await s.api('start', start())
             second = await s.api('start', start(1, hero='chrono'))
@@ -187,22 +224,80 @@ class TestAPI(unittest.TestCase):
     def test_normal_unlocks_and_finish_retry(self):
         async def flow(s):
             for i, hero in enumerate(server.HEROES):
-                ticket = await s.api('start', start(2 * i, 'normal', hero, i))
+                ticket = await s.api('start', start(2 * i, 'normal', hero, 0))
                 run = state(ticket, 45, won=True)
                 data = dict(run=run, revision=ticket['revision'])
                 finished = await s.api('finish', data)
                 assert finished == await s.api('finish', data)
                 profile = finished['profile']
-                assert profile['ascension'] == profile['wins'] == profile['runs'] == i + 1
+                assert profile['wins'] == profile['runs'] == i + 1
+                assert profile['ascension'] == profile['heroAscension'][hero] == 1
+                assert sum(profile['heroAscension'].values()) == i + 1
                 assert hero in profile['unlocks'] and 'strike' in profile['cards']
                 base = 45 * 50 + 20 * run['stats']['fights'] + 70 * run['stats']['elites'] + 3 * 200 + 1000
-                assert finished['score'] == base * (10 + i) // 10
+                assert finished['score'] == base
             assert 'trio' in profile['achievements']
             assert (await s.api('profile'))['run'] is None
             assert not (await s.api('top'))['items']
             assert len((await s.api('top?period=week'))['items']) == 1
         exercise(flow)
 
+
+    def test_v2_profile_and_route_migration(self):
+        p = server.fresh_profile('Старый профиль')
+        del p['heroAscension'], p['peak']
+        p.update(unlocks=['keeper', 'chrono'], ascension=4)
+        server.migrate_profile(p)
+        assert p['heroAscension'] == dict(keeper=4, chrono=4, alchemist=0, mech=0)
+        assert not p['peak']
+        ticket = dict(mode='normal', hero='chrono', ascension=4, seed='v2', runId='legacy')
+        run = state(ticket, 45, won=True)
+        score = server.validate(run, ticket, None)
+        server.record(p, run, score)
+        assert p['heroAscension'] == dict(keeper=4, chrono=5, alchemist=0, mech=0)
+
+    def test_individual_ascension_and_double_boss(self):
+        async def flow(s):
+            revision = 0
+            for level in range(16):
+                await s.api('start', start(revision, 'normal', 'chrono', 1), status=400)
+                await s.api('start', start(revision, 'normal', 'keeper', level + 1), status=400)
+                ticket = await s.api('start', start(revision, 'normal', 'keeper', level))
+                revision = ticket['revision']
+                if level == 11:
+                    full = dict(state(ticket, 1, 'battle'), potions=['fire', 'fire', 'fire'])
+                    await s.api('save', dict(run=full, revision=revision), status=400)
+                if level == 15:
+                    short = state(ticket, 45, won=True)
+                    await s.api('finish', dict(run=short, revision=revision), status=422)
+                    short.update(won=False, phase='map')
+                    saved = await s.api('save', dict(run=short, revision=revision))
+                    revision = saved['revision']
+                    battle = state(ticket, 46, phase='battle')
+                    assert battle['history'][-1]['id'] == 'a3f16x2'
+                    saved = await s.api('save', dict(run=battle, revision=revision))
+                    revision = saved['revision']
+                run = state(ticket, 46 if level == 15 else 45, won=True)
+                done = await s.api('finish', dict(run=run, revision=revision))
+                revision = done['revision']
+                p, stats = done['profile'], run['stats']
+                base = (run['totalFloor'] * 50 + stats['fights'] * 20 + stats['elites'] * 70
+                        + stats['bosses'] * 200 + 1000)
+                assert done['score'] == base * (100 + 10 * level) // 100
+                assert p['heroAscension']['keeper'] == p['ascension'] == min(15, level + 1)
+                assert p['peak'] == ('peak' in p['achievements']) == (level == 15)
+            ticket = await s.api('start', start(revision, 'normal', 'keeper', 15))
+            won = secret_state(ticket)
+            assert won['act'] == 4 and won['totalFloor'] == 47 and won['stats']['bosses'] == 5
+            done = await s.api('finish', dict(run=won, revision=ticket['revision']))
+            assert done['profile']['crown'] and done['profile']['peak']
+            board = (await s.api('top?period=all'))['items'][0]
+            assert board['peak'] and board['crown'] and board['ascension'] == 15
+            ticket = await s.api('start', start(done['revision']))
+            await s.api('finish', dict(run=state(ticket), revision=ticket['revision']))
+            day = (await s.api('top'))['items'][0]
+            assert day['peak'] and day['crown'] and day['ascension'] == 0
+        exercise(flow)
 
     def test_top_periods(self):
         day_patch = patch.object(server, 'day')
@@ -276,6 +371,12 @@ class TestAPI(unittest.TestCase):
             button = replies[0]['reply_markup']['inline_keyboard'][0][0]
             assert button == {'text': '⚔️ Войти в Шпиль Таверны', 'web_app': {'url': 'https://example.test'}}
             assert '1. @knight — ' in replies[1]['text']
+            profile = json.loads(db.db.execute('SELECT profile FROM players').fetchone()[0])
+            profile.update(peak=True, crown=True)
+            db.db.execute('UPDATE players SET profile=?', (server.pack(profile),))
+            with self.assertRaises(asyncio.CancelledError):
+                asyncio.run(server.bot_loop(db, secrets.token_hex(16), 'https://example.test'))
+            assert '@knight 👑 🔥 XV —' in replies[-1]['text']
         finally:
             db.close()
 
@@ -294,6 +395,29 @@ class TestAPI(unittest.TestCase):
         for line in lines.splitlines():
             data = json.loads(line)
             expected = list(server.tower(data['seed'], data['act']).values())
+            self.assertEqual(expected, data['map'])
+
+    @unittest.skipUnless(shutil.which('node'), 'Для сравнения с браузерным генератором нужен Node.js')
+    def test_ascension_map_matches_engine(self):
+        source = '''
+          import {makeMap} from './docs/js/engine.mjs'
+          for (let i=0;i<36;i++){
+            const data={version:3,seed:'asc-'+i,act:1+i%3,ascension:[1,8,14,15][i%4]}
+            makeMap(data)
+            if(data.act===3 && data.ascension===15){
+              const other={...data,phase:'map',floor:15,stats:{bosses:3}}
+              makeMap(other)
+              data.map.at(-1).next.push(other.map[0].id)
+              data.map.push(...other.map)
+            }
+            data.map.forEach(n=>delete n.bossId)
+            console.log(JSON.stringify(data))
+          }
+        '''
+        lines = subprocess.check_output(['node', '--input-type=module', '-e', source], cwd=server.ROOT)
+        for line in lines.splitlines():
+            data = json.loads(line)
+            expected = list(server.tower(data['seed'], data['act'], data['ascension']).values())
             self.assertEqual(expected, data['map'])
 
     def test_same_level_forgery(self):
@@ -352,7 +476,7 @@ class TestAPI(unittest.TestCase):
     def test_engine_campaigns_over_http(self):
         # Играем реальными картами. Сеть может объединять действия внутри одной фазы.
         script = """
-          import {decide} from './tests/simulate_balance.mjs'
+          import {decide,decideSecret} from './tests/simulate_balance.mjs'
           import {createRun,act,score,canShard,available} from './docs/js/engine.mjs'
           import {readFileSync} from 'node:fs'
           const s = createRun(JSON.parse(readFileSync(0,'utf8')))
@@ -361,13 +485,7 @@ class TestAPI(unittest.TestCase):
           for (let n=0;s.phase!=='result';n++) {
             if(n>5500)throw Error('campaign overrun')
             const before=s.phase
-            let choice=decide(s)
-            if(process.argv[1]==='shards'){
-              if(s.phase==='map'){
-                const elite=available(s).find(node=>node.type==='elite')
-                if(elite&&canShard(s,'elite'))choice={type:'node',id:elite.id,empowered:true}
-              }else if(canShard(s))choice={type:'shard'}
-            }
+            const choice=process.argv[1]==='shards'?decideSecret(s):decide(s)
             act(s,choice)
             if(s.phase!==before || n%25===0)log()
           }
@@ -376,8 +494,8 @@ class TestAPI(unittest.TestCase):
         async def flow(s):
             revision = 0
             for i, hero in enumerate(server.HEROES * 2):
-                challenge = 'normal' if i < 3 else 'shards'
-                key = f'tavern-test-{(0,4,0)[i]}' if i < 3 else f'case{(0,3,2)[i-3]}'
+                challenge = 'normal' if i < len(server.HEROES) else 'shards'
+                key = f'tavern-test-{(0,7,0,0,16,8,1,0)[i]}'
                 seed = hashlib.sha256(key.encode()).hexdigest()
                 with patch.object(server.secrets, 'token_hex', return_value=seed):
                     ticket = await s.api('start', start(revision, 'normal', hero))
@@ -394,7 +512,7 @@ class TestAPI(unittest.TestCase):
                         assert response['score'] == data['score']
                 assert done
             profile = (await s.api('profile'))['profile']
-            assert profile['runs'] == 6 and profile['best'] > 0 and profile['crown']
+            assert profile['runs'] == 2 * len(server.HEROES) and profile['best'] > 0 and profile['crown']
         exercise(flow)
 
 
@@ -462,32 +580,9 @@ class TestAPI(unittest.TestCase):
 
 
     def test_secret_act_and_crown(self):
-        def campaign(ticket):
-            # Сохраняем один достижимый путь на каждый узел и набор посещённых комнат.
-            paths = {('', frozenset()): []}
-            for position in range(46):
-                nodes = server.tower(ticket['seed'], position // 15 + 1)
-                step = {}
-                for (prev, visited), history in paths.items():
-                    choices = ([n for n in nodes.values() if n['y'] == 1] if position % 15 == 0
-                               else [nodes[uid] for uid in nodes[prev]['next']])
-                    for node in choices:
-                        kind = node['type']
-                        entry = dict(id=node['id'], type=kind)
-                        if kind == 'elite' and 'elite' not in visited:
-                            entry['empowered'] = True
-                        visited_now = visited | ({kind} if kind in ('rest', 'shop', 'elite') else set())
-                        step[(entry['id'], visited_now)] = history + [entry]
-                paths = step
-            history = next(h for (_, visited), h in paths.items() if len(visited) == 3)
-            shards = list(dict.fromkeys(n['type'] for n in history if n['type'] in ('rest', 'shop', 'elite')))
-            stats = dict(fights=sum(n['type'] in ('fight', 'elite', 'boss') for n in history),
-                         elites=sum(n['type'] == 'elite' for n in history), bosses=4, perfect=2)
-            return dict(state(ticket, 46, won=True), history=history, shards=shards, trueEnding=True, stats=stats)
-
         async def flow(s):
             ticket = await s.api('start', start())
-            won = campaign(ticket)
+            won = secret_state(ticket)
             for changed in [dict(shards=['shop','rest']),dict(shards=['rest','shop','shop']),
                             dict(trueEnding=False),dict(history=[{k:v for k,v in entry.items() if k != 'empowered'}
                                                                 for entry in won['history']])]:

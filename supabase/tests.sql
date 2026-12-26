@@ -8,12 +8,11 @@ declare
   started timestamptz := statement_timestamp() - interval '3 minutes';
   day_key text := to_char(started at time zone 'Europe/Moscow','YYYY-MM-DD');
   digest_bytes bytea := extensions.digest(day_key,'sha256');
-  hero_index int := 1 + ((get_byte(digest_bytes,0)+get_byte(digest_bytes,1)+
-                          get_byte(digest_bytes,2)+get_byte(digest_bytes,3)) % 3);
+  hero_index int := 1 + (get_byte(digest_bytes,3) % 4);
   data jsonb := jsonb_build_object(
     'runId',gen_random_uuid(),'startedAt',floor(extract(epoch from started)*1000)::bigint,
     'date',day_key,'mode','daily','seed',encode(digest_bytes,'hex'),
-    'hero',(array['keeper','chrono','alchemist'])[hero_index],'ascension',0,
+    'hero',(array['keeper','chrono','alchemist','mech'])[hero_index],'ascension',0,
     'act',1,'totalFloor',1,'won',false,'score',70,'trueEnding',false,'shards','[]'::jsonb,
     'stats',jsonb_build_object('fights',1,'elites',0,'bosses',0,'perfect',0));
   attempt jsonb;
@@ -54,6 +53,7 @@ begin
     exception when sqlstate 'PT400' then null;
     end;
   end loop;
+  data := data || jsonb_build_object('displayName','@spire_guest');
   response := public.submit_run_score(k,data);
   if response <> '{"ok":true,"duplicate":false,"verified":false,"score":70}'::jsonb then
     raise exception 'Guest score mismatch';
@@ -62,7 +62,7 @@ begin
     raise exception 'Retry was not idempotent';
   end if;
   select player_id into strict guest from public.players
-    where fingerprint=private.spire_fingerprint(k,false) and not verified;
+    where fingerprint=private.spire_fingerprint(k,false) and not verified and nickname='@spire_guest';
   begin
     perform public.submit_run_score(k,data || '{"score":120,"totalFloor":2}'::jsonb);
     raise exception 'Run ID was reused';
@@ -99,14 +99,14 @@ begin
     raise exception 'Secret ending without three shards';
   exception when sqlstate 'PT400' then null;
   end;
-  response := public.submit_telegram_score(k,null,attempt);
+  response := public.submit_telegram_score(k,':Искра',attempt);
   if response->>'verified'<>'true' then raise exception 'Verified score rejected'; end if;
   select player_id into strict member_id from public.players
-    where fingerprint=private.spire_fingerprint(k,true) and verified and true_ending;
+    where fingerprint=private.spire_fingerprint(k,true) and verified and true_ending and nickname='Искра';
   if member_id=guest then raise exception 'Guest identity collision'; end if;
   update public.players set last_result_at=null where player_id=member_id;
-  perform public.submit_telegram_score(k,null,data || jsonb_build_object('runId',gen_random_uuid()));
-  if not exists(select 1 from public.players where player_id=member_id and true_ending and runs=2) then
+  perform public.submit_telegram_score(k,'spire_member',data || jsonb_build_object('runId',gen_random_uuid()));
+  if not exists(select 1 from public.players where player_id=member_id and true_ending and runs=2 and nickname='@spire_member') then
     raise exception 'Crown was not preserved';
   end if;
   if exists(select 1 from jsonb_array_elements(public.get_leaderboard('all',k)->'items') row_data
@@ -116,6 +116,58 @@ begin
   if not exists(select 1 from jsonb_array_elements(public.get_telegram_leaderboard('week',k)->'items') row_data
                where row_data->>'me'='true' and row_data->>'crown'='true' and row_data->>'score'='4630') then
     raise exception 'Verified weekly rank mismatch';
+  end if;
+  -- XV: первый босс Цитадели ещё не завершает поход, даже с тремя осколками.
+  attempt := data || jsonb_build_object('runId',gen_random_uuid(),'mode','normal',
+    'ascension',15,'act',3,'totalFloor',45,'won',false,'score',8400,
+    'shards','["shop","elite","rest"]'::jsonb,
+    'stats',jsonb_build_object('fights',19,'elites',1,'bosses',3,'perfect',2));
+  update public.players set last_result_at=null where player_id=member_id;
+  perform public.submit_telegram_score(k,'spire_member',attempt);
+  if exists(select from public.players where player_id=member_id and peak) then
+    raise exception 'Lost XV attempt granted peak';
+  end if;
+  foreach response in array array[
+    attempt || '{"ascension":16}'::jsonb,
+    attempt || '{"ascension":-1}'::jsonb,
+    attempt || '{"won":true,"score":10900,"shards":[]}'::jsonb,
+    attempt || '{"act":4}'::jsonb,
+    attempt || '{"act":4,"totalFloor":46,"trueEnding":true,"won":true,"score":11575,
+                 "stats":{"fights":20,"elites":1,"bosses":4,"perfect":2}}'::jsonb,
+    attempt || '{"totalFloor":47}'::jsonb,
+    attempt || '{"mode":"daily"}'::jsonb,
+    attempt || '{"totalFloor":46,"ascension":14}'::jsonb,
+    attempt || '{"score":32501}'::jsonb
+  ] loop
+    begin
+      perform public.submit_telegram_score(k,'spire_member',response);
+      raise exception 'Invalid XV result accepted';
+    exception when sqlstate 'PT400' then null;
+    end;
+  end loop;
+  -- Обычная победа на XV — четыре босса за 46 этажей.
+  attempt := attempt || jsonb_build_object('runId',gen_random_uuid(),'totalFloor',46,
+    'shards','[]'::jsonb,'won',true,'score',11575,
+    'stats',jsonb_build_object('fights',20,'elites',1,'bosses',4,'perfect',2));
+  update public.players set last_result_at=null where player_id=member_id;
+  perform public.submit_telegram_score(k,'spire_member',attempt);
+  if not exists(select from public.players where player_id=member_id and peak and true_ending
+    and (hero_ascension->>(data->>'hero'))::int=15
+    and (select count(*) from jsonb_each_text(hero_ascension) v where v.value='0')=3) then
+    raise exception 'Peak, crown or individual ascension record missing';
+  end if;
+  -- Победа над Архонтом на XV — 47 этажей и пять боссов.
+  attempt := attempt || jsonb_build_object('runId',gen_random_uuid(),'act',4,'totalFloor',47,
+    'shards','["shop","elite","rest"]'::jsonb,'trueEnding',true,'score',12250,
+    'stats',jsonb_build_object('fights',21,'elites',1,'bosses',5,'perfect',2));
+  update public.players set last_result_at=null where player_id=member_id;
+  perform public.submit_telegram_score(k,'spire_member',attempt);
+  update public.players set last_result_at=null where player_id=member_id;
+  perform public.submit_telegram_score(k,'spire_member',data || jsonb_build_object('runId',gen_random_uuid()));
+  if not exists(select from jsonb_array_elements(public.get_telegram_leaderboard('all',k)->'items') row_data
+    where row_data->>'me'='true' and row_data->>'crown'='true' and row_data->>'peak'='true'
+      and row_data->>'ascension'='15' and row_data->>'floor'='47' and row_data->>'score'='12250') then
+    raise exception 'Peak not retained after daily run';
   end if;
 end;
 $test$;

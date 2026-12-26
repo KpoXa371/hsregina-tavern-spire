@@ -39,6 +39,14 @@ jobs:
               if (p.is_symlink() or p.name.startswith(".env") or
                       p.suffix.lower() in {".db", ".sqlite", ".sqlite3", ".pem", ".key"}):
                   raise SystemExit(f"Проверьте файл перед публикацией: {p}")
+          poses = ("follow", "positive-finish", "rage", "sad", "sit-grounded", "victory-wheel", "walk")
+          for name in ("hsregina-avatar", "regina-mascot-v2", *("pose-" + pose for pose in poses)):
+              image = site / "assets" / (name + ".png")
+              if not image.is_file():
+                  raise SystemExit(f"Отсутствует {image}. Проверьте .gitignore и список файлов коммита.")
+              with image.open("rb") as stream:
+                  if stream.read(8) != b"\x89PNG\r\n\x1a\n":
+                      raise SystemExit(f"Нужен оригинальный PNG: {image}")
 
       - name: Добавить шрифты Inter и Russo One с лицензиями OFL
         continue-on-error: true

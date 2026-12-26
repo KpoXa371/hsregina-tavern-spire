@@ -1,0 +1,58 @@
+/* Сцена и прицел используют одну систему координат внутри #stage. */
+.bfx-guide,.bfx-surface{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:11}
+.bfx-guide{z-index:14}
+.bfx-running{touch-action:manipulation}
+.bfx-running .creature,.bfx-running #fighter{position:relative;will-change:transform;transition:none;transform-origin:50% 62%;z-index:3}
+.bfx-running #fighter{z-index:4}
+.bfx-running .bfx-active .creature{z-index:5;filter:drop-shadow(0 0 7px #fb557e) drop-shadow(0 0 17px #e5325875)}
+.bfx-active{background:radial-gradient(ellipse at center,#ff855f47,transparent 71%)}
+.bfx-active .intent{color:#ffe798;background:linear-gradient(#8b3260,#3b0c3b);border-color:#fff1b1;
+ box-shadow:0 0 9px #ff5b5e,0 0 18px #f0a64760;transform:scale(1.055);animation:bfx-pulse .27s ease-out}
+.bfx-pile{color:#ffeaff!important;filter:drop-shadow(0 0 7px #cf91ff)}
+.bfx-number{position:absolute;z-index:13;pointer-events:none;text-align:center;line-height:1;white-space:nowrap;
+ font:900 20px/1.05 var(--head);letter-spacing:-.4px;paint-order:stroke fill;-webkit-text-stroke:4px #1e0a26;
+ text-shadow:0 1px 5px #1c022b;animation:bfx-pop .69s both}
+.bfx-emphasis{font-size:26px}
+.bfx-comment,.bfx-comment *{pointer-events:none}
+.bfx-comment{position:absolute;right:5px;top:var(--reaction-y,24%);width:clamp(74px,22cqw,97px);z-index:12;
+ display:flex;flex-direction:column;align-items:center;filter:drop-shadow(1px 4px 5px #1b0c3799);animation:bfx-chat 1.8s both}
+.bfx-comment.bfx-pair{right:50%;margin-right:-11cqw;scale:.92}
+.bfx-face{position:relative;width:65px;height:66px;overflow:hidden;border:2px solid #ffdc84;border-radius:49% 49% 50% 10px;
+ background:radial-gradient(ellipse at 32% 14%,#da74f8,#592285 65%,#341640);transform:rotate(5deg)}
+.bfx-face .comic-mark{font-size:16px;left:auto;right:2px;top:3px}
+.bfx-comment b{display:block;width:100%;text-align:center;position:relative;margin-top:-3px;background:#fff2da;color:#361647;border:2px solid #412049;
+ border-radius:11px 9px 5px 12px;font:800 12px/1.12 var(--head);padding:5px 3px;box-shadow:0 0 0 1px #ffce57;transform:rotate(-4deg)}
+.bfx-comment b:before{content:'';position:absolute;left:22%;bottom:calc(100% - 1px);width:9px;height:9px;clip-path:polygon(0 0,100% 100%,0 100%);background:inherit}
+#stage:not([data-page="battle"]) .bfx-comment{top:max(9%,60px);right:6px;margin-right:0;scale:.9}
+#stage:not([data-page="battle"]) .bfx-number{display:none}
+@keyframes bfx-pop{
+ 0%{opacity:0;transform:translate(-50%,0) scale(.5)}
+ 16%{opacity:1;transform:translate(-50%,-22%) scale(1.25)}
+ 47%{opacity:1;transform:translate(-50%,-33px) scale(1)}
+ 100%{opacity:0;transform:translate(-50%,-71px) scale(.93)}
+}
+@keyframes bfx-chat{
+ 0%{opacity:0;transform:translateY(12px) scale(.6)}
+ 10%{opacity:1;transform:translateY(-3px) scale(1.05)}
+ 22%,84%{opacity:1;transform:translateY(0) scale(1)}
+ 100%{opacity:0;transform:translateY(-7px) scale(.85)}
+}
+@keyframes bfx-pulse{
+ 0%{filter:brightness(1);transform:scale(1)}
+ 35%{filter:brightness(1.85);transform:scale(1.13)}
+ 100%{filter:brightness(1);transform:scale(1.055)}
+}
+@media (max-height:700px){.bfx-comment{scale:.85}.bfx-comment.bfx-pair{scale:.75}}
+@media (prefers-reduced-motion:reduce){
+ .bfx-number,.bfx-active .intent,.bfx-comment{animation:none}
+ .bfx-number{transform:translate(-50%,-40%)}
+}
+
+/* При выпаде правого противника кадр обрезается ровно по краю сцены. */
+.bfx-running .enemyrow{overflow-x:clip;overflow-y:visible}
+.bfx-comment:not(.bfx-pair){right:8px;transform-origin:90% 50%}
+
+/* После победы реплика встраивается в шапку наград рядом с большим портретом. */
+#stage[data-page="reward"] .bfx-comment{top:var(--reaction-heading);left:46%;right:auto;width:25cqw}
+#stage[data-page="reward"] .bfx-face,#stage[data-page="reward"] .bfx-comment b:before{display:none}
+#stage[data-page="reward"] .bfx-comment b{margin:0;transform:rotate(-3deg)}

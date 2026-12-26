@@ -1,0 +1,53 @@
+/* Небольшие движения вложенных SVG независимы от рывков контейнера в бою. */
+#atmosphere{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+#stage[data-climate="2"] #room>svg{filter:sepia(.52) hue-rotate(-14deg)}
+#stage[data-climate="3"] #room>svg{filter:hue-rotate(-46deg) saturate(.83)}
+#stage[data-climate="4"] #room>svg{filter:hue-rotate(26deg) saturate(1.7);opacity:.4}
+#stage[data-climate="3"] .ember,#stage[data-climate="4"] .ember{opacity:0;animation:none}
+#stage[data-page=map] #room{filter:none}
+.creature{position:relative}
+#fighter:before,.creature:before,.fullhero:before{
+ content:"";pointer-events:none;position:absolute;inset:4% -4%;border-radius:50%;
+ background:radial-gradient(ellipse closest-side,var(--halo,#c388ff66),transparent);
+}
+#fighter:before,.fullhero:before{--halo:#ffcd6077}
+.idle-windup .creature:before{--halo:#ff534cbd}
+.idle-hurt .creature:before,#fighter.idle-hurt:before{--halo:#fe2846bb}
+@media (prefers-reduced-motion:no-preference){
+ .creature>svg,#fighter>svg:first-child,.fullhero>svg{
+  transform-origin:50% 88%;animation:idle-breath 3.25s ease-in-out var(--sway-offset,0s) infinite
+ }
+ .idle-air .creature>svg{animation-name:idle-hover;animation-duration:2.7s}
+ .idle-windup .creature>svg{animation-name:idle-windup;animation-duration:1.55s}
+ .idle-hurt .creature>svg,#fighter.idle-hurt>svg:first-child{animation-name:idle-weak;animation-duration:1.55s}
+ .idle-windup .intent.danger{animation:idle-threat 1.55s ease-in-out infinite}
+ .idle-hurt.idle-windup .creature>svg{animation-name:idle-tense}
+ .bfx-running .creature>svg,.bfx-running #fighter>svg:first-child{animation-play-state:paused}
+ #fighter:before,.creature:before,.fullhero:before{animation:idle-halo 2.45s ease-in-out var(--sway-offset,0s) infinite}
+ .idle-windup .creature:before,#fighter.idle-hurt:before{animation-duration:1.25s}
+ .portrait.active>svg{animation:idle-breath 3.7s ease-in-out infinite;transform-origin:50% 83%}
+ #room [fill="url(#fire)"],#walls [fill="url(#fire)"]{animation:idle-lamp 1.67s ease-in-out infinite}
+}
+@keyframes idle-breath{
+ 0%,100%{transform:rotate(-.8deg) scale(1,.985)}
+ 48%{transform:rotate(.8deg) scale(.989,1.017)}
+}
+@keyframes idle-hover{
+ 0%,100%{transform:translate(1%,2%) rotate(2deg)}
+ 50%{transform:translate(-1%,-4%) rotate(-2.4deg)}
+}
+@keyframes idle-windup{
+ 0%,100%{transform:translate(1%,1%) rotate(1deg) scale(1,.98)}
+ 63%{transform:translate(-2%,2%) rotate(-6deg) scale(1.04,.93)}
+}
+@keyframes idle-weak{
+ 0%,100%{transform:translateY(3%) rotate(-5deg) scale(1,.9)}
+ 43%{transform:translateY(1%) rotate(-3deg) scale(1.025,.953)}
+}
+@keyframes idle-tense{
+ 0%,100%{transform:translateY(3%) rotate(-5deg) scale(1,.9)}
+ 56%{transform:translate(-3%,1%) rotate(-9deg) scale(1.04,.96)}
+}
+@keyframes idle-threat{0%,100%{box-shadow:0 0 4px #ff725e66}60%{box-shadow:0 0 13px #fa4a3caa}}
+@keyframes idle-halo{0%,100%{opacity:.42;transform:scale(.88)}60%{opacity:.97;transform:scale(1.12)}}
+@keyframes idle-lamp{0%,20%,57%,100%{opacity:.9}14%,64%{opacity:.58}26%,85%{opacity:1}46%{opacity:.7}}

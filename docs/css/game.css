@@ -123,7 +123,30 @@ nav button:nth-child(2) .ico{color:#ffd651}
 .hud header{gap:7px}.hud .round,.deckcount{width:35px;height:35px;border-radius:11px}
 .meters{flex:1;justify-content:space-evenly;gap:4px}.deckcount{gap:3px;width:47px;font-size:12px}
 .hud .ico{width:18px;height:18px}
-.belt{margin:4px 0 0;gap:8px}.relics{flex:1;gap:5px;overflow-x:auto;min-width:0}
+.belt{margin:4px 0 0;gap:5px}
+.belt .shards,.belt .potions{flex:none}
+.belt .relics{--left-fade:0px;--right-fade:0px;flex:1 1 0;min-width:0;gap:4px;overflow-x:auto;overflow-y:hidden;
+ touch-action:pan-x;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
+ --edge-fade:linear-gradient(to right,transparent 0,#000 var(--left-fade),#000 calc(100% - var(--right-fade)),transparent 100%);
+ -webkit-mask-image:var(--edge-fade);mask-image:var(--edge-fade)}
+.belt .relics.fade-left{--left-fade:clamp(18px,7cqw,29px)}
+.belt .relics.fade-right{--right-fade:clamp(18px,7cqw,29px)}
+.belt .trinket{touch-action:pan-x;scroll-margin-inline:16px}
+.belt .relic-count{height:34px;min-width:42px;padding:0 6px;flex:none;gap:3px;font-size:13px;font-variant-numeric:tabular-nums;
+ color:#f7dfff;border:1px solid #c788ff90;border-radius:11px;background:linear-gradient(145deg,#502b74,#221638)}
+.relic-count .ico,.pause-relics .ico{color:#d39dff}
+.hud .relic-count .ico{width:16px;height:16px}
+.relic-count:active{border-color:#ffe26a}
+.relic-sheet header h2{color:#ffe28d;font-size:clamp(16px,4.85cqw,20px)}
+.relic-sheet .sheet-body{padding-bottom:10px}
+.relic-list{display:grid;list-style:none;padding:0;margin:0;gap:10px}
+.relic-entry{display:flex;align-items:center;text-align:left;gap:12px;padding:13px 12px;border:1px solid #b682f749;
+ background:linear-gradient(115deg,#34234d,#201831);border-radius:16px}
+.relic-picture{width:clamp(58px,17cqw,78px);aspect-ratio:1;flex:none;filter:drop-shadow(0 3px 7px #f4a84652)}
+.relic-entry h3{font-size:16px;line-height:1.24;color:#ffdd84}
+.relic-list .relic-entry p{margin:5px 0 0;font-size:14px;line-height:1.45;color:#eee8fa}
+@media(max-height:740px){.belt .relic-count{height:31px}}
+@media(max-width:365px){.belt{gap:4px}.belt .potions{padding-left:5px;gap:3px}.belt .trinket{width:32px}.belt .relic-count{padding-inline:4px}}
 .trinket,.bottle,.empty{width:36px;height:36px;flex-shrink:0;display:grid;place-items:center}
 .trinket svg{filter:drop-shadow(0 1px 5px #facc1550)}
 .potions{gap:4px;padding-left:9px;border-left:1px solid #9a7ebc55}
@@ -159,12 +182,13 @@ nav button:nth-child(2) .ico{color:#ffd651}
 .node .ico{position:absolute;width:20px;height:20px;bottom:-4px;right:-4px;border-radius:50%;background:#ffe771;color:#211225;padding:3px}
 .mapfoot,.sticky{position:relative;justify-content:flex-start;border-top:1px solid var(--rim);box-shadow:0 -4px 22px #10062088}
 .mapfoot{padding:10px 18px 12px 102px;background:linear-gradient(100deg,#51236b,#19102b)}
-.mapfoot .mascot{position:absolute;bottom:-13px;left:5px;height:108px;width:96px}.mapfoot .round{margin-left:auto}
+.mapfoot .mascot{position:absolute;bottom:0;left:6px;aspect-ratio:120/122;width:92px;pointer-events:none}.mapfoot .round{margin-left:auto}
 .mapfoot small{font-size:11.5px}
 .view{flex:1;min-height:0;padding:16px;background:linear-gradient(#110b20a8,#110b20c2 35%,#0d0a18d6)}
-.mascot{object-fit:contain;filter:drop-shadow(0 3px 8px #a855f757);animation:breathe 3s ease-in-out infinite}
+.mascot>svg{display:block;width:100%;height:100%}
+.mascot{display:block}
 .reaction{display:flex;align-items:center;justify-content:center;gap:8px;margin:2px 0 12px}
-.reaction .mascot{height:128px;width:113px;flex:none}
+.reaction .mascot{height:150px;width:110px;flex:none;mask-image:linear-gradient(#000 87%,transparent)}
 .reaction h2{color:#ffe27d;font-size:clamp(21px,6.1cqw,26px);margin:3px 0}
 .reaction p{line-height:1.4;font-size:14px}
 .reaction .stat{font-size:18px;margin-top:3px}
@@ -192,9 +216,9 @@ nav button:nth-child(2) .ico{color:#ffd651}
 .option .line{padding:0}.option .mini{color:#ffdc5f;width:36px}
 .option>.ico{color:#cc94ff}
 .outcome{padding:24px;font-size:17px;color:var(--sun);margin-bottom:20px}
-.results{text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px 20px;overflow:auto}
+.results{text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:10px;padding:16px 20px;overflow:auto}
 .results>*{flex:none}
-.outcome-pose{flex:1;min-height:110px;width:100%;position:relative}
+.outcome-pose{flex:1;min-height:clamp(222px,32dvh,310px);max-height:394px;width:100%;position:relative}
 .outcome-pose .mascot{position:absolute;width:100%;height:100%;inset:0}
 .results .rule{margin:0}.results p{font-size:16px}
 .metrics{width:100%;display:flex;align-items:center;justify-content:space-between;padding:12px 0;border:1px solid var(--rim);border-radius:16px;background:#1b112bee;color:#cab6df}
@@ -351,13 +375,8 @@ nav button:nth-child(2) .ico{color:#ffd651}
 .rule span{white-space:nowrap;gap:8px}.rule{gap:9px}
 .eventart{width:min(69cqw,31dvh);aspect-ratio:1.6;border-radius:22px;border:2px solid #d392ff;box-shadow:0 6px 25px #944ada5c;overflow:hidden;position:relative;margin:8px auto 10px}
 .eventart:after{content:'';position:absolute;inset:5px;border:1px solid #ffe4a67d;border-radius:16px}
-.dealing .inhand:after{content:'';position:absolute;inset:0;border:2px solid #facc15;border-radius:9px;
- background:#381550 url('../assets/hsregina-avatar.png') center / 85% auto no-repeat;animation:drawback .28s ease both}
-@keyframes drawback{0%{opacity:1}50%{opacity:1;transform:rotateY(45deg)}100%{opacity:0;transform:rotateY(90deg)}}
-.dealing .inhand{animation:deal .3s ease-out backwards}
-@keyframes deal{from{transform:translateY(25px) rotateY(110deg);opacity:.2}}
 @media(max-width:365px){.title .rule{letter-spacing:2px}.rule:before,.rule:after{width:37px}.hero-details h2{gap:6px}}
-@media(prefers-reduced-motion:reduce){.dealing .inhand:after{display:none}}
+
 
 .png-preview{max-height:92dvh;background:#151026;border:1px solid #c084fc;border-radius:20px;max-width:min(420px,95vw);padding:14px}
 .png-preview::backdrop{background:#090413da}.png-preview img{max-height:67dvh;pointer-events:auto;-webkit-touch-callout:default;user-select:auto;margin:auto}
@@ -413,4 +432,54 @@ progress::-webkit-progress-value{background:linear-gradient(90deg,#9b56f2,#ffc35
  .cinema .dialogue{gap:7px;margin:9px auto}.bubble{padding:8px 12px;font-size:13px}
  .sceneactions button{min-height:40px;font-size:14px}.sceneactions{gap:7px}
 }
+
+
+/* Редкость задаёт материал оправы. Звезда меняет только внутренний кант. */
+.common{--edge:#98a3b6;--stone:#e4e9f4;--glint:#fff;--shade:#65748e;--bed:#394253;--night:#161829;--aura:#9cbeee30}
+.rare{--edge:#48c4ff;--stone:#007aff;--glint:#9eefff;--shade:#082899;--bed:#13558d;--night:#091938;--aura:#079bff94}
+.epic{--edge:#df82ff;--stone:#b026ff;--glint:#ffbaff;--shade:#5106a1;--bed:#6a238c;--night:#200c3d;--aura:#b528ff9e}
+.legendary{--edge:#ffa72b;--stone:#ff531d;--glint:#ffef83;--shade:#aa071a;--bed:#953817;--night:#341027;--aura:#ff8b009e}
+:is(.card,.listcard,.store-row):is(.curse,.burnt-status){
+ --edge:#914052;--stone:#b41539;--glint:#ed8e82;--shade:#510f1e;--bed:#4f1623;--night:#100b14;--aura:#b3033059;
+ --split:linear-gradient(125deg,transparent 9%,#130915 10%,transparent 10.5%,transparent 88%,#1d0813 89%,transparent 90%),linear-gradient(53deg,transparent 8%,#983849aa 8.6%,transparent 9%,transparent 92%,#160718 93%,transparent 94%)
+}
+.card:is(.inhand,.mini,.full),.listcard[class],.store-row[data-store]{
+ border-color:var(--edge);background:var(--split,linear-gradient(transparent,transparent)),linear-gradient(148deg,var(--bed),var(--night) 75%);
+ box-shadow:inset 0 0 0 1px #100920,inset 0 1px 9px var(--aura),0 0 9px var(--aura),0 5px 9px #0e061cd9
+}
+.listcard[class],.store-row[data-store]{box-shadow:inset 4px 0 var(--edge),inset 0 1px 7px var(--aura),0 2px 9px var(--aura);border-radius:11px 16px 16px 11px}
+.card.common{border-radius:6px;outline-offset:-4px}
+.card.rare,.listcard.rare,.store-row.rare{outline:1px solid #6ccfffab;outline-offset:-4px}
+.card.rare{border-radius:16px 16px 7px 7px}
+.card.epic,.listcard.epic,.store-row.epic{border-radius:15px 6px;--curl:linear-gradient(90deg,#f7d2ff,#bc67ff00) no-repeat,linear-gradient(#f7d2ff,#bc67ff00) no-repeat}
+.card.epic:before,.listcard.epic:before,.store-row.epic:before{content:'';position:absolute;inset:2px;pointer-events:none;border-radius:inherit;background:var(--curl),var(--curl);background-position:0 0,0 0,100% 100%,100% 100%;background-size:28px 3px,3px 28px,29px 3px,3px 29px;z-index:2}
+.card.legendary{border-radius:23% 23% 12px 12px / 11% 11% 12px 12px;border-color:#ffc749}
+:is(.card,.store-row,.listcard).legendary:before{content:'';position:absolute;inset:0;pointer-events:none;z-index:2;border-radius:inherit;background:linear-gradient(115deg,transparent 38%,#ffb26818 42%,#fffaca85 48%,#bafff940 51%,#e179ff32 54%,transparent 61%) 100% 0/340% 100%;animation:foil 4.2s ease-in-out infinite}
+@keyframes foil{0%,32%{background-position:100% 0}66%,100%{background-position:0 0}}
+.card.legendary .card-title,.listcard.legendary b,.store-row.legendary b{color:#ffdf8a}
+.stone-seat{position:relative;width:100%;height:0;flex:none;pointer-events:none}
+.stone,.crest{position:absolute;left:50%;pointer-events:none;z-index:3;display:block;transform:translate(-50%,50%);bottom:0}
+.stone{width:17px;height:17px;filter:drop-shadow(0 1px 1px #0e0a1c) drop-shadow(0 0 3px var(--stone))}
+.stone.common{width:13px;height:13px;filter:drop-shadow(0 1px 1px #10091d)}
+.stone.epic,.stone.legendary{width:19px;height:19px}
+.stone-seat .stone{bottom:2px}
+.stone svg,.crest svg,.thumbnail .stone svg,.thumbnail .crest svg{display:block;width:100%;height:100%;border-radius:0;overflow:visible}
+.crest{width:72%;height:auto;transform:translate(-50%,0);top:-9px;bottom:auto;filter:drop-shadow(0 2px 1px #3e1a1b)}
+.card.full .stone{width:32px;height:32px}
+.card.full .stone.common{width:23px;height:23px}
+.card.full .crest{top:-18px}
+.card .card-title{margin-top:8px}
+.card.full .card-title{margin-top:16px}
+.card-kind{color:var(--glint)}
+.card.golden{animation:none}
+.card.golden:after{inset:2px;padding:1.6px}
+.listcard.upgraded:after{content:'';position:absolute;inset:3px;border:1px solid #ffdc64;border-radius:10px 13px 13px 10px;pointer-events:none}
+.card.golden .card-title,.listcard.upgraded b{color:#edff94;text-shadow:0 1px 2px #221315}
+.card.golden .card-desc,.listcard.upgraded small{color:#caffb3}
+.handcard.tired .card{filter:brightness(.85)}
+.card:is(.curse,.burnt-status) .illustration{filter:saturate(.6) sepia(.25)}
+.card:is(.curse,.burnt-status) .card-title{color:#ffadad}
+.thumbnail .stone{bottom:1px}
+.thumbnail .crest{width:68%;top:-8px}
+@media(prefers-reduced-motion:reduce){.card.golden:after,:is(.card,.listcard,.store-row).legendary:before{animation:none}}
 

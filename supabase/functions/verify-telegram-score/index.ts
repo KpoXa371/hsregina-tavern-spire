@@ -74,13 +74,12 @@ async function telegramIdentity(raw: string, token: string) {
   if (!Number.isSafeInteger(user?.id) || user.id <= 0) return null
   const digest = await crypto.subtle.digest("SHA-256", utf8.encode("HSRegina/telegram/v1/" + user.id))
   const key = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,"0")).join("")
-  const cleanFirst = typeof user.first_name === "string"
-    ? user.first_name.replace(/[^А-Яа-яЁёA-Za-z0-9_ -]/g, "").replace(/\s+/g, " ").trim().slice(0, 24)
-    : ""
   const username = typeof user.username === "string" && /^[A-Za-z0-9_]{1,32}$/.test(user.username)
-    ? user.username
-    : (cleanFirst.length >= 2 ? cleanFirst : null)
-  return {key,username}
+    ? user.username : null
+  // Отделяем имя от username, в том числе для латинских имён.
+  const first = typeof user.first_name === "string"
+    ? user.first_name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]/gu,"").replace(/\s+/g," ").trim() : ""
+  return {key,username:username ?? (first ? ":" + [...first].slice(0,40).join("") : null)}
 }
 
 function serverKey(): string {

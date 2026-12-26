@@ -1,0 +1,690 @@
+// События ядра воспроизводятся над предыдущим кадром. Изменения шкал не меняют сохранение.
+import {CARDS,STATUS} from './content.mjs'
+import {icon} from './art.mjs'
+import {mangaPortrait} from './comic.mjs'
+
+const TAU=Math.PI*2
+const $=selector=>document.querySelector(selector)
+const by=id=>document.getElementById(id)
+const clamp=(t,min=0,max=1)=>Math.max(min,Math.min(max,t))
+const smooth=t=>t*t*(3-2*t)
+const lerp=(a,b,t)=>a+(b-a)*t
+const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
+const gold='#ffce4d',sky='#62e0ff',violet='#ca8cff',red='#ff725e',green='#a4fa55'
+const hasImpact=e=>e.type==='damage'||e.type==='lightning'||e.type==='shield'||e.type==='block'&&e.value<0
+const needsTime=e=>!['draw','relic','gold','shard','victory'].includes(e.type)
+let active=null,guide=null,memoTimer
+
+import {flashPhase} from './flight.mjs'
+function surface(stage,name){
+ const rect=stage.getBoundingClientRect()
+ const canvas=document.createElement('canvas'),ratio=Math.min(2,window.devicePixelRatio||1)
+ canvas.className=name
+ canvas.width=Math.round(rect.width*ratio);canvas.height=Math.round(rect.height*ratio)
+ canvas.setAttribute('aria-hidden','true')
+ stage.append(canvas)
+ const g=canvas.getContext('2d')
+ g.scale(ratio,ratio)
+ return {g,canvas,width:rect.width,height:rect.height,left:rect.left,top:rect.top}
+}
+function clear(surface){surface.g.clearRect(0,0,surface.width,surface.height)}
+
+function curve(a,m,b,t){
+ const u=1-t
+ return {x:a.x*u*u+2*u*t*m.x+b.x*t*t,y:a.y*u*u+2*u*t*m.y+b.y*t*t}
+}
+function glow(g,color,size){
+ g.shadowColor=color;g.shadowBlur=size
+}
+function line(g,points,color,width){
+ g.beginPath()
+ for(const p of points)g.lineTo(p.x,p.y)
+ g.lineWidth=width;g.lineCap='round';g.lineJoin='round'
+ g.strokeStyle=color;g.stroke()
+}
+function ring(g,x,y,r,color,width,start=0,end=TAU){
+ g.beginPath();g.arc(x,y,Math.max(0,r),start,end);g.strokeStyle=color;g.lineWidth=width;g.stroke()
+}
+function star(g,x,y,size,color){
+ g.fillStyle=color;g.beginPath()
+ for(let i=0;i<8;i++){
+  const a=i*TAU/8,r=i%2?size*.22:size
+  g.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r)
+ }
+ g.closePath();g.fill()
+}
+export function clearAim(){
+ guide?.canvas.remove()
+ guide=null
+}
+// Входные координаты принадлежат окну. На ПК игровая сцена центрирована.
+export function aim(x1,y1,x2,y2,locked=false){
+ const stage=by('stage')
+ if(!stage)return
+ if(!guide)guide=surface(stage,'bfx-guide')
+ const {g,left,top,width,height}=guide
+ const a={x:x1-left,y:y1-top},b={x:x2-left,y:y2-top}
+ clear(guide)
+ const length=Math.hypot(b.x-a.x,b.y-a.y)
+ if(length<11)return
+ const side=a.x+b.x>width?-1:1, bend=clamp(length*.28,20,105)
+ const m={x:clamp((a.x+b.x)/2+side*bend,8,width-8),y:clamp((a.y+b.y)/2-bend*.42,0,height)}
+ const tone=locked?gold:'#a777ff'
+ const arc=(color,thick)=>{
+  g.beginPath();g.moveTo(a.x,a.y);g.quadraticCurveTo(m.x,m.y,b.x,b.y)
+  g.strokeStyle=color;g.lineWidth=thick;g.stroke()
+ }
+ g.save();g.lineCap='round'
+ arc('#1d0b38c7',10);glow(g,tone,13);arc(tone,6)
+ g.setLineDash([9,12]);g.lineDashOffset=reduced()?0:-performance.now()*.065
+ arc('#fffbcd',2.4);g.setLineDash([])
+ for(let i=1;i<5;i++){
+  const p=curve(a,m,b,i/5)
+  star(g,p.x,p.y,5,'#fffbe6')
+ }
+ // Не перекрываем прогноз и цифры здоровья яркой линией наведения.
+ g.save()
+ g.shadowBlur=0
+ g.globalCompositeOperation='destination-out'
+ g.fillStyle='rgba(0,0,0,.88)'
+ for(const el of stage.querySelectorAll('.preview-note,.lifebar b,.foename,.self>b,.aim-message span')){
+  const r=el.getBoundingClientRect()
+  g.fillRect(r.left-left-2,r.top-top,r.width+4,r.height)
+ }
+ g.restore()
+ g.translate(b.x,b.y);g.rotate(Math.atan2(b.y-m.y,b.x-m.x))
+ if(locked){
+  ring(g,0,0,24,'#fff5b0',2)
+  for(let i=0;i<4;i++){g.rotate(Math.PI/2);line(g,[{x:20,y:0},{x:31,y:0}],gold,3)}
+ }
+ g.beginPath();g.moveTo(5,0);g.lineTo(-18,-12);g.lineTo(-12,0);g.lineTo(-18,12);g.closePath()
+ g.strokeStyle=tone;g.lineWidth=5;g.stroke();g.fillStyle='#fffbda';g.fill()
+ g.restore()
+}
+
+// Удары одного существа остаются в пределах его такта. Яд действует раньше выпада,
+// ответные шипы принадлежат тому же удару. Начало хода героя идёт отдельным тактом.
+export function choreography({before,action,fx}){
+ const segments=[]
+ function segment(kind,source='hero',plan=null){
+  const next={kind,source,plan,events:[]}
+  segments.push(next)
+  return next
+ }
+ const play=action.type==='play'
+ const card=play?before.battle.hand[action.index]:null
+ const potion=action.type==='potion'?before.potions[action.index]:null
+ let part=segment(action.type==='end'?'opening':'hero')
+ for(const e of fx){
+  if(e.type==='enemy')part=segment('enemy',e.target,e.plan)
+  else if(e.type==='nextTurn')part=segment('turn')
+  else if(e.type==='cleared')part=segment('reward')
+  else part.events.push(e)
+ }
+ const schedule=[]
+ let elapsed=0
+ for(const beat of segments){
+  const {events,source,plan,kind}=beat
+  const hero=kind==='hero',enemy=kind==='enemy'
+  const targets=[...new Set(events.filter(e=>typeof e.target==='number'&&(hasImpact(e)||e.type==='poison')).map(e=>e.target))]
+  if(hero&&action.target!=null&&!targets.includes(action.target))targets.unshift(action.target)
+  const swings=events.filter(e=>e.type==='swing').length
+  const offense=hero&&targets.length>0,spell=CARDS[card?.id]
+  const arrows=targets.map(target=>{
+   const own=events.filter(e=>e.target===target)
+   const poison=own.some(e=>e.type==='poison')
+   const electric=own.some(e=>e.type==='lightning')
+   let style='slash'
+   if(potion==='fire')style='fire'
+   else if(electric||before.hero==='chrono'&&spell?.type==='attack'||potion==='thunder')style='bolt'
+   else if(poison||['flask','plague','sting','catalyst','mist','distill'].includes(card?.id))style='flask'
+   else if(!own.some(hasImpact))style='hex'
+   return {target,style,gold:!!card?.gold}
+  })
+  const hitCount=hero?Math.max(1,...targets.map(id=>events.filter(e=>e.target===id&&(e.type==='damage'||e.type==='shield')).length)):swings
+  const duration=enemy?390:hero?(offense?320:230)+Math.min(3,hitCount-1)*38:
+   kind==='reward'?255:events.some(needsTime)?190:0
+  let swing=0
+  const index={},lastImpact={}
+  const timed=events.map(e=>{
+   let t=.42
+   if(enemy){
+    if(e.type==='swing')++swing
+    if(swing)t=.42+.37*(swing-1)/Math.max(1,swings-1)+(e.thorns ? .042 : 0)
+    else if(e.type==='curse')t=.84
+    else if(!plan||e.type==='poison'||e.type==='phase')t=.13
+    else t=.46
+   }else if(hero){
+    if(e.type==='curse')t=.89
+    else if(e.type==='phase'||e.type==='death')t=.44+.26*Math.max(0,(index[e.target]||1)-1)/Math.max(1,hitCount-1)
+    else if(e.type==='lightning')t=.53
+    else if(e.type==='damage'||e.type==='shield'){
+     const n=index[e.target]||0
+     index[e.target]=n+1
+     t=.44+.26*n/Math.max(1,hitCount-1)
+    }else if(e.type==='block'&&e.value<0)t=.43+.26*(index[e.target]||0)/Math.max(1,hitCount-1)
+    else if(e.target!=='hero')t=.48
+   }else t=kind==='reward' ? .18 : .24
+   // Эхо и триплет могут чередовать молнии, обычные удары, щиты и смену фаз.
+   // Шкалы одного участника никогда не возвращаются к более старому состоянию.
+   if(e.hp!=null||e.block!=null||e.type==='death'||e.type==='shield'){
+    t=Math.max(t,lastImpact[e.target]||0)
+    lastImpact[e.target]=t
+   }
+   return {...e,time:elapsed+duration*t}
+  })
+  timed.sort((a,b)=>a.time-b.time)
+  schedule.push({...beat,start:elapsed,duration,arrows,swings,offense,timed})
+  elapsed+=duration
+ }
+ return {segments:schedule,duration:elapsed}
+}
+
+export function reaction(fx){
+ const remaining=fx.find(e=>e.type==='cleared')?.hp
+ if(remaining>0&&remaining<=5)return ['shock','На тоненького!','💧']
+ if(fx.some(e=>e.type==='phase'))return ['rage','Вторая фаза!','💢']
+ if(fx.some(e=>e.type==='triplet'))return ['victory-wheel','Золотой триплет!','✨']
+ if(fx.some(e=>e.target!=='hero'&&!e.thorns&&(e.type==='damage'||e.type==='lightning')&&e.value>=25))return ['smug','Вот это удар!','❗']
+ return null
+}
+function comment(ctx){
+ const {stage,says,actors}=ctx
+ if(!says||ctx.spoken)return
+ ctx.spoken=true
+ const [pose,text,badge]=says
+ const box=document.createElement('aside')
+ box.className='bfx-comment'
+ box.setAttribute('role','status')
+ box.innerHTML='<div class="bfx-face">'+mangaPortrait(pose,badge,'face')+'</div><b>'+text+'</b>'
+ const enemy=actors[0]||actors[1]
+ if(enemy)box.style.setProperty('--reaction-y',Math.max(85,enemy.y-56)+'px')
+ if(actors[0]&&actors[1])box.classList.add('bfx-pair')
+ box.style.setProperty('--reaction-heading',ctx.headerBottom+12+'px')
+ stage.querySelector('.bfx-comment')?.remove()
+ stage.append(box)
+ clearTimeout(memoTimer);memoTimer=setTimeout(()=>box.remove(),1800)
+}
+export function rush(){
+ if(active)active.speed=4
+}
+
+// Росчерк строится в системе координат от замаха к точке удара. Две дуги
+// с общими концами дают сужающуюся к краям кромку.
+function blade(g,from,to,t,claws,bright){
+ if(t<0||t>1)return
+ const angle=Math.atan2(to.y-from.y,to.x-from.x), len=Math.hypot(to.x-from.x,to.y-from.y)
+ const tone=claws?'#ff4468':bright?'#ffb300':'#ffce64'
+ g.save()
+ g.translate(to.x,to.y);g.rotate(angle)
+ g.globalAlpha=clamp((1-t)*2.1)
+ g.scale(.35+.65*smooth(clamp(t*2.35)),1)
+ glow(g,tone,12)
+ const reach=Math.min(len*.85,210)
+ const n=claws?3:1
+ for(let i=0;i<n;i++){
+  const y=(i-(n-1)/2)*17,thickness=claws?10:21
+  g.save();g.translate(0,y);g.rotate((i-(n-1)/2)*.07)
+  g.beginPath()
+  g.moveTo(-reach,24)
+  g.quadraticCurveTo(-reach*.34,-90,57,9)
+  g.quadraticCurveTo(-reach*.25,-90+thickness*2,-reach,24)
+  const edge=g.createLinearGradient(-reach,0,55,0)
+  edge.addColorStop(0,'#ffffff00');edge.addColorStop(.28,tone)
+  edge.addColorStop(.68,'#fff8dd');edge.addColorStop(.87,tone);edge.addColorStop(1,'#ffeecc')
+  g.fillStyle=edge;g.fill()
+  g.beginPath();g.moveTo(-reach,24);g.quadraticCurveTo(-reach*.34,-90,57,9)
+  g.lineWidth=claws?2:3;g.strokeStyle='#fffbec';g.stroke()
+  if(!claws){
+   g.beginPath();g.moveTo(-reach*.86,-5);g.quadraticCurveTo(-reach*.42,-92,25,-25)
+   g.lineWidth=1.6;g.strokeStyle='#ffca64';g.stroke()
+   star(g,14,-14,20,'#fff9d1')
+  }
+  g.restore()
+ }
+ g.restore()
+}
+
+function bolt(g,a,b,t){
+ if(t<0||t>1)return
+ g.save();g.globalAlpha=Math.min(1,(1-t)*3)
+ const dx=b.x-a.x,dy=b.y-a.y,len=Math.max(1,Math.hypot(dx,dy))
+ const ph=Math.floor(t*6),points=[]
+ for(let i=0;i<=12;i++){
+  const k=i/12
+  const w=Math.sin(k*Math.PI)*(Math.sin(i*17+ph*38)*19+Math.sin(i*73+ph*8)*10)
+  points.push({x:a.x+dx*k-dy*w/len,y:a.y+dy*k+dx*w/len})
+ }
+ glow(g,'#8162ff',13)
+ for(const i of [3,5,8,9]){
+  const side=i%3===0?1:-1
+  const branch=[points[i]]
+  for(let j=1;j<=4;j++){
+   const k=j/4,w=side*(k*52+Math.sin(j*12.3+ph+i)*9)
+   branch.push({x:points[i].x+dx*k*.19-dy*w/len,y:points[i].y+dy*k*.19+dx*w/len})
+  }
+  line(g,branch,'#7257ed',4);line(g,branch,'#affaff',1.8)
+ }
+ line(g,points,'#6841ed',11);line(g,points,'#78d8ff',6);line(g,points,'#fbffff',2.4)
+ star(g,b.x,b.y,10+Math.abs(Math.sin(t*18))*24,'#edffff')
+ g.restore()
+}
+
+function flask(g,a,b,t,fire=false,orb=false){
+ if(t<0||t>1)return
+ const m={x:lerp(a.x,b.x,.48)+(a.x<b.x?55:-40),y:Math.min(a.y,b.y)-35}
+ const color=orb?violet:fire?'#ffa03e':green
+ const point=curve(a,m,b,t)
+ g.save()
+ for(let i=1;i<=8;i++){
+  const p=curve(a,m,b,Math.max(0,t-i*.046))
+  g.globalAlpha=.72-i*.077
+  g.beginPath();g.arc(p.x,p.y,Math.max(1,12-i),0,TAU);g.fillStyle=color;g.fill()
+ }
+ g.globalAlpha=1
+ g.translate(point.x,point.y);g.rotate(t*5-.65)
+ glow(g,color,15)
+ if(orb){
+  ring(g,0,0,14,color,4);star(g,0,0,13,'#fff')
+ }else{
+  g.beginPath();g.moveTo(-6,-19);g.lineTo(-6,-12)
+  g.bezierCurveTo(-29,4,-12,21,0,19);g.bezierCurveTo(12,21,29,4,6,-12);g.lineTo(6,-19);g.closePath()
+  g.fillStyle=fire?'#60192f':'#14333d';g.lineWidth=3;g.strokeStyle='#faf2cc';g.fill();g.stroke()
+  g.beginPath();g.arc(0,3,13,0,Math.PI);g.lineTo(11,-3);g.closePath()
+  g.fillStyle=color;g.fill();g.fillStyle='#ffbd60';g.fillRect(-7,-24,14,7)
+  line(g,[{x:-9,y:-16},{x:9,y:-16}],'#ffeec7',2)
+  star(g,-10,-6,6,'#fff')
+ }
+ g.restore()
+}
+
+function ward(g,p,t,divine){
+ if(t<0||t>=1)return
+ const tone=divine?gold:sky,r=p.radius*(.73+.52*smooth(clamp(t*3)))
+ g.save();g.translate(p.x,p.y);g.scale(.97,1.10)
+ g.globalAlpha=Math.min(1,t*7,(1-t)*3.2)
+ const lens=g.createRadialGradient(0,0,0,0,0,r)
+ lens.addColorStop(0,tone+'06');lens.addColorStop(.67,tone+'1b')
+ lens.addColorStop(.91,tone+'73');lens.addColorStop(1,'#fff6')
+ g.fillStyle=lens;g.beginPath();g.arc(0,0,r,0,TAU);g.fill()
+ glow(g,tone,10);ring(g,0,0,r,tone,3.8);ring(g,0,0,r*.98,'#fffae5',1.8)
+ for(let i=0;i<6;i++){
+  const a=i*TAU/6+t*1.6
+  ring(g,0,0,r+6,tone,2,a,a+.63)
+  star(g,(r+5)*Math.cos(a),(r+5)*Math.sin(a),divine?8:4,'#fff9dd')
+ }
+ ring(g,0,0,r*.84,'#fffe',3,Math.PI*1.12,Math.PI*1.39)
+ if(divine)star(g,0,-r,18,'#fff6af')
+ else{
+  // Малый герб на нижнем крае сферы.
+  g.translate(0,r*.7);g.beginPath();g.moveTo(0,-18);g.lineTo(14,-12)
+  g.quadraticCurveTo(14,8,0,15);g.quadraticCurveTo(-14,8,-14,-12);g.closePath()
+  g.fillStyle='#1f64ba';g.fill();g.lineWidth=2;g.strokeStyle='#b9ffff';g.stroke()
+  star(g,0,-2,8,'#fff')
+ }
+ g.restore()
+}
+
+function curse(g,a,dest,t,count){
+ if(t<0||t>1)return
+ const m={x:dest.x<180?12:dest.x+14,y:a.y+24}
+ g.save();glow(g,'#994cff',13)
+ for(let i=0;i<8;i++){
+  const p=curve(a,m,dest,Math.max(0,t-i*.05))
+  star(g,p.x,p.y,9-i,'#b669fc')
+ }
+ const p=curve(a,m,dest,t)
+ g.translate(p.x,p.y)
+ g.rotate(.35+Math.sin(t*4)*.37)
+ const scale=.62+Math.sin(Math.PI*t)*.67
+ g.scale(scale,scale)
+ for(let i=Math.min(count,2)-1;i>=0;i--){
+  g.save()
+  g.translate(-13*i,6*i);g.rotate(-.27*i)
+  g.fillStyle='#1b0c32';g.fillRect(-19,-28,38,56)
+  g.lineWidth=3;g.strokeStyle='#cd8bff';g.strokeRect(-19,-28,38,56)
+  g.lineWidth=1;g.strokeStyle='#7735a4';g.strokeRect(-15,-24,30,48)
+  g.shadowBlur=0
+  g.fillStyle='#f1d8ff';g.beginPath();g.arc(0,-3,10,0,TAU);g.fill();g.fillRect(-6,2,12,8)
+  g.fillStyle='#340e5b'
+  for(const x of [-4,4]){g.beginPath();g.arc(x,-3,3,0,TAU);g.fill()}
+  for(const x of [-2,1])g.fillRect(x,6,1,6)
+  star(g,0,-18,4,gold);star(g,0,17,4,gold)
+  g.restore()
+ }
+ g.restore()
+}
+
+// Выбросы привязаны к месту соприкосновения, чтобы повторный замах не тянул их за собой.
+function scatter(g,p,t,tone,shape){
+ if(t<0||t>1)return
+ const broken=shape==='shard',slime=shape==='drop',n=broken?24:14
+ g.save();g.globalAlpha=1-t*t
+ g.translate(p.x,p.y)
+ for(let i=0;i<n;i++){
+  const a=i*2.39996,r=(broken?35:10)+t*(52+Math.sin(i*74)*34)
+  g.save()
+  g.translate(Math.cos(a)*r,Math.sin(a)*r-t*38+t*t*55)
+  g.rotate(a+t*(i%2?7:-7))
+  const size=(1-t*.6)*(3+i%6)
+  g.fillStyle=i%4?tone:'#ffffdf'
+  if(slime){
+   g.beginPath();g.arc(0,0,size*.74,0,TAU);g.fill();g.lineWidth=1;g.strokeStyle='#f4ffce';g.stroke()
+  }else if(broken){
+   g.beginPath();g.moveTo(-size,0);g.lineTo(size*.66,-size*.7)
+   g.lineTo(size*1.8,.12*size);g.lineTo(0,size*.43);g.closePath()
+   g.fill();g.lineWidth=1;g.strokeStyle='#eeffff';g.stroke()
+  }else star(g,0,0,size,g.fillStyle)
+  g.restore()
+ }
+ if(t<.63)star(g,0,0,(1-t/.63)*31,'#fffbe6')
+ g.restore()
+}
+
+// Единственный проход измерений до первого кадра. Затем читаем только журнал событий.
+function place(ctx,element){
+ const r=element.getBoundingClientRect()
+ return {x:r.x-ctx.left+r.width*.5,y:r.y-ctx.top+r.height*.46,
+  radius:clamp(Math.min(r.width,r.height)*.48,34,72)}
+}
+function actor(ctx,who,model){
+ const root=who==='hero'?$('.player'):by('foe'+who)
+ if(!root)return
+ const sprite=root.querySelector(who==='hero'?'#fighter':'.creature')
+ const bar=root.querySelector('.lifebar')
+ const at=place(ctx,sprite)
+ ctx.actors[who]={...at,who,sprite,root,bar,at,hp:model.hp,max:model.maxHp,
+  fill:bar.querySelector('i'),label:bar.querySelector('b'),guard:bar.querySelector('.barblock')}
+}
+function setBlock(p,n){
+ if(!n){p.guard?.remove();p.guard=null;return}
+ if(!p.guard){
+  p.guard=document.createElement('span')
+  p.guard.className='stat barblock'
+  p.guard.innerHTML='<span class="ico">'+icon('block')+'</span>0'
+  p.bar.append(p.guard)
+ }
+ p.guard.lastChild.textContent=String(n)
+}
+function setLife(ctx,p,hp){
+ const trail=p.bar.querySelector('.health-trail')
+ if(trail)trail.style.width=clamp(hp/p.max)*100+'%'
+ p.hp=hp
+ p.label.textContent=hp+' / '+p.max
+ p.fill.style.width=clamp(hp/p.max)*100+'%'
+ if(p.who==='hero'&&ctx.health)ctx.health.textContent=String(hp)
+}
+function label(ctx,p,text,color,accent=false){
+ if(!p||!text)return
+ const node=document.createElement('span')
+ const slot=ctx.offset[p.who]||0
+ ctx.offset[p.who]=slot+1
+ const edge=Math.min(ctx.width*.43,Math.max(47,text.length*(accent?13:10)))
+ const x=clamp(p.x+((slot%3===0?0:slot%3===1?1:-1)*36),edge,ctx.width-edge)
+ node.className='bfx-number'+(accent?' bfx-emphasis':'')
+ node.setAttribute('aria-hidden','true')
+ node.style.cssText='left:'+x+'px;top:'+(p.y-12+slot%3*17)+'px;color:'+color
+ node.textContent=text
+ ctx.stage.append(node)
+ setTimeout(()=>node.remove(),740)
+}
+function trigger(ctx,beat,e){
+ const p=ctx.actors[e.target],k=e.type,v=e.value
+ if(k==='relic'){
+  const relic=ctx.stage.querySelector('[data-relic="'+e.id+'"]')
+  relic?.classList.add('flashed')
+  ctx.relics.add(e.id)
+  return
+ }
+ if(k==='swing'||k==='draw'&&beat.kind==='turn')return
+ if(k==='skip'&&!ctx.reduced)label(ctx,p,'Перемотка',sky)
+ if(k==='triplet'||k==='phase'||k==='victory'||p&&p.who!=='hero'&&v>=25&&hasImpact(e))comment(ctx)
+ const sound=({divine:'block',triplet:'relic',curse:'phase',escape:'draw'})[k]||k
+ if(k!=='skip'&&!beat.played.has(sound)&&!(k==='death'&&beat.played.has('damage'))){
+  ctx.sound(sound);beat.played.add(sound)
+ }
+ if(p&&e.hp!=null)setLife(ctx,p,e.hp)
+ if(p&&e.block!=null)setBlock(p,e.block)
+ if(p&&!ctx.reduced){
+  let text='',color=violet,big=false
+  if(k==='damage'||k==='lightning'||k==='poison'&&e.hp!=null){
+   text='−'+v;color=k==='damage'?(e.thorns?green:red):k==='lightning'?sky:green;big=v>=18
+  }else if(k==='poison'){text='Яд +'+v;color=green}
+  else if(k==='heal'){text='+'+v;color='#70ffb3'}
+  else if(k==='block'){text=(v>0?'+':'−')+Math.abs(v);color=sky}
+  else if(k==='divine'||k==='shield'){text=k==='divine'?'Щит +'+v:'Щит!';color=gold}
+  else if(k==='phase'){text='Фаза II';color=gold;big=true}
+  else if(k==='gold'){text=(v<0?'−':'+')+Math.abs(v);color=gold}
+  else if(k==='escape'){text='Ускользнул!';color=gold}
+  else if(k==='curse'){
+   const pile=ctx[e.pile]
+   if(pile){
+    pile.element.classList.add('bfx-pile')
+    label(ctx,pile,'+'+v,violet)
+   }
+  }
+  label(ctx,p,text,color,big)
+ }
+ if(p&&(hasImpact(e)||k==='poison'&&e.hp!=null)){
+  p.recoil=e.time
+  if(!beat.buzzed){
+   const heavy=v>=25||beat.events.some(q=>q.type==='death'||q.type==='phase')
+   ctx.buzz(heavy?'heavy':'medium')
+   if(!ctx.reduced&&heavy){
+    $('#room>svg')?.animate([0,1,-1,.4,-.23,0].map(n=>({
+     transform:'scale('+(1+.035*Math.abs(n))+') translate('+(n*3)+'px,'+(n*2)+'px)'
+    })),{duration:160/ctx.speed})
+   }
+   beat.buzzed=true
+  }
+ }
+ if(k==='victory'&&!ctx.buzzedWin){ctx.buzzedWin=true;ctx.buzz('heavy')}
+ if(p&&k==='death')p.dead=e.time
+}
+function activate(ctx,beat){
+ if(!ctx.reduced&&beat.kind==='enemy'&&!ctx.phaseFlash){ctx.phaseFlash=true;flashPhase('enemy')}
+ const {actors}=ctx
+ const who=actors[beat.source]
+ if(beat.kind==='enemy'&&who){
+  who.root.classList.add('bfx-active')
+  setBlock(who,0)
+ }
+ if(beat.kind==='turn'&&ctx.after.battle){
+  const gained=beat.events.filter(e=>e.type==='block'&&e.target==='hero'&&e.value>0).reduce((n,e)=>n+e.value,0)
+  setBlock(actors.hero,ctx.after.battle.block-gained)
+ }
+ beat.played=new Set()
+}
+function gesture(ctx,beat,t,now){
+ const {actors}=ctx
+ const source=actors[beat.source],hero=actors.hero
+ const enemy=beat.kind==='enemy'
+ const attacks=beat.offense||enemy&&beat.swings>0
+ const to=enemy?hero:actors[beat.arrows[0]?.target]
+ for(const p of Object.values(actors)){
+  let x=0,y=0,rotation=0,scale=1
+  if(p===source&&beat.plan?.type==='escape'){
+   const k=smooth(clamp((t-.18)/.77))
+   y-=k*64;x+=k*24;rotation=17*k;scale-=k*.5
+   p.sprite.style.opacity=String(1-k)
+  }else if(p===source&&attacks&&to){
+   const dx=to.x-p.x,dy=to.y-p.y,dist=Math.hypot(dx,dy)||1
+   const pull=clamp(t/.2),jump=smooth(clamp((t-.20)/.22)),fall=smooth(clamp((t-.43)/.49))
+   const travel=(-16*pull+(clamp(dist*.35,36,82)+16)*jump)*(1-fall)
+   x=travel*dx/dist;y=travel*dy/dist-Math.sin(jump*Math.PI)*12
+   const side=dx>0?1:-1
+   rotation=side*(-14*pull+28*jump)*(1-fall)
+   scale+=(-.08*pull+.18*jump)*(1-fall)
+  }else if(p===source&&['hero','enemy'].includes(beat.kind)&&(!enemy||beat.plan)){
+   y-=Math.sin(Math.PI*t)*12;scale+=Math.sin(Math.PI*t)*.085
+  }
+  const age=now-p.recoil
+  if(age>=0&&age<185){
+   const z=age/185,shock=Math.sin(Math.PI*Math.sqrt(z))*(1-z)
+   const side=p.who==='hero'?-1:1
+   x+=side*27*shock;y-=side*39*shock
+   rotation+=side*16*shock
+   scale-=.15*shock
+   p.sprite.style.filter='brightness('+(1+clamp(1-age/130)*2.65)+')'
+  }else if(p.sprite.style.filter)p.sprite.style.filter=''
+  if(p.dead!=null){
+   const d=clamp((now-p.dead)/185)
+   scale*=1-.48*d;y-=22*d;rotation+=24*d
+   p.sprite.style.opacity=String(1-d)
+  }
+  p.at={x:p.x+x,y:p.y+y,radius:p.radius}
+  p.sprite.style.transform='translate3d('+x+'px,'+y+'px,0) rotate('+rotation+'deg) scale('+scale+')'
+ }
+}
+function drawAttack(ctx,beat,t){
+ const {actors,g}=ctx,hero=actors.hero
+ if(beat.kind==='enemy'){
+  const p=actors[beat.source],plan=beat.plan
+  if(!p||!plan)return
+  if(plan.type==='attack'){
+   for(let j=0;j<beat.swings;j++){
+    const when=.42+j*.37/Math.max(1,beat.swings-1)
+    blade(g,p,hero.at,(t-when+.135)/.32,true,false)
+   }
+  }
+  if(plan.type==='buff'&&plan.status!=='shield')ward(g,p.at,(t-.1)/.8,true)
+  if(plan.type==='aid'&&actors[plan.ally]){
+   const target=actors[plan.ally].at
+   const c=plan.gift==='str'?gold:green
+   if(target!==p.at&&t<.67){
+    const u=smooth(clamp(t/.64)),x=p.at.x+(target.x-p.at.x)*u,y=p.at.y+(target.y-p.at.y)*u
+    star(g,x,y-Math.sin(Math.PI*u)*33,11,c)
+   }
+   scatter(g,target,(t-.48)/.54,c,'spark')
+  }
+  if(plan.type==='debuff')flask(g,p,hero,(t-.08)/.38,false,plan.status!=='poison')
+ }else{
+  for(const arrow of beat.arrows){
+   const p=actors[arrow.target]
+   if(!p)continue
+   if(arrow.style==='bolt')bolt(g,hero.at,p.at,(t-.29)/.48)
+   if(arrow.style==='slash')blade(g,hero,p.at,(t-.23)/.51,false,arrow.gold)
+   if(['flask','fire','hex'].includes(arrow.style))flask(g,hero,p,(t-.04)/.43,arrow.style==='fire',arrow.style==='hex')
+  }
+ }
+ for(const e of beat.timed){
+  if(e.type==='curse'){
+   const from=actors[e.target],pile=ctx[e.pile]
+   const start=beat.kind==='enemy' ? .10 : .46
+   if(from&&pile)curse(g,from,pile,(t-start)/(.86-start),e.value)
+  }
+ }
+}
+function drawEvent(ctx,e,age){
+ const p=ctx.actors[e.target],g=ctx.g
+ if(!p)return
+ const k=e.type
+ if(k==='block'&&e.value>0||k==='divine'||k==='phase')ward(g,p.at,(age+70)/283,k!=='block')
+ if(age<0)return
+ if(k==='block'&&e.value<0)scatter(g,p,age/307,sky,e.block===0?'shard':'spark')
+ else if(k==='shield')scatter(g,p,age/342,gold,'shard')
+ else if(k==='poison'||k==='heal')scatter(g,p,age/290,green,'drop')
+ else if(k==='damage'||k==='lightning'||k==='death'){
+  const c=k==='lightning'?sky:e.thorns?green:e.target==='hero'?red:gold
+  scatter(g,p,age/279,c,'spark')
+ }else if(k==='triplet'||k==='phase')scatter(g,p,age/339,gold,'spark')
+}
+function progress(ctx,now){
+ const {segments,duration}=ctx.timeline
+ if(!ctx.reduced)clear(ctx)
+ for(const beat of segments){
+  if(now<beat.start)break
+  if(!beat.played)activate(ctx,beat)
+  const t=beat.duration?(now-beat.start)/beat.duration:1
+  for(const e of beat.timed){
+   if(!e.done&&now>=e.time){e.done=true;trigger(ctx,beat,e)}
+  }
+  if(t>=1&&beat.kind==='enemy'){
+   const p=ctx.actors[beat.source]
+   p?.root.classList.remove('bfx-active')
+  }
+  if(t<1&&!ctx.reduced){
+   gesture(ctx,beat,t,now)
+   drawAttack(ctx,beat,t)
+   if(!beat.announced&&beat.plan?.gift==='str'&&t>=.55){
+    beat.announced=true
+    label(ctx,ctx.actors[beat.plan.ally],'Сила +'+beat.plan.value,gold)
+    ctx.sound('phase')
+   }
+   if(!beat.announced&&beat.plan?.status&&beat.plan.status!=='shield'&&t>=.44){
+    beat.announced=true
+    const plan=beat.plan
+    if(plan.evaded)label(ctx,ctx.actors.hero,'Заслон!',gold)
+    else label(ctx,ctx.actors[plan.type==='buff'?beat.source:'hero'],STATUS[plan.status].name+' '+plan.value,plan.status==='poison'?green:violet)
+    ctx.sound(plan.status==='poison'&&!plan.evaded?'poison':'phase')
+   }
+  }
+ }
+ if(!ctx.reduced&&now<duration){
+  for(const beat of segments)for(const e of beat.timed){
+   const age=now-e.time
+   if(age>=-70&&age<=346)drawEvent(ctx,e,age)
+  }
+ }
+}
+function playback(ctx){
+ return new Promise((resolve,reject)=>{
+  let elapsed=0,previous=performance.now(),raf=0
+  const stop=err=>{
+   cancelAnimationFrame(raf)
+   document.removeEventListener('visibilitychange',hidden)
+   if(err)reject(err);else resolve()
+  }
+  const hidden=()=>{if(document.hidden)stop()}
+  const frame=time=>{
+   const step=Math.max(0,time-previous)
+   elapsed+=step*ctx.speed;previous=Math.max(previous,time)
+   try{progress(ctx,elapsed)}catch(err){stop(err);return}
+   if(elapsed>=ctx.timeline.duration)stop()
+   else raf=requestAnimationFrame(frame)
+  }
+  document.addEventListener('visibilitychange',hidden)
+  frame(previous)
+ })
+}
+
+export async function animateCombat({before,after,action,fx,buzz,sound}){
+ clearAim()
+ if(document.hidden)return
+ const stage=by('stage')
+ const ctx={stage,after,actors:{},offset:{},relics:new Set(),speed:1,
+  timeline:choreography({before,action,fx}),says:reaction(fx),reduced:reduced(),buzz,sound}
+ if(ctx.reduced){
+  const {left,top,width,height}=stage.getBoundingClientRect()
+  Object.assign(ctx,{left,top,width,height})
+ }
+ else Object.assign(ctx,surface(stage,'bfx-surface'))
+ active=ctx
+ try{
+  actor(ctx,'hero',before)
+  before.battle.enemies.forEach((e,i)=>actor(ctx,i,e))
+  ctx.headerBottom=($('.hud')?.getBoundingClientRect().bottom||ctx.top+80)-ctx.top
+  ctx.health=Array.from($('.meters .health')?.childNodes||[]).find(node=>node.nodeType===3)
+  for(const key of ['draw','discard']){
+   const element=$('[data-a="pile:'+key+'"]')
+   if(element)ctx[key]={...place(ctx,element),element,who:key}
+  }
+  stage.classList.add('bfx-running')
+  if(ctx.reduced)progress(ctx,ctx.timeline.duration)
+  else await playback(ctx)
+  if(ctx.relics.size){
+   // Панель реликвий пересобирается после анимации.
+   requestAnimationFrame(()=>{
+    for(const id of ctx.relics)stage.querySelector('[data-relic="'+id+'"]')?.classList.add('flashed')
+   })
+  }
+ }finally{
+  ctx.canvas?.remove()
+  stage.classList.remove('bfx-running')
+  for(const p of Object.values(ctx.actors)){
+   p.root.classList.remove('bfx-active')
+   p.sprite.style.transform=p.sprite.style.filter=p.sprite.style.opacity=''
+  }
+  if(active===ctx)active=null
+ }
+}

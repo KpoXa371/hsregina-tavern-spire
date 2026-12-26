@@ -12,6 +12,8 @@ import * as C from './docs/js/content.mjs'
 import * as art from './docs/js/art.mjs'
 import {sceneArt} from './docs/js/lore.mjs'
 const images = Object.fromEntries(['cellar','forge','citadel','vault'].map(name=>[name,sceneArt(name)]))
+images['shop/shelf']=art.tavernShelf()
+images['shop/counter']=art.counterArt()
 for (const [fn,catalogue] of [
   ['heroArt',C.HEROES], ['enemyArt',C.ENEMIES], ['cardArt',C.CARDS],
   ['potionArt',C.POTIONS], ['relicArt',C.RELICS], ['icon',C.STATUS],
@@ -25,6 +27,10 @@ for (const [fn,catalogue] of [
     designs.add(stamp)
     images[fn+'/'+id]=svg
   }
+}
+for(const mode of ['portrait','waist','face','full']){
+  for(const pose of ['base','shop','follow','love','shock','smug','walk','victory-wheel','positive-finish','rage','sad','sit-grounded'])
+    images['mascot/'+pose+'/'+mode]=art.mascotArt(pose,mode)
 }
 process.stdout.write(JSON.stringify(images))
 """

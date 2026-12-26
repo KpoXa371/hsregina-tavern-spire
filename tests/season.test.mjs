@@ -1,0 +1,93 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {daily,record} from '../docs/js/records.mjs'
+import {createRun,act,available,RELICS,CARDS,HEROES,restAmount,score} from '../docs/js/engine.mjs'
+import {rules,rulesFor,owned,look,styles} from '../docs/js/season.mjs'
+import {migrateLadder,rank,trials,lastFloor} from '../docs/js/limits.mjs'
+import {cardTerms,terms} from '../docs/js/glossary.mjs'
+import {scoreFor} from '../docs/js/music.mjs'
+const enter=s=>act(s,{type:'node',id:available(s)[0].id})
+test('Каждый день один подарок и одно испытание. Все двадцать правил встречаются и сохраняются',async()=>{
+ const seen=new Set(),heroes=new Set()
+ for(let n=0;n<128;n++){
+  const d=await daily(new Date(Date.UTC(2026,0,n+1)).toISOString().slice(0,10))
+  const ticket={mode:'daily',seed:d.dailySeed,hero:d.dailyHero,date:d.date,ascension:15}
+  const a=createRun(ticket),b=createRun({...ticket,unlocks:Object.keys(HEROES)})
+  assert.deepEqual(a.map,b.map);assert.deepEqual(a.rules,rulesFor(d.dailySeed))
+  assert.equal(a.rules.length,2);assert.equal(new Set(a.rules).size,2);assert.equal(a.ascension,0)
+  assert.deepEqual(a.rules,b.rules);assert.deepEqual(a.deck,b.deck)
+  assert.equal(restAmount(a),Math.ceil(a.maxHp*(a.rules.includes('camp')?20:30)/100))
+  enter(a);enter(b);assert.deepEqual(a.battle,b.battle)
+  const p=a.battle.status
+  for(const id of a.rules){
+   assert(rules[id].desc.length>12)
+   seen.add(id)
+   if(id==='fullHouse')assert(p.echo&&p.shield)
+   if(id==='orchid')assert(a.battle.enemies.every(e=>e.status.poison>=5))
+   if(id==='bastion')assert(a.battle.enemies.every(e=>e.block>=8))
+   if(id==='castle')assert(a.battle.block>=5)
+   if(id==='spring')assert.equal(a.battle.hand.length,6)
+   if(id==='mercury')assert(a.battle.energy>=5)
+   if(id==='cauldron')assert.equal(a.potions.length,3)
+   if(id==='engrave')assert.equal(a.deck.filter(c=>c.gold).length,2)
+  }
+  heroes.add(a.hero)
+ }
+ assert.equal(seen.size,20);assert.equal(heroes.size,4)
+})
+test('Выбор из четырёх аксессуаров сохраняется и не повторяется в одном акте',()=>{
+ const seen=new Set()
+ for(let n=0;n<15;n++)for(const hero in HEROES){
+  const s=createRun({hero,seed:'jewels'+n})
+  for(const level of [1,2]){
+   Object.assign(s,{phase:'rest',act:level,floor:7,hp:3})
+   act(s,{type:'rest'})
+   assert.equal(s.phase,'accessory')
+   const saved=JSON.parse(JSON.stringify(s)),opts=s.accessory.options
+   assert.equal(new Set(opts).size,4)
+   for(const id of opts){
+    seen.add(id)
+    assert.equal(RELICS[id].tier,level===1?'small':'large')
+    assert(!RELICS[id].set||RELICS[id].set===hero)
+   }
+   for(let index=0;index<4;index++){
+    const t=structuredClone(saved)
+    act(t,{type:'accessory',index})
+    assert.equal(t.phase,'map')
+    assert.equal(t.relics.at(-1),opts[index])
+   }
+   act(s,{type:'accessory',index:0})
+   s.phase='rest';s.hp=2;act(s,{type:'rest'})
+   assert.equal(s.phase,'map')
+  }
+ }
+ assert.equal(seen.size,Object.values(RELICS).filter(v=>['small','large'].includes(v.tier)).length)
+})
+test('Миграция профиля v2, раздельные ступени и награда за Вершину',()=>{
+ const p={wins:3,runs:12,ascension:4,achievements:[],cards:[],unlocks:['keeper','chrono'],best:0}
+ migrateLadder(p)
+ assert.deepEqual(p.heroAscension,{keeper:4,chrono:4,alchemist:0,mech:0})
+ assert.equal(rank.length,16);assert.equal(trials.length,16)
+ assert.equal(look(p,'back'),'classic')
+ assert.equal(owned(p,'peak'),false)
+ for(let level=0;level<=15;level++){
+   const run=createRun({seed:'peak',hero:'mech',ascension:level})
+   run.won=true;run.totalFloor=lastFloor(run)
+   assert.equal(score(run),Math.floor((run.totalFloor*50+1000)*(100+level*10)/100))
+   record(p,run,score(run))
+   assert.equal(p.heroAscension.mech,Math.min(15,level+1))
+   assert.equal(p.heroAscension.keeper,4)
+   assert.equal(owned(p,'peak'),level===15)
+ }
+ assert.equal(styles.peak[1],'Легенда XV')
+ assert.equal(lastFloor({act:4,ascension:15}),47)
+ p.back='peak';p.title='trio'
+ assert.equal(look(p,'title'),'trio');assert.equal(look(p,'back'),'peak')
+})
+test('Глоссарий охватывает все эффекты. Инженер получил собственную тему',()=>{
+ assert.notEqual(scoreFor({hero:'mech'}).theme,scoreFor({hero:'keeper'}).theme)
+ for(const c of Object.values(CARDS))for(const id of cardTerms(c,c.hero)){
+  assert(terms[id]?.desc&&terms[id]?.example,c.id+': '+id)
+ }
+})
+

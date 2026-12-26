@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {randomBytes,createHash} from 'node:crypto'
 import {createRun,act,score,HEROES} from '../docs/js/engine.mjs'
 import {remote,summary,moscowDay,daily,record,localTop} from '../docs/js/records.mjs'
-import {track,storyState,invite,followUp,script,chapters,allChapters} from '../docs/js/story.mjs'
+import {track,storyState,invite,followUp,script,chapters,allChapters,fireside,chooseStory,perkLabel} from '../docs/js/story.mjs'
+import {secretSeeds} from './secret-seeds.mjs'
 import {decideSecret} from './simulate_balance.mjs'
 
 test('Режим без настроек Supabase не отправляет результаты',()=>{
@@ -18,7 +19,7 @@ test('Игровой день по Москве и герой совпадают
   const d=await daily(date)
   const hash=createHash('sha256').update(date).digest()
   assert.equal(d.dailySeed,hash.toString('hex'))
-  assert.equal(d.dailyHero,Object.keys(HEROES)[hash.readUInt32BE(0)%3])
+  assert.equal(d.dailyHero,Object.keys(HEROES)[hash.readUInt32BE(0)%Object.keys(HEROES).length])
  }
 })
 test('Упорядочение локальной истории и отбор по дням',()=>{
@@ -63,17 +64,30 @@ test('Все главы, реплики героев, варианты и три
   const lines=new Set()
   for(const hero of Object.keys(HEROES)){
    const slides=script(key,hero)
+   assert(slides.length>=3&&slides.length<=5,key)
+   assert.equal(new Set(slides.map(v=>v.shot)).size,slides.length)
+   const all=slides.flatMap(v=>v.lines)
+   if(key!=='prologue'){
+    const speech=all.filter(l=>l.who==='hero').map(l=>l.text).join()
+    assert(speech,key)
+    lines.add(speech)
+   }
+   assert(new Set(all.filter(l=>l.who==='mascot').map(l=>l.pose)).size>=2,key)
    for(const scene of slides){
-    assert(scene.lines.every(l=>typeof l.text==='string'&&l.text.length>15))
+    assert(scene.lines.every(l=>typeof l.text==='string'&&l.text.length>15),key)
     assert.equal(scene.options.length,scene.outcomes.length)
-    if(key.startsWith('before')||key.startsWith('after')){
-     assert(scene.lines.some(l=>l.who==='boss'))
-     assert.equal(scene.lines.length,3)
+    if(scene.options.length)assert.equal(scene,slides.at(-1))
+   }
+   if(key.startsWith('before')||key.startsWith('after')){
+    assert.equal(all[0].who,'boss')
+    assert.equal(slides[0].lines.length,2)
+    if(key.startsWith('before')){
+     const open=i=>script(key,hero,i)[0].lines[0].text
+     assert.equal(new Set([open(0),open(1),open(null)]).size,3,key)
     }
-    if(key!=='prologue')lines.add(scene.lines.find(l=>l.who==='hero').text)
    }
   }
-  if(key!=='prologue')assert.equal(lines.size,3)
+  if(key!=='prologue')assert.equal(lines.size,Object.keys(HEROES).length)
  }
  const s=storyState()
  invite(s,'enter1','keeper')
@@ -91,7 +105,7 @@ test('Сюжетные переходы и победы всеми героям�
  const tale=storyState()
  invite(tale,'prologue','keeper');tale.current=null
  const profile={runs:0,wins:0,best:0,ascension:0,unlocks:[],cards:[],achievements:[]}
- for(const [hero,id] of [['keeper',2000],['chrono',2002],['alchemist',2001]]){
+ for(const [hero,id] of Object.entries(secretSeeds)){
   const run=createRun({runId:randomBytes(16).toString('hex'),hero,mode:'normal',date:moscowDay(),seed:createHash('sha256').update('tavern-test-'+id).digest('hex')})
   run.startedAt=Date.now()-400000
   track(tale,run,null)
@@ -116,9 +130,10 @@ test('Сюжетные переходы и победы всеми героям�
   assert(profile.achievements.includes('trueEnd'))
  }
  assert(profile.achievements.includes('trio'))
- assert.equal(tale.bosses.length,4)
- assert.equal(profile.wins,3)
- assert.equal(tale.seen.length,allChapters.length-3)
+ assert(tale.bosses.length>=4&&tale.bosses.includes('archon'))
+ assert.equal(profile.wins,Object.keys(HEROES).length)
+ assert.equal(tale.seen.length,1+13*Object.keys(HEROES).length)
+ assert(tale.seen.every(id=>allChapters.includes(id)))
 })
 
 
@@ -137,5 +152,113 @@ test('У каждой карты, реликвии и каждого босса 
    texts.add(text)
   }
  }
- assert.equal(texts.size+allChapters.length,159)
+ assert.equal(texts.size,Object.keys(CARDS).length+Object.keys(RELICS).length+bosses.length)
 })
+
+function dialogue(mode='normal',part=1,hero='keeper'){
+ const tale=storyState(),run=createRun({mode,hero,seed:'d'.repeat(64),date:'2026-12-26'})
+ run.act=part
+ const key='enter'+part
+ invite(tale,key,hero,run)
+ return {tale,run,key}
+}
+test('Восемь сюжетных бонусов выдаются после выбора единожды. Перезапуск игры не повторяет выдачу',()=>{
+ for(const part of [1,2,3,4])for(const index of [0,1]){
+  const {tale,run,key}=dialogue('normal',part)
+  const prior=structuredClone(run)
+  assert(!chooseStory(tale,run,index))
+  assert.deepEqual(run,prior)
+  tale.current.page=2
+  const label=perkLabel(run,key,index)
+  assert(label)
+  assert(chooseStory(tale,run,index))
+  assert.equal(tale.current.prize,label)
+  assert.equal(tale.choices[key+'-keeper'],index)
+  if(part===1&&index===0)assert.equal(run.gold,prior.gold+8)
+  if(part===1&&index===1)assert.equal(run.maxHp,prior.maxHp+2)
+  if(part===2&&index===0)assert.equal(run.gold,prior.gold+18)
+  if(part===2&&index===1){
+   assert.deepEqual(run.deck.at(-1),{id:'sprint',gold:false})
+   assert(tale.cards.includes('sprint'))
+  }
+  if(part===3&&index===0)assert.equal(run.gold,prior.gold+20)
+  if(part===3&&index===1)assert.equal(run.potions.at(-1),'recovery')
+  if(part===4&&index===0)assert.equal(run.maxHp,prior.maxHp+4)
+  if(part===4&&index===1)assert.equal(run.potions.at(-1),'mana')
+  assert.equal(run.hp-prior.hp,run.maxHp-prior.maxHp)
+  assert.equal(run.gold-prior.gold,run.stats.goldEarned)
+  const paid=structuredClone(run)
+  const restored=JSON.parse(JSON.stringify(tale))
+  assert(!chooseStory(restored,run,1-index))
+  restored.current.reply=null
+  assert(!chooseStory(restored,run,index))
+  assert.deepEqual(run,paid)
+ }
+ const {tale,run,key}=dialogue('normal',3)
+ tale.current.page=2
+ run.potions=['mana','divine','purity']
+ assert.match(perkLabel(run,key,1),/пояс полон/)
+ const hp=run.hp
+ chooseStory(tale,run,1)
+ assert.equal(run.hp,hp+2)
+ assert.deepEqual(run.potions,['mana','divine','purity'])
+})
+test('Автопропуск помнит выбор, диалог босса и героя без повторного получения награды',()=>{
+ const {run,tale,key}=dialogue('normal',1,'mech')
+ tale.current.page=2
+ chooseStory(tale,run,1)
+ const other=dialogue('normal',1,'mech').run
+ const {maxHp}=other
+ tale.current=null
+ track(tale,other,null)
+ assert.equal(tale.current,null)
+ assert.equal(other.storyChoices.enter1,1)
+ assert.equal(other.maxHp,maxHp)
+ const boss='before1_corsair'
+ invite(tale,boss,'mech',other)
+ const pick=tale.openings[boss+'-mech']
+ assert.equal(pick,1)
+ assert.notEqual(script(boss,'mech',pick)[0].lines[0].text,script(boss,'mech',0)[0].lines[0].text)
+ assert.equal(tale.choices[key+'-mech'],1)
+ tale.current=null
+ invite(tale,'enter1','keeper')
+ assert(tale.current)
+})
+test('В забеге дня обе ветви каждой главы равны по боевому состоянию и экономике',()=>{
+ for(const part of [1,2,3,4])for(const index of [0,1]){
+  const {tale,run,key}=dialogue('daily',part)
+  tale.current.page=2
+  const snapshot=structuredClone(run)
+  assert.equal(perkLabel(run,key,index),'')
+  assert(chooseStory(tale,run,index))
+  const {storyChoices,...other}=run
+  assert.equal(storyChoices[key],index)
+  assert.deepEqual(other,snapshot)
+  assert(!tale.current.prize)
+ }
+})
+test('Двенадцать разных бесед у огня и защита финала до победы над вторым боссом на XV',()=>{
+ const talks=new Set()
+ for(const hero of Object.keys(HEROES))for(const part of [1,2,3]){
+  const [m,h]=fireside(hero,part)
+  assert(m.length>12&&h.length>35)
+  talks.add(h)
+ }
+ assert.equal(talks.size,12)
+ const {tale,run}=dialogue('normal',3)
+ tale.current=null;tale.encounteredBoss='oracle'
+ run.floor=15;run.stats.bosses=3;run.ascension=15
+ run.map=[{id:'a3f16x2',type:'boss',x:2,y:16,bossId:'lich',next:[]}]
+ track(tale,run,{phase:'battle',bosses:2,act:3},{type:'play'})
+ assert.equal(tale.current,null)
+ assert.deepEqual(tale.bosses,['oracle'])
+ run.phase='battle';run.floor=16;run.battle={enemies:[{id:'lich'}],type:'boss'}
+ track(tale,run,{phase:'map',bosses:3,act:3},{type:'node'})
+ assert.equal(tale.current.key,'before3')
+ tale.current=null
+ run.phase='result';run.won=true;run.stats.bosses=4
+ track(tale,run,{phase:'battle',bosses:3,act:3},{type:'play'})
+ assert.equal(tale.current.key,'after3')
+ assert.deepEqual(tale.bosses,['oracle','lich'])
+})
+
