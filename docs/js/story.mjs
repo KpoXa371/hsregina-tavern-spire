@@ -350,6 +350,14 @@ export function perkLabel(s,key,index){
  if(p.potion)return 'Зелье «'+POTIONS[p.potion].name+'»'
  return '+'+p.max+' к макс. здоровью'+(perks[key][index].potion?' · пояс полон':'')
 }
+export function storyPerk(s,key,index,isReview=false){
+ const raw=perks[key]?.[index]
+ if(!raw)return null
+ const p=isReview?raw:gift(s,key,index)
+ if(p?.card)return {type:'card',id:p.card}
+ if(p?.potion)return {type:'potion',id:p.potion}
+ return null
+}
 export function chooseStory(story,s,index){
  const v=story.current
  if(!s||!v||v.hero!==s.hero||v.reply!=null||![0,1].includes(index))return false

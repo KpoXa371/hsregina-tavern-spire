@@ -6,7 +6,7 @@ import {readLoadout} from './records.mjs'
 import {handState} from './hand.mjs'
 import {coach,heroLessons,lessons,newLevel,restartTutorial} from './tutorial.mjs'
 import {eventArt,eventSceneArt} from './event-art.mjs'
-import {acts,bosses,allChapters,specific,storyState,invite,track,followUp,merchant,script,chapters,fireside,chooseStory,perkLabel} from './story.mjs'
+import {acts,bosses,allChapters,specific,storyState,invite,track,followUp,merchant,script,chapters,fireside,chooseStory,perkLabel,storyPerk} from './story.mjs'
 import {spiritNames,spirits,spiritInfo,huntPower,leaps,needsSpirit,echoFactor} from './pack.mjs'
 import {spiritLore,cardLore,relicLore,bossLore} from './lore.mjs'
 import {manga, counterScene} from './comic.mjs'
@@ -60,7 +60,12 @@ function scene(){
  const next=!last?'Дальше'+I('right'):review?'К Летописи':prologue?'Выбрать героя':key.startsWith('before')?'В бой':key==='ending'||key==='secret'?'Итоги похода':'Дальше'+I('right')
  const option=(o,i)=>{
   const note=review?(tale.choices[mark]===i?'Ваш выбор в походе':''):perkLabel(s,key,i)
-  return btn('reply:'+i,'<span>'+o+(note?'<small>'+esc(note)+'</small>':'')+'</span>',(i?'purpleBtn':'goldBtn')+' novel-reply')
+  const main=btn('reply:'+i,'<span>'+o+(note?'<small>'+esc(note)+'</small>':'')+'</span>',(i?'purpleBtn':'goldBtn')+' novel-reply')
+  const perk=storyPerk(s,key,i,!!review)
+  if(!perk)return main
+  const cmd=perk.type==='card'?'info:'+perk.id:'brew:'+perk.id
+  const label=perk.type==='card'?'Осмотреть карту «'+CARDS[perk.id].name+'»':'Осмотреть зелье «'+POTIONS[perk.id].name+'»'
+  return `<div class="choice-with-zoom">${main}${ib(cmd,'search',label,'choice-zoom')}</div>`
  }
  return `<section class="cinema scroll cinema-novel"><header>${logo}<div class="grow"></div>${soundBtn()}${btn('skip','Пропустить »','skip')}</header>
  ${banner(group+' · '+(page+1)+' / '+slides.length)}
@@ -717,8 +722,9 @@ function eventPicker(i,encoded){
  if(paths&&!build){
   layer(opt.label,desc+banner('Выберите направление')+paths.map(key=>{
    const examples=Object.values(CARDS).filter(c=>c.build===key&&!c.token&&!c.unlock)
-   return btn(step(selected,potionIndex,key),line(cardArt(examples[0].id),builds[key],
+   const main=btn(step(selected,potionIndex,key),line(cardArt(examples[0].id),builds[key],
     'Например, '+examples.slice(0,2).map(c=>'«'+c.name+'»').join(' или ')),'glass service wide')
+   return `<div class="choice-with-zoom event-choice-row">${main}${ib('previewBuild:'+key,'search','Посмотреть карты направления «'+builds[key]+'»','choice-zoom event-zoom')}</div>`
   }).join(''))
   return
  }
@@ -727,11 +733,36 @@ function eventPicker(i,encoded){
   (build?banner('Направление · '+builds[build]):'')+
   btn('eventApply:'+i+':'+encoded,action,'goldBtn')+btn('back','Изменить выбор','quiet wide'))
 }
+function eventPreviews(o){
+ const tokens=(o.effect||'').split(/[|\s]+/).filter(Boolean).map(t=>t.replace(/[0-9]/g,''))
+ const found=[],seen=new Set()
+ for(const raw of tokens){
+  const gold=raw.startsWith('gild')&&CARDS[raw.slice(4)]
+  const cid=gold?raw.slice(4):CARDS[raw]?raw:null
+  if(cid&&!seen.has('c:'+cid)){
+   seen.add('c:'+cid)
+   found.push({cmd:'previewCard:'+cid+':'+(gold?1:0),label:'Осмотреть карту «'+CARDS[cid].name+(gold?' ★':'')+'»'})
+  }else if(POTIONS[raw]&&!seen.has('p:'+raw)){
+   seen.add('p:'+raw)
+   found.push({cmd:'brew:'+raw,label:'Осмотреть зелье «'+POTIONS[raw].name+'»'})
+  }else if(raw==='bossgift'&&s?.hero&&!seen.has('r:starter')){
+   const rid=HEROES[s.hero].relic;seen.add('r:starter')
+   found.push({cmd:'relic:'+rid,label:'Осмотреть реликвию «'+RELICS[rid].name+'»'})
+  }else if(RELICS[raw]&&!seen.has('r:'+raw)){
+   seen.add('r:'+raw)
+   found.push({cmd:'relic:'+raw,label:'Осмотреть реликвию «'+RELICS[raw].name+'»'})
+  }
+ }
+ return found
+}
 function eventOption(o,i){
  if(o.hero&&o.hero!==s.hero)return ''
  const cmd=eventTargets(s,i)?'eventPick:':/duel|challenge/.test(o.effect)?'eventDuel:':'choose:'
  const tag=o.hero?'<span class="hero-answer">'+I('star')+HEROES[o.hero].name+'</span>':''
- return btn(cmd+i,`<div class="grow">${tag}<b>${esc(o.label)}</b><small>${esc(o.desc)}</small></div>${I(cmd==='eventDuel:'?'sword':'right')}`,'glass option wide'+(o.hero?' class-choice':''),canChoose(s,i)?'':'disabled')
+ const main=btn(cmd+i,`<div class="grow">${tag}<b>${esc(o.label)}</b><small>${esc(o.desc)}</small></div>${I(cmd==='eventDuel:'?'sword':'right')}`,'glass option wide'+(o.hero?' class-choice':''),canChoose(s,i)?'':'disabled')
+ const previews=eventPreviews(o)
+ if(!previews.length)return main
+ return `<div class="choice-with-zoom event-choice-row">${main}${previews.map(p=>ib(p.cmd,'search',p.label,'choice-zoom event-zoom')).join('')}</div>`
 }
 function lootLabel(item){
  if(item.change==='removed')return item.type==='card'?'Удалено из колоды':item.type==='potion'?'Зелье потрачено':RELICS[item.id].starter?'Отдано за обмен':'Реликвия израсходована'
@@ -1209,6 +1240,8 @@ async function handle(command,source){
  case 'look':return inspect(k==='deck'?s.deck[+j]:s.battle[k][+j],'',k==='hand')
  case 'pick':closeAll();return selectCard(+j)
  case 'info':return inspect({id:k})
+ case 'previewCard':return inspect({id:k,gold:j==='1'})
+ case 'previewBuild':return byBuild[k]?layer(builds[k],`<p>${esc(plans[k])}</p>`+byBuild[k].filter(c=>!c.token).map(c=>listing({id:c.id},'info:'+c.id,'',I('search'))).join('')):undefined
  case 'relics':return showRelics()
  case 'relic':{
   const r=RELICS[k],lore=r.lore||relicLore[k]
