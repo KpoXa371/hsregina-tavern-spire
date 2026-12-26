@@ -1,12 +1,13 @@
 import {eventArt} from './event-art.mjs'
 import {acts,bosses,allChapters,specific,storyState,invite,track,followUp,merchant,script,chapters,fireside,chooseStory,perkLabel} from './story.mjs'
-import {cardLore,relicLore,bossLore} from './lore.mjs'
+import {spiritNames,spirits,spiritInfo,huntPower,leaps,needsSpirit,echoFactor} from './pack.mjs'
+import {spiritLore,cardLore,relicLore,bossLore} from './lore.mjs'
 import {manga, counterScene} from './comic.mjs'
 import {builds} from './arsenal.mjs'
 import {rules,rulesFor,rule,styles,owned,look} from './season.mjs'
 import {rank,trials,lastFloor} from './limits.mjs'
 import {eventTargets,shardPrice,potionSlots,removable,canTarget,targetIndices,bossFor,potionOptions,restAmount,createRun,act,available,canShard,canChoose,canPlay,score,cardInfo,HEROES,CARDS,STATUS,RELICS,POTIONS,ENEMIES,EVENTS} from './engine.mjs'
-import {mascotArt,heroArt,enemyArt,cardArt,nodeArt,relicArt,potionArt,icon} from './art.mjs'
+import {spiritArt,mascotArt,heroArt,enemyArt,cardArt,nodeArt,relicArt,potionArt,icon} from './art.mjs'
 import {terms,battleTerms,cardTerms} from './glossary.mjs'
 import {forecast,planFor} from './forecast.mjs'
 import {animateCombat,rush,aim as drawAim,clearAim} from './combat-fx.mjs'
@@ -75,12 +76,12 @@ function advanceScene(skip=false){
 }
 function codex(){
  const tab=codexTab
- const lists={chapters:['Летопись',allChapters,tale.seen],cards:['Карты',Object.keys(CARDS),tale.cards],relics:['Реликвии',Object.keys(RELICS),tale.relics],bosses:['Боссы',Object.keys(bossLore),tale.bosses],events:['События',Object.keys(EVENTS),tale.events||[]],brews:['Зелья',Object.keys(POTIONS),tale.potions||[]]}
+ const lists={chapters:['Летопись',allChapters,tale.seen],cards:['Карты',Object.keys(CARDS),tale.cards],relics:['Реликвии',Object.keys(RELICS),tale.relics],bosses:['Боссы',Object.keys(bossLore),tale.bosses],events:['События',Object.keys(EVENTS),tale.events||[]],brews:['Зелья',Object.keys(POTIONS),tale.potions||[]],spirits:['Духи',Object.keys(spirits),tale.spirits||[]]}
  const total=Object.values(lists).reduce((a,l)=>a+l[1].length,0)
  const done=Object.values(lists).reduce((a,l)=>a+l[2].length,0)
  const [,all,known]=lists[tab]
  const unlocked=all.filter(id=>known.includes(id))
- const label=tab==='chapters'?'Открывайте главы разными героями.':tab==='cards'?'Берите карты в руку или колоду.':tab==='relics'?'Найдите реликвию в походе.':tab==='events'?'Посещайте неизвестные комнаты.':tab==='brews'?'Получайте зелья в награду или в Лавке.':'Для записи в летописи одолейте босса.'
+ const label=tab==='spirits'?'Призовите духа за Повелителя Стаи.':tab==='chapters'?'Открывайте главы разными героями.':tab==='cards'?'Берите карты в руку или колоду.':tab==='relics'?'Найдите реликвию в походе.':tab==='events'?'Посещайте неизвестные комнаты.':tab==='brews'?'Получайте зелья в награду или в Лавке.':'Для записи в летописи одолейте босса.'
  const body=unlocked.map(id=>{
   if(tab==='chapters'){
    const [key,h]=id.split('-')
@@ -89,6 +90,7 @@ function codex(){
    if(choice!=null)desc+=' · «'+script(key,h).at(-1).options[choice]+'»'
    return btn('replay:'+id,line(h?heroArt(h):icon('book'),chapters[key],esc(desc))+I('play'),'service wide')
   }
+  if(tab==='spirits')return line(spiritArt(id),spirits[id].name,esc(spiritLore[id]))
   if(tab==='events')return eventCodex(id)
   if(tab==='brews')return line(potionArt(id),POTIONS[id].name,rarity[POTIONS[id].rarity]+' · '+POTIONS[id].desc)
   if(tab==='cards')return listing({id},'info:'+id,esc(cardLore[id]))
@@ -211,7 +213,7 @@ function clearForecast(){
 }
 function showForecast(index,potion,focus=null){
  clearForecast()
- const preview=forecast(s,index,potion,focus)
+ const preview=forecast(s,index,potion,focus,spiritFocus)
  preview.forEach((v,i)=>{
   const e=s.battle.enemies[i],bar=by('foe'+i)?.querySelector('.lifebar')
   if(!bar)return
@@ -235,9 +237,9 @@ function showForecast(index,potion,focus=null){
 function updateTheme(page){
  const v=cut()
  if(!v)return soundtrack(page==='result'?'home':page,page==='home'?{hero}:s)
- if(v.key==='prologue'||v.key==='ending'||v.key==='secret')return soundtrack('home')
+ if(v.key==='prologue'||v.key==='ending'||v.key==='secret')return soundtrack('home',{hero:v.hero})
  if(!review&&v.key.startsWith('before'))return soundtrack('battle',s)
- soundtrack('map',s,Number(v.key.split('_')[0].at(-1)))
+ soundtrack('map',review?{hero:v.hero}:s,Number(v.key.split('_')[0].at(-1)))
 }
 
 function toast(msg){
@@ -269,7 +271,7 @@ function back(){
  if(s.phase==='result'){home=true;render();return}
  pause()
 }
-function clearSelection(){selected=pot=-1}
+function clearSelection(){selected=pot=-1;spiritFocus=0}
 function jewel(v,part='both'){
  const dark=['curse','status'].includes(v.type)
  const kind=dark?'burnt':v.rarity
@@ -420,7 +422,7 @@ function focusPath(smooth){
 function cardText(v,brief=false){
  if(!v.parts)return esc(v.desc)
  const compact=brief&&v.desc.length>31
- const format=text=>compact?text.replaceAll('Триплет ×2','★×2').replaceAll('Эхо ×2','Эхо×2')
+ const format=text=>compact?text.replaceAll('Призрачный Волк','Волк').replaceAll('Пепельный Феникс','Феникс').replaceAll('Костяной Медведь','Медведь').replaceAll('Прыгучий Дух','Прыгун').replaceAll('Перерождение','Перерожд.').replaceAll('Жертва духа. +2 энергии и добор ','Жертва. +2 эн. Добор ').replaceAll('Триплет ×2','★×2').replaceAll('Эхо ×2','Эхо×2')
   .replaceAll(' урона',' ур.').replaceAll(' блока',' бл.').replaceAll('Ловкость','Ловк.')
   .replaceAll('Регенерация','Реген.').replaceAll('Запас','Зап.').replaceAll(' × 2','×2')
   .replaceAll(' → ','→').replaceAll('Сжигание','Сжиг.'):text
@@ -451,6 +453,7 @@ let enemyFocus=null
 function focusNumbers(index){
  if(index===enemyFocus||busy||!s?.battle||home||!$('.battle'))return
  enemyFocus=index
+ if(!drag&&selected>=0&&s.battle.hand[selected]?.id==='lastChorus')showForecast(selected,pot,index)
  for(const el of root.querySelectorAll('[data-hand]')){
   const i=+el.dataset.hand,v=cardInfo(s.battle.hand[i],s,index)
   el.querySelector('.card-desc').innerHTML=cardText(v,true)
@@ -465,6 +468,38 @@ function hoverEnemy(e){
 for(const type of ['pointerover','focusin','pointerdown'])root.addEventListener(type,hoverEnemy)
 root.addEventListener('pointerleave',()=>{if(!drag)focusNumbers(null)})
 root.addEventListener('pointercancel',()=>{if(!drag)focusNumbers(null)})
+let spiritFocus=0
+function spiritRow(b,choosing){
+ if(!b.pack)return ''
+ const mult=echoFactor(b)
+ const slots=Array.from({length:4},(_,i)=>{
+  const d=b.pack[i],label=d?spirits[d.kind].name+' · '+d.hp+' ХП'+(d.reborn?' · Перерождение':''):'Пустое место'
+  const body=d?spiritArt(d.kind)+'<span class="beast-hp">'+I('hp')+d.hp+'</span>'+
+    (d.reborn?'<span class="beast-reborn">'+I('reborn')+'</span>':'')+
+    (d.gold?'<b>★</b>':'')+(leaps(d)?'<i>↗'+leaps(d)+'</i>':''):'<span class="spirit-blank">'+I('pack')+'</span>'
+  return btn('spirit:'+i,body,'spirit-slot'+(d&&choosing?' choose':'')+(d&&choosing&&spiritFocus===i?' picked':''),
+    'data-slot="'+i+'" aria-label="'+label+'" '+(d?'data-spirit="'+d.sid+'"':'disabled'))
+ }).join('')
+ return '<div class="spirit-row">'+btn('mechanic','<b>Стая '+b.pack.length+'/4</b><span>'+I('rattle')+b.rattles+' · ×'+mult+'</span>','spirit-stats','aria-label="Стая духов. Хрипов за бой '+b.rattles+'. Повтор ×'+mult+'"')+slots+'</div>'
+}
+function viewSpirit(i){
+ const b=s.battle,d=b.pack[i]
+ if(!d)return
+ if(selected>=0&&needsSpirit(CARDS[b.hand[selected].id])){
+   spiritFocus=i;buzz();render();return
+ }
+ const tags=['pack','rattle',...(d.reborn?['reborn']:[]),...(leaps(d)?['leaps']:[]),'rattleEcho']
+ layer(spirits[d.kind].name+(d.gold?' ★':''),'<div class="spirit-card">'+spiritArt(d.kind)+
+  '<div><b>'+stat('hp',d.hp)+stat('sword',huntPower(b,d))+'</b><p>'+(i?'Место в строю · '+(i+1):'Первым примет удар')+'</p>'+
+  (d.reborn?stat('reborn','Перерождение'):'')+'</div></div><h3>Хрип ×'+echoFactor(b)+'</h3><p>'+
+  spiritInfo(b,d)+'</p><small>'+esc(spiritLore[d.kind])+'</small>'+chips(tags))
+}
+function packBook(b){
+ if(!b.pack)return ''
+ return '<p>За бой сработало Хрипов — '+b.rattles+'. Множитель ×'+echoFactor(b)+'. Новым духам от Вожака +'+b.growth+' ХП и урона.</p>'+
+  b.pack.map(d=>line(spiritArt(d.kind),spirits[d.kind].name+(d.gold?' ★':'')+' · '+d.hp+' ХП','Удар '+huntPower(b,d)+'. '+spiritInfo(b,d))).join('')+
+  chips(['pack','rattle','reborn','rattleEcho','packPower','leaps'])
+}
 function battle(){
  const b=s.battle,chosen=b.hand[selected],potion=POTIONS[s.potions[pot]],v=chosen?cardInfo(chosen,s):potion
  const aim=v?.target, living=b.enemies.filter(e=>e.hp>0).length
@@ -484,21 +519,22 @@ function battle(){
   let d=i-(count-1)/2,offset=d*spread
   return btn('select:'+i,card(c,'inhand',true),`handcard ${canPlay(s,i)?'':'tired'} ${selected===i?'chosen':''}`,`aria-label="${CARDS[c.id].name}" style="--dx:${offset}%;--rot:${offset*.117}deg;--dy:${offset*offset*.009}px;--z:${i+1}" data-hand="${i}"`)
  }).join('')
- const counter=s.hero==='mech'?((b.drones||[]).length+'/5'):s.hero==='keeper'?(chosen?`${b.triplets[chosen.id]||0}/3`:'Триплет'):`${b.chain%3}/3`
- return `<section class="battle">
+ const counter=b.pack?b.pack.reduce((sum,d)=>sum+huntPower(b,d),0):s.hero==='mech'?((b.drones||[]).length+'/5'):s.hero==='keeper'?(chosen?`${b.triplets[chosen.id]||0}/3`:'Триплет'):`${b.chain%3}/3`
+ return `<section class="battle${b.pack?' with-pack':''}">
  <div class="turnhead">${btn('log',I('clock')+'Ход '+b.turn,'turnlog','aria-label="Журнал боя, ход '+b.turn+'"')}<span>${b.empowered?'Усиленная элита':names[s.history.at(-1)?.type]||'Бой'} · ${s.act}.${s.floor}</span>${btn('dictionary',I('book')+'Словарь','dictionary-btn')}${ib('help','help','Правила боя')}</div>
  <div class="enemyrow many${living}">${foes}</div>
+ ${spiritRow(b,v?.spirit)}
  <div class="player">
  <div id="fighter">${heroArt(s.hero)}${orbit(b)}</div>
  <div class="self"><b>${HEROES[s.hero].name}</b>${life({...s,block:b.block})}
- <div class="statuses">${btn('mechanic',I(s.hero==='keeper'?'star':s.hero==='chrono'?'lightning':s.hero==='mech'?'settings':'poison')+counter,'status mechanic')}${statuses(b.status)}</div></div>
+ <div class="statuses">${btn('mechanic',I(b.pack?'sword':s.hero==='keeper'?'star':s.hero==='chrono'?'lightning':s.hero==='mech'?'settings':'poison')+counter,'status mechanic')}${statuses(b.status)}</div></div>
  </div>
  <div class="actionbar">
- ${v?`<div><strong>${esc(v.name)}${v.gold?' ★':''}</strong><small class="action-text">${cardText(v)}</small></div>${chosen?ib('zoom','search','Увеличить карту'):''}${ib('cancel','close','Отменить выбор')}`:`<div class="hint">${I('up')}<span>Выберите карту или смахните вверх</span></div>${ib('hand','cards','Все карты в руке')}`}
+ ${v?`<div><strong>${esc(v.name)}${v.gold?' ★':''}${v.spirit?(b.pack.length?' → '+spiritNames[b.pack[spiritFocus]?.kind]:' · Нет духов'):''}</strong><small class="action-text">${cardText(v)}</small></div>${chosen?ib('zoom','search','Увеличить карту'):''}${ib('cancel','close','Отменить выбор')}`:`<div class="hint">${I('up')}<span>Выберите карту или смахните вверх</span></div>${ib('hand','cards','Все карты в руке')}`}
  </div>
  <div class="rowplay">
  <div class="mana">${I('energy')}${b.energy}</div>
- ${v?aim?`<span class="targetprompt">${canPlay(s,selected)||pot>=0?'Укажите врага':'Мало энергии'}</span>`:btn('cast',potion?'Применить':'Сыграть','goldBtn',canPlay(s,selected)||pot>=0?'':'disabled'):`<span class="dim">${count} / 10 в руке</span>`}
+ ${v?aim?`<span class="targetprompt">${canPlay(s,selected)||pot>=0?'Укажите врага':'Мало энергии'}</span>`:btn('cast',potion?'Применить':v.spirit&&!b.pack.length?'Нет духов':'Сыграть','goldBtn',canPlay(s,selected)||pot>=0?'':'disabled'):`<span class="dim">${count} / 10 в руке</span>`}
  ${btn('end','Конец хода','endbtn')}</div>
  <div class="hand ${count>=5?'fan':''}">${hand||'<p class="dim">Рука пуста</p>'}</div>
  <div class="piles">
@@ -690,6 +726,7 @@ async function runAction(action){
  const prev={act:s.act,bosses:s.stats.bosses,phase:old,foe:s.battle?.enemies.find(e=>e.hp>0)?.id}
  const fx=act(s,action)
  track(tale,s,prev,action)
+ if(s.hero==='pack')tale.spirits=[...new Set([...(tale.spirits||[]),...fx.filter(f=>f.type==='summon').map(f=>f.id)])]
  tale.potions=[...new Set([...(tale.potions||[]),...s.potions])]
  if(old==='shop'){
   if(action.type==='buy'){shopPose='positive-finish';phrase=s.shop.items.filter(g=>g.sold).length>1?'Подкрутка от Боба!':'Честный ролл, без скама!'}
@@ -752,6 +789,7 @@ function help(){
  <p>На ход даётся 3 энергии и 5 карт. Остатки руки уходят в сброс, когда заканчиваете ход. Он станет колодой, когда иссякнет добор. Блок гасит урон до начала вашего следующего хода.</p>
  <p>Зелья на поясе применяются бесплатно. Нажмите на реликвию, чтобы узнать её эффект. На привале выбирайте между лечением и улучшением карты.</p>
  <p>После седьмого этажа первого и второго актов выберите один аксессуар из четырёх. На экране героя откройте «Возвышение», чтобы увидеть условия всех ступеней.</p>
+ <p>Играя Стаей, коснитесь духа для подробностей. Для выбора цели нажмите карту, затем духа и «Сыграть». Можно перетащить карту прямо на духа. Меч у героя показывает общий удар Стаи в конце хода до защиты врагов.</p>
  ${banner('Герои')}${heroes.map(id=>line(heroArt(id),HEROES[id].name,HEROES[id].desc)).join('')}
  ${banner('Словарь')}${Object.values(STATUS).map(v=>line(icon(v.icon||v.id),v.name,v.desc)).join('')}`)
 }
@@ -766,7 +804,7 @@ function profile(){
 function collection(){
  const p=account.profile
  const list=Object.values(CARDS).filter(c=>filter==='any'||filter===c.hero)
- const tabs=[['all','Общие'],['keeper','Кубок'],['chrono','Время'],['alchemist','Яд'],['mech','Мехи'],['any','Все']]
+ const tabs=[['all','Общие'],['keeper','Кубок'],['chrono','Время'],['alchemist','Яд'],['mech','Мехи'],['pack','Стая'],['any','Все']]
  layer('Коллекция · '+Object.keys(CARDS).length,`<div class="tabs">${tabs.map(([id,n])=>btn('filter:'+id,n,filter===id?'active':'')).join('')}</div>
  <p>Галочкой отмечены карты из колод завершённых походов. Для легендарных карт под замком нужна победа соответствующим героем.</p>
  ${list.map(c=>listing(c,'info:'+c.id,'',c.unlock&&!p.unlocks.includes(c.unlock)?I('lock'):p.cards.includes(c.id)?I('check'):'')).join('')}`)
@@ -796,9 +834,10 @@ async function begin(mode){
 function selectCard(i){
  if(!s.battle.hand[i])return
  if(i===selected&&canPlay(s,i)&&!cardInfo(s.battle.hand[i],s).target){cast();return}
- selected=i;pot=-1;buzz();render()
+ selected=i;pot=-1;spiritFocus=0;buzz();render()
 }
 function cast(target){
+ if(selected>=0&&needsSpirit(CARDS[s.battle.hand[selected].id])&&!s.battle.pack?.length)return toast('Сначала призовите духа')
  if(selected<0&&pot<0)return
  if(selected>=0&&!canPlay(s,selected))return toast('Не хватает энергии или исчерпан лимит хода')
  const v=pot>=0?POTIONS[s.potions[pot]]:cardInfo(s.battle.hand[selected],s)
@@ -808,7 +847,7 @@ function cast(target){
   if(enemies.length>1){render();return toast('Укажите врага')}
   target=enemies[0]
  }
- return runAction({type:pot>=0?'potion':'play',index:pot>=0?pot:selected,target})
+ return runAction({type:pot>=0?'potion':'play',index:pot>=0?pot:selected,target,spirit:spiritFocus})
 }
 function dial(){
  const max=account.profile.heroAscension[hero]
@@ -897,7 +936,8 @@ async function handle(command,source){
  case 'relics':return showRelics()
  case 'relic':return layer(RELICS[k].name,`<div class="sceneicon">${relicArt(k)}</div><p>${RELICS[k].desc}</p>`)
  case 'status':return layer(terms[k].name,termCopy(k))
- case 'mechanic':return layer(HEROES[s.hero].name,line(heroArt(s.hero),['Золотой триплет','Цепной разряд','Кровавый самоцвет','Дроны и Магнетизм'][heroes.indexOf(s.hero)],HEROES[s.hero].desc)+(s.battle.drones||[]).map(droneLine).join(''))
+ case 'spirit':return viewSpirit(i)
+ case 'mechanic':return layer(HEROES[s.hero].name,line(heroArt(s.hero),['Золотой триплет','Цепной разряд','Кровавый самоцвет','Дроны и Магнетизм','Стая духов'][heroes.indexOf(s.hero)],HEROES[s.hero].desc)+(s.battle.drones||[]).map(droneLine).join('')+packBook(s.battle))
  case 'log':return layer('Журнал боя',s.log.slice().reverse().map(t=>`<p>${esc(t)}</p>`).join('')||'<p>Сделайте первый ход.</p>')
  case 'potion':{
   const id=s.potions[i],v=POTIONS[id]
@@ -910,7 +950,7 @@ async function handle(command,source){
   $('.sheet-body').scrollTop=sheet.top;return
  }
  case 'recast':case 'unearth':return runAction({type:'potion',index:i,choice:a==='unearth'?+j:j.split(',').map(Number)})
- case 'use':if(apothecary(i))return;closeAll();selected=-1;pot=i;if(POTIONS[s.potions[i]].target||s.potions[i]==='thunder')return render();return cast()
+ case 'use':spiritFocus=0;if(apothecary(i))return;closeAll();selected=-1;pot=i;if(POTIONS[s.potions[i]].target||s.potions[i]==='thunder')return render();return cast()
  case 'focus':return focusPath(true)
  case 'guide':return layer('Узлы Шпиля',Object.entries(names).map(([id,name])=>line(nodeArt(id),name,({fight:'Награда за победу и выбор карты.',elite:'Опасный противник. Реликвия гарантирована.',event:'Риск, выбор и неожиданные находки.',rest:'Лечение или золотая карта.',shop:'Карты, реликвии, зелья и удаление карт.',boss:'Две фазы боя. Открывает следующий акт.'})[id])).join(''))
  case 'nodeInfo':{
@@ -942,7 +982,8 @@ async function handle(command,source){
  case 'cancel':clearSelection();return render()
  case 'zoom':return inspect(s.battle.hand[selected],'',true)
  case 'cast':return cast()
- case 'target':if(selected>=0||pot>=0)return cast(i)
+ case 'target':if(selected>=0&&needsSpirit(CARDS[s.battle.hand[selected].id]))return toast('Выберите духа и нажмите «Сыграть»')
+ if(selected>=0||pot>=0)return cast(i)
  // Нажатие на противника без активной карты открывает план его следующего хода.
  case 'intent':{
   const e=s.battle.enemies[i],d=ENEMIES[e.id],plan=planFor(s,e)
@@ -1019,12 +1060,22 @@ document.addEventListener('pointermove',e=>{
    drag.moved=true
    clearTimeout(drag.timer)
    drag.el.classList.add('aim-source')
+   drag.beast=needsSpirit(CARDS[s.battle.hand[drag.i].id]);spiritFocus=0
    drag.targeted=cardInfo(s.battle.hand[drag.i],s).target
    drag.usable=canPlay(s,drag.i)
    drag.lock=false
    if(drag.usable)buzz()
   }
-  const foe=document.elementFromPoint(e.clientX,e.clientY)?.closest('.foe')
+  const over=document.elementFromPoint(e.clientX,e.clientY)
+  const slot=drag.beast?over?.closest('[data-spirit]'):null
+  const overSlot=slot?+slot.dataset.slot:null
+  if(drag.beast&&drag.overSlot!==overSlot){
+   drag.overSlot=overSlot;spiritFocus=overSlot??0
+   for(const el of root.querySelectorAll('[data-spirit]'))el.classList.toggle('picked',el===slot)
+   if(slot&&drag.usable)buzz()
+   showForecast(drag.i,-1)
+  }
+  const foe=over?.closest('.foe')
   const focus=foe&&(!drag.targeted||canTarget(s,+foe.id.slice(3)))?Number(foe.id.slice(3)):null
   const target=drag.targeted?focus:null
   if(focus!==drag.lock){
@@ -1038,7 +1089,7 @@ document.addEventListener('pointermove',e=>{
   const hint=$('.actionbar>div')
   if(hint){
    const only=s.battle.enemies.filter(e=>e.hp>0).length===1
-   const label=!drag.usable?'Мало энергии':!ready?'Тяните вверх для розыгрыша':
+   const label=drag.beast&&!s.battle.pack.length?'Сначала призовите духа':!drag.usable?'Мало энергии':drag.beast?(slot?spirits[s.battle.pack[overSlot].kind].name:'Наведите на духа'):!ready?'Тяните вверх для розыгрыша':
     target!==null?'Цель · '+ENEMIES[s.battle.enemies[target].id].name:
     !drag.targeted||only?'Отпустите, чтобы сыграть':'Наведите на противника'
    if(hint.dataset.tip!==label||hint.dataset.focus!==String(focus)){
@@ -1047,7 +1098,7 @@ document.addEventListener('pointermove',e=>{
     hint.innerHTML='<strong>'+I('target')+esc(label)+'</strong><small class="action-text">'+cardText(v)+'</small>'
    }
   }
-  if(drag.usable)drawAim(drag.startX,drag.startY,e.clientX,e.clientY,target!==null||!drag.targeted&&dy< -52)
+  if(drag.usable)drawAim(drag.startX,drag.startY,e.clientX,e.clientY,drag.beast?!!slot:target!==null||!drag.targeted&&dy< -52)
  }
 })
 function release(e){
@@ -1061,6 +1112,11 @@ function release(e){
  const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.foe')
  if(e.type==='pointerup'&&d.y-e.clientY>52){
   selected=d.i;pot=-1
+  if(d.beast){
+   const slot=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-spirit]')
+   if(!slot){spiritFocus=0;render();toast(s.battle.pack.length?'Выберите духа и нажмите «Сыграть»':'Сначала призовите духа');return}
+   spiritFocus=+slot.dataset.slot
+  }
   if(!canPlay(s,selected)){render();toast('Мало энергии');return}
   const job=cast(target?+target.id.slice(3):undefined)
   job?.catch(recover)

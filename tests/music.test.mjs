@@ -9,6 +9,52 @@ const maps=[1,2,3,4].map(act=>({place:'map',act}))
 const scenes=[{place:'home'},{place:'shop'},...maps,...encounters]
 const song=score=>Array.from({length:8},(_,bar)=>arrangeBar(score,bar))
 
+test('Стая · два свистка, рог и струнные слышны в каждом акте, бои сохраняют свои темы',()=>{
+  const keys=new Set()
+  for(const scene of scenes){
+    const base=scoreFor(scene), pack=scoreFor({...scene,hero:'pack'})
+    assert(!keys.has(pack.key))
+    keys.add(pack.key)
+    assert.notEqual(pack.key,base.key)
+    if(scene.place==='home')assert.equal(pack.theme,'trail')
+    else {
+      assert.equal(pack.theme,base.theme)
+      assert.deepEqual(pack.chords,base.chords)
+      assert.equal(pack.bpm,base.bpm)
+      if(base.boss){
+        assert.equal(pack.lead,base.lead)
+        assert.equal(pack.reply,base.reply)
+      }
+    }
+    const phrase=song(pack)
+    const voices=new Set(phrase.flat().map(n=>n.voice))
+    for(const voice of ['horn','cello','pipe'])assert(voices.has(voice),pack.key)
+    const whistles=phrase[0].filter(n=>n.voice==='pipe'&&n.pan>0)
+    assert.equal(whistles.length,2)
+    assert.equal(whistles[0].note,whistles[1].note)
+    assert.equal(whistles[1].step-whistles[0].step,2)
+    for(let i=0;i<32;i++)for(const n of arrangeBar(pack,i)){
+      assert(Number.isInteger(n.note)&&n.note>=31&&n.note<=93,pack.key)
+      assert(n.step>=0&&n.step<pack.beats&&n.length>0&&n.length<18)
+      assert(n.level>0&&n.level<.17)
+    }
+  }
+})
+
+test('Стая · Web Audio воспроизводит полную фразу и отпускает все голоса',()=>{
+  const {ctx,out,nodes,starts,stops}=audioGraph()
+  ctx.startRendering=()=>{}
+  ctx.length=ctx.sampleRate*20
+  const music=createMusic(ctx,out)
+  try{
+    music.set({place:'home',hero:'pack'})
+    assert(starts.length>100)
+    assert.equal(starts.length,stops.length)
+    assert(starts.every((t,i)=>t>=0&&t<20&&stops[i]>t))
+    assert(!nodes.some(n=>n.type==='square'))
+  }finally{music.stop()}
+})
+
 test('Секвенсор воспроизводимо аранжирует каждый бой и все помещения Таверны',()=>{
   const keys=new Set(), voices=new Set()
   for(const scene of scenes){

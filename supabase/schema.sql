@@ -27,7 +27,12 @@ create table if not exists public.players (
 -- Старые рекорды остаются в таблице даже после обновления клиента.
 alter table public.players add column if not exists peak boolean not null default false;
 alter table public.players add column if not exists hero_ascension jsonb not null
-  default '{"keeper":0,"chrono":0,"alchemist":0,"mech":0}'::jsonb;
+  default '{"keeper":0,"chrono":0,"alchemist":0,"mech":0,"pack":0}'::jsonb;
+-- В v3 колонка уже есть. Меняем её default и дополняем только старые профили.
+alter table public.players alter column hero_ascension set default
+  '{"keeper":0,"chrono":0,"alchemist":0,"mech":0,"pack":0}'::jsonb;
+update public.players set hero_ascension=hero_ascension || '{"pack":0}'::jsonb
+  where not (hero_ascension ? 'pack');
 
 -- Только итоговые счётчики. Ключ установки, исходный Telegram ID, initData и состояние боя не хранятся.
 create table if not exists private.spire_runs (
@@ -36,7 +41,7 @@ create table if not exists private.spire_runs (
   payload_hash bytea not null,
   finished_at timestamptz not null,
   mode text not null check (mode in ('normal','daily')),
-  hero text not null check (hero in ('keeper','chrono','alchemist','mech')),
+  hero text not null check (hero in ('keeper','chrono','alchemist','mech','pack')),
   floor smallint not null check (floor between 0 and 47),
   win boolean not null,
   score integer not null check (score between 0 and 32500),
@@ -44,7 +49,7 @@ create table if not exists private.spire_runs (
 );
 -- Расширяем ограничение и при повторной установке поверх v2.
 alter table private.spire_runs drop constraint if exists spire_runs_hero_check;
-alter table private.spire_runs add constraint spire_runs_hero_check check (hero in ('keeper','chrono','alchemist','mech'));
+alter table private.spire_runs add constraint spire_runs_hero_check check (hero in ('keeper','chrono','alchemist','mech','pack'));
 alter table private.spire_runs drop constraint if exists spire_runs_floor_check;
 alter table private.spire_runs add constraint spire_runs_floor_check check (floor between 0 and 47);
 alter table private.spire_runs drop constraint if exists spire_runs_score_check;
@@ -66,6 +71,9 @@ create table if not exists public.daily_leaderboard (
 );
 alter table public.daily_leaderboard add column if not exists ascension smallint not null default 0
   check (ascension = 0);
+alter table public.daily_leaderboard drop constraint if exists daily_leaderboard_hero_check;
+alter table public.daily_leaderboard add constraint daily_leaderboard_hero_check
+  check (hero in ('keeper','chrono','alchemist','mech','pack'));
 create index if not exists daily_spire_top on public.daily_leaderboard(run_date,score desc,finished_at,player_id);
 create index if not exists daily_spire_player on public.daily_leaderboard(player_id);
 
@@ -79,6 +87,9 @@ create table if not exists public.alltime_leaderboard (
 );
 alter table public.alltime_leaderboard add column if not exists ascension smallint not null default 0
   check (ascension between 0 and 15);
+alter table public.alltime_leaderboard drop constraint if exists alltime_leaderboard_hero_check;
+alter table public.alltime_leaderboard add constraint alltime_leaderboard_hero_check
+  check (hero in ('keeper','chrono','alchemist','mech','pack'));
 create index if not exists hall_spire_top on public.alltime_leaderboard(score desc,finished_at,player_id);
 
 create table if not exists private.spire_limits (
@@ -129,6 +140,15 @@ begin
 end;
 $$;
 
+-- Первые 4 байта SHA-256 даты как беззнаковое 32-битное число, старший байт первым.
+create or replace function private.spire_daily_hero(digest_bytes bytea)
+returns text language sql immutable strict set search_path = '' as $$
+  select (array['keeper','chrono','alchemist','mech','pack'])[
+    1 + ((get_byte(digest_bytes,0)::bigint*16777216 + get_byte(digest_bytes,1)*65536
+       + get_byte(digest_bytes,2)*256 + get_byte(digest_bytes,3)) % 5)::int
+  ];
+$$;
+
 create or replace function private.spire_submit(
   p_player_key text, p_run jsonb, p_verified boolean, p_username text
 ) returns jsonb language plpgsql volatile set search_path = '' as $$
@@ -148,7 +168,6 @@ declare
   v_hero text := p_run->>'hero';
   v_seed text := p_run->>'seed';
   v_daily bytea;
-  v_hero_index int;
   v_stats jsonb := p_run->'stats';
   v_level int;
   v_regular_floor int;
@@ -178,7 +197,7 @@ begin
     or jsonb_typeof(p_run->'runId') is distinct from 'string'
     or (p_run->>'runId') !~ '^[0-9a-fA-F]{8}([0-9a-fA-F]{24}|-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$'
     or v_mode is null or v_mode not in ('daily','normal')
-    or v_hero is null or v_hero not in ('keeper','chrono','alchemist','mech')
+    or v_hero is null or v_hero not in ('keeper','chrono','alchemist','mech','pack')
     or jsonb_typeof(p_run->'seed') is distinct from 'string' or v_seed !~ '^[0-9a-f]{64}$' then
     raise sqlstate 'PT400' using message='Некорректные данные забега.';
   end if;
@@ -222,10 +241,8 @@ begin
   end if;
   if v_mode='daily' then
     v_daily := extensions.digest(to_char(v_date,'YYYY-MM-DD'),'sha256');
-    v_hero_index := 1 + ((get_byte(v_daily,0)::bigint*16777216 +
-      get_byte(v_daily,1)*65536 + get_byte(v_daily,2)*256 + get_byte(v_daily,3)) % 4)::integer;
     if v_date < v_today-1 or v_level<>0 or v_seed<>encode(v_daily,'hex')
-      or v_hero<>(array['keeper','chrono','alchemist','mech'])[v_hero_index] then
+      or v_hero<>private.spire_daily_hero(v_daily) then
       raise sqlstate 'PT400' using message='Неверный сид, дата, герой или Возвышение забега дня.';
     end if;
   end if;
@@ -384,7 +401,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'date',to_char(statement_timestamp() at time zone 'Europe/Moscow','YYYY-MM-DD'));
 $$;
 
-revoke all on function private.spire_number(jsonb,text,bigint,bigint),
+revoke all on function private.spire_number(jsonb,text,bigint,bigint), private.spire_daily_hero(bytea),
   private.spire_fingerprint(text,boolean), private.spire_submit(text,jsonb,boolean,text),
   private.spire_board(text,text,boolean),
   public.submit_run_score(text,jsonb), public.get_leaderboard(text,text), public.keepalive(),

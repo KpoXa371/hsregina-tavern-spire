@@ -7,6 +7,13 @@ const modes = {
 }
 const themes = {
   // Две фразы по восемь тактов с ответом второго солиста и вариациями в репризе.
+  // «Два свистка». Вечерняя перекличка егеря и стаи в размере 6/8.
+  trail: {
+    root:62,mode:'dorian',bpm:76,beats:12,lead:'horn',reply:'pipe',
+    chords:[0,-2,3,0,2,-1,-3,0],bass:[0,6],arp:[0,3,5,8,10],
+    call:[[0,0],[3,4],[5,3],[6,2],[9,0]],
+    answer:[[0,4],[2,4],[5,5],[6,7],[9,4],[11,2]]
+  },
   workshop: {
     root:60,mode:'mix',bpm:92,beats:16,lead:'harp',reply:'keys',
     chords:[0,-3,1,0,-2,-1,-3,0],bass:[0,6,12],arp:[0,3,6,8,12,14],
@@ -147,7 +154,8 @@ export function scoreFor({place='home',act=1,hero='',enemy='',type='fight',phase
   const second=boss&&phase===2
   const family=cast[enemy]||['folk',0,0,'lute']
   const theme=boss?(bosses.includes(enemy)?enemy:bosses[act-1]||bosses[0]):
-    fight?family[0]:map?maps[act-1]||maps[0]:hero==='mech'&&!shop?'workshop':'tavern'
+    fight?family[0]:map?maps[act-1]||maps[0]:shop?'tavern':
+    hero==='pack'?'trail':hero==='mech'?'workshop':'tavern'
   const key=fight?[theme,act,enemy,type,second?2:1,seed].join('/'):shop?'shop':theme
   const motif=hash(fight?[enemy,act,seed].join('/'):theme)
   const score={...themes[theme],theme,key,shop,fight,elite,boss,second,motif}
@@ -175,6 +183,14 @@ export function scoreFor({place='home',act=1,hero='',enemy='',type='fight',phase
     score.bass=score.bass.map((s,i)=>i===offbeat?s+((motif>>>15)&1?1:-1):s)
     if((motif>>>16)&1)[score.call,score.answer]=[score.answer,score.call]
   }
+  if(hero==='pack'){
+    score.pack=true
+    // Сохраняем гармонию и мелодии боссов. Фразы стаи вплетаются в паузы.
+    if(theme!=='trail'){
+      score.key+='/pack'
+      if(!boss)score.reply='pipe'
+    }
+  }
   if(second)score.bpm+=17
   return score
 }
@@ -186,7 +202,7 @@ const at=(values,n)=>values[mod(n,values.length)]
 const notes = (pattern,i,length)=>(pattern[i+1]??length)-pattern[i]
 
 export function arrangeBar(score,bar){
-  const {beats,theme,elite,boss,second,fight,shop,motif}=score
+  const {beats,theme,elite,boss,second,fight,shop,motif,pack}=score
   const force=elite||boss, cold=['frost','lich','archon'].includes(theme)
   const clock=['forge','machine','baron'].includes(theme)
   const soft=!fight&&!clock
@@ -204,7 +220,20 @@ export function arrangeBar(score,bar){
   const pad=cold||theme==='vault'||second?'choir':'pad'
   for(const [i,tone] of [0,2,4].entries()){
     const octave=harmonic+tone>2?-7:0
-    add(pad,i*.055,tone+octave,beats+.3,(force ? .043:.036)*(i===1 ? .82:1),[-.36,.1,.38][i])
+    add(pad,i*.055,tone+octave,beats+.3,(force ? .043:.036)*(i===1 ? .82:1)*(pack ? .74:1),[-.36,.1,.38][i])
+  }
+  if(pack){
+    // Виолончели поддерживают бас квинтой. Флейта подаёт условный сигнал
+    // издалека, в следующем такте ему отвечает рог в нижнем регистре.
+    const pulse=beats/2
+    add('cello',0,-7,pulse-.2,fight ? .066:.056,-.28)
+    add('cello',pulse,end?-7:-3,pulse-.4,.047,.18)
+    if(bar%4===0){
+      for(const s of [pulse,pulse+2])add('pipe',s,11,1.3,theme==='trail' ? .062:.042,.43)
+    }else if(bar%4===1&&theme!=='trail'){
+      add('horn',0,-7,3.8,.069,-.39)
+      add('horn',4,-3,pulse-.4,.056,-.26)
+    }
   }
   if(second||cold&&bar%4===0)add('choir',0,7,beats-.5,.023,.24)
   const bass=score.bass
@@ -237,7 +266,8 @@ export function arrangeBar(score,bar){
     if(fight&&!boss&&i===2&&((motif>>>21)&1))degree=d>=4?2:4
     const length=(melody[i+1]?.[0]??beats)-s
     const intensity=(i===0||s===beats/2?1:.89)*(force?1.06:1)
-    add(lead,s,degree,length*(end ? .83:.94),.123*intensity,-.06)
+    if(lead==='horn')degree-=7
+    add(lead,s,degree,length*(end ? .83:.94),.123*intensity*(pack ? .92:1),-.06)
     if(second&&i%2===0)add('lute',s+.03,degree-7,1.5,.075,.19)
   })
   if(force||variation||theme==='snow'||theme==='vault'){
@@ -262,7 +292,7 @@ export function arrangeBar(score,bar){
     if(second||force&&end){
       for(const s of [beats-3,beats-2,beats-1])add('drum',s,4,.9,.069,-.12)
     }
-  }else if(theme==='cellar'||theme==='vault'){
+  }else if(theme==='cellar'||theme==='vault'||theme==='trail'){
     add('drum',0,0,2,.049)
     if(bar%2===1)add('brush',beats-2,0,1,.022,.28)
   }
@@ -271,6 +301,8 @@ export function arrangeBar(score,bar){
 
 // Гармоники от основной частоты вверх. Высокие обертоны щипка затухают раньше деки.
 const harmonics={
+  horn:[1,.62,.40,.22,.11,.08,.04,.021],cello:[1,.75,.32,.28,.16,.13,.066,.029,.012],
+  pipe:[1,.065,.114,.019,.013],
   lute:[1,.34,.21,.115,.045,.02], harp:[1,.21,.09,.04,.021],
   pick:[.05,.35,.23,.47,.19,.1,.036], keys:[1,.46,.24,.14,.12,.08,.026],
   bass:[1,.36,.15,.06], flute:[1,.125,.047,.013], bell:[1,.071,.036],
@@ -349,6 +381,33 @@ function bank(ctx,output){
     }
 
     switch(voice){
+      case 'horn': {
+        // Лёгкий подъезд от губ и мягкое раскрытие раструба.
+        const onset=Math.min(.085,duration*.38)
+        const brass=pitched(voice,f,level*.91,onset,Math.max(0,duration-onset-.032),.44)
+        brass.detune.setValueAtTime(-23,time)
+        brass.detune.linearRampToValueAtTime(2,time+onset)
+        brass.detune.linearRampToValueAtTime(-2,time+duration)
+        pitched('sine',f*2.002,level*.19,onset,.04,.30)
+        break
+      }
+      case 'cello': {
+        const bowed=pitched(voice,f,level*.91,.12,Math.max(0,duration-.18),.58)
+        pitched(voice,f*.997,level*.38,.17,Math.max(0,duration-.2),.49)
+        for(let i=0;.22+i*.117<duration;i++){
+          bowed.detune.linearRampToValueAtTime(i%2?-6:6,time+.22+i*.117)
+        }
+        air(980,level*.078,.25)
+        break
+      }
+      case 'pipe': {
+        const whistle=pitched(voice,f,level*.82,.027,Math.max(0,duration-.056),.21)
+        whistle.detune.setValueAtTime(9,time)
+        whistle.detune.linearRampToValueAtTime(0,time+.036)
+        whistle.detune.linearRampToValueAtTime(-5,time+duration)
+        air(Math.min(3400,f*3.35),level*.21,.19)
+        break
+      }
       case 'bass':
         pitched('bass',f,level,.014,duration*.55,duration*.64+.18)
         break

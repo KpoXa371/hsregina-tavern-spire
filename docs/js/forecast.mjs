@@ -2,7 +2,7 @@ import {act,cardInfo,canPlay,POTIONS,ENEMIES,intent,canTarget} from './engine.mj
 
 // Никакой второй формулы урона. Разыгрываем действие на независимой копии
 // с теми же счётчиками карт, реликвиями, фазой босса и генератором случайных чисел.
-export function forecast(s,index=-1,potion=-1,locked=null){
+export function forecast(s,index=-1,potion=-1,locked=null,spirit=0){
  const b=s?.battle
  if(s?.phase!=='battle'||!b)return []
  const drink=potion>=0
@@ -16,7 +16,7 @@ export function forecast(s,index=-1,potion=-1,locked=null){
   const copy=typeof structuredClone==='function'?structuredClone(s):JSON.parse(JSON.stringify(s))
   // При добивании движок открывает комнату наград и освобождает copy.battle.
   const final=copy.battle.enemies
-  const fx=act(copy,{type:drink?'potion':'play',index:drink?potion:index,target})
+  const fx=act(copy,{type:drink?'potion':'play',index:drink?potion:index,target,spirit})
   for(const i of targets){
    if(item.target&&locked==null&&target!==i)continue
    const e=b.enemies[i],after=final[i]

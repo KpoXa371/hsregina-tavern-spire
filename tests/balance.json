@@ -5,14 +5,14 @@
   "policy": "Scripted heuristic. No hidden information or search of future outcomes.",
   "engineTests": "passed",
   "coverage": {
-    "cards": 134,
-    "variants": 268,
+    "cards": 161,
+    "variants": 322,
     "enemies": 52,
-    "relics": 76,
-    "potions": 28,
+    "relics": 83,
+    "potions": 29,
     "events": 45,
-    "relicsSeen": 76,
-    "potionsSeen": 28,
+    "relicsSeen": 83,
+    "potionsSeen": 29,
     "enemiesSeen": 52,
     "eventsSeen": 45
   },
@@ -259,14 +259,73 @@
         },
         "avgFloor": "29.06",
         "winrate": "42.20%"
+      },
+      "pack": {
+        "runs": 500,
+        "wins": 197,
+        "fights": 9255,
+        "actions": 183462,
+        "deathAct": [
+          11,
+          173,
+          119
+        ],
+        "bossLoss": [
+          3,
+          10,
+          19
+        ],
+        "floor": 17466,
+        "causes": {
+          "raven": 4,
+          "bombardier": 4,
+          "risen": 22,
+          "automaton": 10,
+          "siege": 46,
+          "dragon": 14,
+          "midnight": 1,
+          "bastion": 8,
+          "engineer": 16,
+          "wolf": 7,
+          "yeti": 17,
+          "witch": 10,
+          "lich": 9,
+          "baron": 6,
+          "smith": 9,
+          "bomb": 7,
+          "frostFox": 2,
+          "conductor": 3,
+          "mirrorGolem": 28,
+          "magnet": 13,
+          "spider": 8,
+          "gear": 7,
+          "icicle": 3,
+          "boar": 5,
+          "winterStag": 4,
+          "keeperVoid": 2,
+          "duelist": 1,
+          "mammoth": 5,
+          "oracle": 6,
+          "ghost": 7,
+          "mimic": 1,
+          "drone": 4,
+          "wisp": 1,
+          "snowdrift": 3,
+          "corsair": 1,
+          "bouncer": 1,
+          "revenant": 5,
+          "saw": 3
+        },
+        "avgFloor": "34.93",
+        "winrate": "39.40%"
       }
     },
     "total": {
-      "runs": 2000,
-      "wins": 839,
-      "fights": 31715,
-      "actions": 932782,
-      "winrate": "41.95%"
+      "runs": 2500,
+      "wins": 1036,
+      "fights": 40970,
+      "actions": 1116244,
+      "winrate": "41.44%"
     },
     "cards": {
       "warden": {
@@ -278,12 +337,12 @@
         "winRate": 53.38
       },
       "dagger": {
-        "offered": 3499,
-        "picked": 12,
-        "runs": 70,
-        "wins": 38,
-        "pickRate": 0.34,
-        "winRate": 54.29
+        "offered": 4471,
+        "picked": 13,
+        "runs": 88,
+        "wins": 42,
+        "pickRate": 0.29,
+        "winRate": 47.73
       },
       "tray": {
         "offered": 793,
@@ -302,12 +361,12 @@
         "winRate": 68.14
       },
       "mantle": {
-        "offered": 1918,
-        "picked": 362,
-        "runs": 478,
-        "wins": 267,
-        "pickRate": 18.87,
-        "winRate": 55.86
+        "offered": 2526,
+        "picked": 476,
+        "runs": 628,
+        "wins": 346,
+        "pickRate": 18.84,
+        "winRate": 55.1
       },
       "stew": {
         "offered": 788,
@@ -326,12 +385,12 @@
         "winRate": 58.7
       },
       "sprint": {
-        "offered": 1778,
-        "picked": 1629,
-        "runs": 1229,
-        "wins": 716,
-        "pickRate": 91.62,
-        "winRate": 58.26
+        "offered": 2370,
+        "picked": 2188,
+        "runs": 1594,
+        "wins": 899,
+        "pickRate": 92.32,
+        "winRate": 56.4
       },
       "barricade": {
         "offered": 804,
@@ -342,12 +401,12 @@
         "winRate": 40
       },
       "parry": {
-        "offered": 3549,
-        "picked": 188,
-        "runs": 199,
-        "wins": 94,
-        "pickRate": 5.3,
-        "winRate": 47.24
+        "offered": 4499,
+        "picked": 250,
+        "runs": 265,
+        "wins": 120,
+        "pickRate": 5.56,
+        "winRate": 45.28
       },
       "applause": {
         "offered": 405,
@@ -358,12 +417,12 @@
         "winRate": 51.48
       },
       "read": {
-        "offered": 3484,
-        "picked": 48,
-        "runs": 79,
-        "wins": 43,
-        "pickRate": 1.38,
-        "winRate": 54.43
+        "offered": 4449,
+        "picked": 63,
+        "runs": 103,
+        "wins": 52,
+        "pickRate": 1.42,
+        "winRate": 50.49
       },
       "gilt": {
         "offered": 794,
@@ -374,12 +433,12 @@
         "winRate": 70.79
       },
       "haymaker": {
-        "offered": 3596,
-        "picked": 32,
-        "runs": 65,
-        "wins": 30,
-        "pickRate": 0.89,
-        "winRate": 46.15
+        "offered": 4588,
+        "picked": 43,
+        "runs": 87,
+        "wins": 36,
+        "pickRate": 0.94,
+        "winRate": 41.38
       },
       "slam": {
         "offered": 353,
@@ -390,20 +449,20 @@
         "winRate": 51.9
       },
       "slice": {
-        "offered": 3630,
-        "picked": 45,
-        "runs": 66,
-        "wins": 36,
-        "pickRate": 1.24,
-        "winRate": 54.55
+        "offered": 4614,
+        "picked": 59,
+        "runs": 87,
+        "wins": 42,
+        "pickRate": 1.28,
+        "winRate": 48.28
       },
       "supper": {
-        "offered": 1939,
-        "picked": 392,
-        "runs": 522,
-        "wins": 305,
-        "pickRate": 20.22,
-        "winRate": 58.43
+        "offered": 2561,
+        "picked": 518,
+        "runs": 687,
+        "wins": 391,
+        "pickRate": 20.23,
+        "winRate": 56.91
       },
       "bubble": {
         "offered": 377,
@@ -446,12 +505,12 @@
         "winRate": 53.98
       },
       "lunge": {
-        "offered": 3553,
-        "picked": 201,
-        "runs": 222,
-        "wins": 110,
-        "pickRate": 5.66,
-        "winRate": 49.55
+        "offered": 4511,
+        "picked": 277,
+        "runs": 298,
+        "wins": 142,
+        "pickRate": 6.14,
+        "winRate": 47.65
       },
       "feast": {
         "offered": 283,
@@ -470,12 +529,12 @@
         "winRate": 85.71
       },
       "raffle": {
-        "offered": 1912,
-        "picked": 353,
-        "runs": 488,
-        "wins": 288,
-        "pickRate": 18.46,
-        "winRate": 59.02
+        "offered": 2501,
+        "picked": 451,
+        "runs": 621,
+        "wins": 361,
+        "pickRate": 18.03,
+        "winRate": 58.13
       },
       "oath": {
         "offered": 661,
@@ -512,18 +571,18 @@
       "strike": {
         "offered": 0,
         "picked": 0,
-        "runs": 1949,
-        "wins": 797,
+        "runs": 2428,
+        "wins": 979,
         "pickRate": null,
-        "winRate": 40.89
+        "winRate": 40.32
       },
       "guard": {
         "offered": 0,
         "picked": 0,
-        "runs": 1997,
-        "wins": 836,
+        "runs": 2490,
+        "wins": 1028,
         "pickRate": null,
-        "winRate": 41.86
+        "winRate": 41.29
       },
       "toast": {
         "offered": 0,
@@ -542,12 +601,12 @@
         "winRate": 40.8
       },
       "tongs": {
-        "offered": 1812,
-        "picked": 346,
-        "runs": 460,
-        "wins": 261,
-        "pickRate": 19.09,
-        "winRate": 56.74
+        "offered": 2401,
+        "picked": 443,
+        "runs": 600,
+        "wins": 324,
+        "pickRate": 18.45,
+        "winRate": 54
       },
       "gong": {
         "offered": 265,
@@ -558,20 +617,20 @@
         "winRate": 63.64
       },
       "shout": {
-        "offered": 3529,
-        "picked": 47,
-        "runs": 68,
-        "wins": 35,
-        "pickRate": 1.33,
-        "winRate": 51.47
+        "offered": 4468,
+        "picked": 60,
+        "runs": 87,
+        "wins": 42,
+        "pickRate": 1.34,
+        "winRate": 48.28
       },
       "allin": {
-        "offered": 2465,
-        "picked": 1386,
-        "runs": 985,
-        "wins": 529,
-        "pickRate": 56.23,
-        "winRate": 53.71
+        "offered": 3055,
+        "picked": 1699,
+        "runs": 1235,
+        "wins": 636,
+        "pickRate": 55.61,
+        "winRate": 51.5
       },
       "backflash": {
         "offered": 387,
@@ -582,12 +641,12 @@
         "winRate": 71.64
       },
       "charm": {
-        "offered": 1318,
-        "picked": 1201,
-        "runs": 964,
-        "wins": 644,
-        "pickRate": 91.12,
-        "winRate": 66.8
+        "offered": 1654,
+        "picked": 1513,
+        "runs": 1218,
+        "wins": 810,
+        "pickRate": 91.48,
+        "winRate": 66.5
       },
       "retinue": {
         "offered": 399,
@@ -622,20 +681,20 @@
         "winRate": 58.97
       },
       "fervor": {
-        "offered": 1298,
-        "picked": 492,
-        "runs": 565,
-        "wins": 317,
-        "pickRate": 37.9,
-        "winRate": 56.11
+        "offered": 1625,
+        "picked": 621,
+        "runs": 707,
+        "wins": 379,
+        "pickRate": 38.22,
+        "winRate": 53.61
       },
       "frostbite": {
         "offered": 0,
         "picked": 0,
-        "runs": 157,
-        "wins": 142,
+        "runs": 205,
+        "wins": 177,
         "pickRate": null,
-        "winRate": 90.45
+        "winRate": 86.34
       },
       "fortune": {
         "offered": 286,
@@ -648,26 +707,26 @@
       "debt": {
         "offered": 0,
         "picked": 0,
-        "runs": 113,
-        "wins": 20,
+        "runs": 136,
+        "wins": 27,
         "pickRate": null,
-        "winRate": 17.7
+        "winRate": 19.85
       },
       "scam": {
         "offered": 0,
         "picked": 0,
-        "runs": 61,
-        "wins": 44,
+        "runs": 76,
+        "wins": 57,
         "pickRate": null,
-        "winRate": 72.13
+        "winRate": 75
       },
       "blank": {
         "offered": 0,
         "picked": 0,
-        "runs": 13,
+        "runs": 20,
         "wins": 6,
         "pickRate": null,
-        "winRate": 46.15
+        "winRate": 30
       },
       "cloak": {
         "offered": 814,
@@ -1324,136 +1383,353 @@
         "wins": 89,
         "pickRate": 53.1,
         "winRate": 75.42
+      },
+      "leapSpirit": {
+        "offered": 945,
+        "picked": 31,
+        "runs": 84,
+        "wins": 45,
+        "pickRate": 3.28,
+        "winRate": 53.57
+      },
+      "soulChime": {
+        "offered": 907,
+        "picked": 202,
+        "runs": 296,
+        "wins": 143,
+        "pickRate": 22.27,
+        "winRate": 48.31
+      },
+      "fangRush": {
+        "offered": 612,
+        "picked": 206,
+        "runs": 259,
+        "wins": 122,
+        "pickRate": 33.66,
+        "winRate": 47.1
+      },
+      "leapFang": {
+        "offered": 944,
+        "picked": 29,
+        "runs": 108,
+        "wins": 56,
+        "pickRate": 3.07,
+        "winRate": 51.85
+      },
+      "boneBear": {
+        "offered": 970,
+        "picked": 28,
+        "runs": 500,
+        "wins": 197,
+        "pickRate": 2.89,
+        "winRate": 39.4
+      },
+      "ghostWolf": {
+        "offered": 1017,
+        "picked": 2,
+        "runs": 500,
+        "wins": 197,
+        "pickRate": 0.2,
+        "winRate": 39.4
+      },
+      "rebirth": {
+        "offered": 614,
+        "picked": 105,
+        "runs": 157,
+        "wins": 67,
+        "pickRate": 17.1,
+        "winRate": 42.68
+      },
+      "springRain": {
+        "offered": 1010,
+        "picked": 39,
+        "runs": 113,
+        "wins": 54,
+        "pickRate": 3.86,
+        "winRate": 47.79
+      },
+      "herdGuard": {
+        "offered": 967,
+        "picked": 85,
+        "runs": 187,
+        "wins": 81,
+        "pickRate": 8.79,
+        "winRate": 43.32
+      },
+      "doubleLeap": {
+        "offered": 589,
+        "picked": 116,
+        "runs": 151,
+        "wins": 71,
+        "pickRate": 19.69,
+        "winRate": 47.02
+      },
+      "mistTrail": {
+        "offered": 587,
+        "picked": 105,
+        "runs": 159,
+        "wins": 80,
+        "pickRate": 17.89,
+        "winRate": 50.31
+      },
+      "moonRite": {
+        "offered": 622,
+        "picked": 215,
+        "runs": 266,
+        "wins": 115,
+        "pickRate": 34.57,
+        "winRate": 43.23
+      },
+      "nightHunt": {
+        "offered": 590,
+        "picked": 128,
+        "runs": 184,
+        "wins": 74,
+        "pickRate": 21.69,
+        "winRate": 40.22
+      },
+      "rakingClaw": {
+        "offered": 932,
+        "picked": 29,
+        "runs": 500,
+        "wins": 197,
+        "pickRate": 3.11,
+        "winRate": 39.4
+      },
+      "echoAltar": {
+        "offered": 334,
+        "picked": 203,
+        "runs": 224,
+        "wins": 101,
+        "pickRate": 60.78,
+        "winRate": 45.09
+      },
+      "greenTide": {
+        "offered": 614,
+        "picked": 311,
+        "runs": 289,
+        "wins": 133,
+        "pickRate": 50.65,
+        "winRate": 46.02
+      },
+      "lastChorus": {
+        "offered": 330,
+        "picked": 153,
+        "runs": 176,
+        "wins": 68,
+        "pickRate": 46.36,
+        "winRate": 38.64
+      },
+      "ashBird": {
+        "offered": 609,
+        "picked": 311,
+        "runs": 319,
+        "wins": 149,
+        "pickRate": 51.07,
+        "winRate": 46.71
+      },
+      "packLeader": {
+        "offered": 348,
+        "picked": 178,
+        "runs": 194,
+        "wins": 86,
+        "pickRate": 51.15,
+        "winRate": 44.33
+      },
+      "soulHorn": {
+        "offered": 608,
+        "picked": 297,
+        "runs": 276,
+        "wins": 135,
+        "pickRate": 48.85,
+        "winRate": 48.91
+      },
+      "deathChoir": {
+        "offered": 304,
+        "picked": 166,
+        "runs": 177,
+        "wins": 84,
+        "pickRate": 54.61,
+        "winRate": 47.46
+      },
+      "feastSpirit": {
+        "offered": 583,
+        "picked": 293,
+        "runs": 319,
+        "wins": 154,
+        "pickRate": 50.26,
+        "winRate": 48.28
+      },
+      "spiritRecall": {
+        "offered": 318,
+        "picked": 101,
+        "runs": 131,
+        "wins": 69,
+        "pickRate": 31.76,
+        "winRate": 52.67
+      },
+      "tripleToll": {
+        "offered": 271,
+        "picked": 184,
+        "runs": 168,
+        "wins": 73,
+        "pickRate": 67.9,
+        "winRate": 43.45
+      },
+      "ashNest": {
+        "offered": 315,
+        "picked": 131,
+        "runs": 159,
+        "wins": 77,
+        "pickRate": 41.59,
+        "winRate": 48.43
+      },
+      "falseDeath": {
+        "offered": 606,
+        "picked": 137,
+        "runs": 195,
+        "wins": 94,
+        "pickRate": 22.61,
+        "winRate": 48.21
+      },
+      "wildCall": {
+        "offered": 341,
+        "picked": 200,
+        "runs": 219,
+        "wins": 110,
+        "pickRate": 58.65,
+        "winRate": 50.23
       }
     },
     "bosses": {
       "keeperVoid": {
-        "fights": 599,
-        "kills": 74
+        "fights": 772,
+        "kills": 76
       },
       "conductor": {
-        "fights": 382,
-        "kills": 24
+        "fights": 496,
+        "kills": 27
       },
       "lich": {
-        "fights": 278,
-        "kills": 22
+        "fights": 342,
+        "kills": 31
       },
       "queenBee": {
-        "fights": 498,
+        "fights": 646,
         "kills": 18
       },
       "oracle": {
-        "fights": 320,
-        "kills": 15
+        "fights": 402,
+        "kills": 21
       },
       "corsair": {
-        "fights": 587,
-        "kills": 56
+        "fights": 758,
+        "kills": 57
       },
       "baron": {
-        "fights": 325,
-        "kills": 24
+        "fights": 426,
+        "kills": 30
       },
       "winterStag": {
-        "fights": 285,
-        "kills": 7
+        "fights": 355,
+        "kills": 11
       },
       "midnight": {
-        "fights": 380,
-        "kills": 11
+        "fights": 491,
+        "kills": 12
       }
     },
     "potions": {
       "granite": 120,
-      "fire": 2542,
-      "mana": 474,
-      "divine": 453,
-      "catalysis": 470,
-      "frost": 438,
-      "frailty": 553,
-      "double": 441,
-      "reforge": 482,
-      "thunder": 457,
-      "stones": 519,
-      "focus": 490,
-      "recovery": 510,
-      "gild": 494,
-      "tinder": 517,
-      "rage": 508,
-      "discover": 448,
-      "growth": 516,
-      "inertia": 443,
-      "spikes": 431,
-      "purity": 489,
-      "shockwave": 464,
-      "aegis": 450,
-      "poison": 566,
-      "life": 388,
+      "fire": 3203,
+      "mana": 613,
+      "divine": 584,
+      "catalysis": 608,
+      "frost": 566,
+      "frailty": 714,
+      "double": 583,
+      "reforge": 622,
+      "thunder": 587,
+      "stones": 677,
+      "focus": 637,
+      "recovery": 671,
+      "gild": 640,
+      "tinder": 671,
+      "rage": 665,
+      "discover": 584,
+      "growth": 667,
+      "inertia": 568,
+      "spikes": 557,
+      "purity": 647,
+      "shockwave": 603,
+      "aegis": 595,
+      "poison": 721,
+      "life": 517,
       "continuum": 130,
       "rubyWine": 152,
-      "oil": 122
+      "oil": 122,
+      "rivender": 154
     },
     "relics": {
       "goblet": 448,
-      "quill": 418,
-      "compass": 440,
+      "quill": 550,
+      "compass": 563,
       "spores": 242,
-      "sun": 415,
-      "die": 331,
-      "mirror": 431,
-      "feather": 384,
-      "buckler": 379,
+      "sun": 529,
+      "die": 411,
+      "mirror": 556,
+      "feather": 493,
+      "buckler": 490,
       "mintPress": 167,
-      "leaf": 397,
-      "bottleRack": 422,
-      "bell": 429,
-      "thorn": 440,
-      "boots": 388,
-      "salt": 426,
-      "ruby": 444,
-      "coin": 305,
+      "leaf": 520,
+      "bottleRack": 537,
+      "bell": 548,
+      "thorn": 554,
+      "boots": 490,
+      "salt": 538,
+      "ruby": 564,
+      "coin": 380,
       "stamp": 256,
-      "anvil": 476,
-      "fang": 458,
-      "torch": 482,
-      "match": 457,
-      "bone": 278,
-      "anchor": 386,
-      "magpie": 431,
-      "quartz": 405,
-      "rose": 393,
-      "clover": 264,
-      "pillow": 310,
-      "purse": 307,
-      "key": 402,
-      "moon": 432,
+      "anvil": 609,
+      "fang": 573,
+      "torch": 622,
+      "match": 584,
+      "bone": 342,
+      "anchor": 502,
+      "magpie": 546,
+      "quartz": 524,
+      "rose": 494,
+      "clover": 340,
+      "pillow": 394,
+      "purse": 390,
+      "key": 505,
+      "moon": 554,
       "trinity": 68,
-      "ring": 425,
+      "ring": 543,
       "metronome": 224,
-      "blankSeal": 27,
-      "needle": 430,
-      "drum": 418,
+      "blankSeal": 35,
+      "needle": 558,
+      "drum": 543,
       "masonry": 15,
-      "pin": 449,
-      "idol": 437,
+      "pin": 566,
+      "idol": 555,
       "keep": 18,
-      "coal": 409,
-      "ratchet": 374,
-      "kettle": 422,
-      "buckle": 393,
-      "lens": 448,
-      "bloodOath": 38,
-      "flute": 312,
-      "brokenClock": 34,
+      "coal": 532,
+      "ratchet": 496,
+      "kettle": 533,
+      "buckle": 490,
+      "lens": 586,
+      "bloodOath": 51,
+      "flute": 412,
+      "brokenClock": 42,
       "paladin": 45,
-      "sunDebt": 20,
-      "rainCrown": 28,
+      "sunDebt": 26,
+      "rainCrown": 35,
       "sundial": 66,
       "glassBell": 20,
-      "frozenHeart": 22,
-      "ironLung": 38,
-      "ironVeil": 20,
+      "frozenHeart": 27,
+      "ironLung": 49,
+      "ironVeil": 25,
       "porcupine": 61,
       "hourglass": 439,
       "incinerator": 182,
@@ -1470,107 +1746,114 @@
       "satellite": 126,
       "carrierDock": 38,
       "dynamo": 15,
-      "generator": 3
+      "generator": 3,
+      "soulLantern": 437,
+      "howlStone": 480,
+      "forestCrown": 264,
+      "moonTotem": 127,
+      "greenCollar": 109,
+      "emberPlume": 20,
+      "boneWhistle": 106
     },
     "events": {
-      "menu": 372,
-      "coins": 360,
-      "press": 265,
-      "transmute": 231,
-      "cake": 168,
-      "firebird": 82,
-      "compass": 160,
-      "coupon": 362,
-      "contract": 223,
-      "quill": 235,
-      "portal": 173,
-      "moon": 163,
-      "obelisk": 171,
-      "ice": 175,
-      "trapdoor": 448,
-      "stewPot": 380,
-      "brewer": 407,
-      "mirrorHall": 217,
-      "drone": 202,
-      "gladiator": 398,
-      "wheel": 395,
-      "banquet": 382,
-      "exchange": 227,
-      "barter": 345,
-      "chat": 367,
-      "fortune": 164,
-      "blacksmith": 218,
-      "library": 210,
-      "frog": 217,
-      "jukebox": 183,
-      "auction": 123,
-      "dealer": 215,
-      "blackMarket": 123,
-      "snowglobe": 177,
-      "echo": 187,
-      "altar": 83,
-      "sub": 157,
-      "forgeFire": 139,
-      "cathedral": 125,
-      "magnet": 230,
-      "puppet": 217,
-      "pawn": 166,
-      "salvage": 219,
-      "duet": 69,
-      "quartz": 147
+      "menu": 469,
+      "coins": 456,
+      "press": 346,
+      "transmute": 307,
+      "cake": 218,
+      "firebird": 106,
+      "compass": 201,
+      "coupon": 455,
+      "contract": 298,
+      "quill": 318,
+      "portal": 218,
+      "moon": 209,
+      "obelisk": 225,
+      "ice": 225,
+      "trapdoor": 568,
+      "stewPot": 480,
+      "brewer": 513,
+      "mirrorHall": 275,
+      "drone": 269,
+      "gladiator": 501,
+      "wheel": 496,
+      "banquet": 483,
+      "exchange": 290,
+      "barter": 432,
+      "chat": 466,
+      "fortune": 207,
+      "blacksmith": 286,
+      "library": 279,
+      "frog": 278,
+      "jukebox": 243,
+      "auction": 166,
+      "dealer": 287,
+      "blackMarket": 172,
+      "snowglobe": 219,
+      "echo": 234,
+      "altar": 111,
+      "sub": 206,
+      "forgeFire": 193,
+      "cathedral": 154,
+      "magnet": 304,
+      "puppet": 274,
+      "pawn": 213,
+      "salvage": 292,
+      "duet": 98,
+      "quartz": 202
     },
     "enemies": {
-      "rat": 1066,
-      "duelist": 1013,
-      "bodyguard": 1135,
-      "shaman": 1135,
-      "bouncer": 1137,
-      "goblin": 1118,
-      "keeperVoid": 599,
-      "saw": 915,
-      "bastion": 785,
-      "welder": 785,
-      "bombardier": 916,
-      "engineer": 676,
-      "gear": 916,
-      "conductor": 382,
-      "snowdrift": 626,
-      "revenant": 579,
-      "witch": 692,
-      "wisp": 374,
-      "icicle": 700,
-      "yeti": 630,
-      "mammoth": 612,
-      "cantor": 612,
-      "lich": 278,
-      "brewer": 1009,
-      "boar": 1002,
-      "mimic": 993,
-      "beetle": 789,
-      "imp": 1007,
-      "queenBee": 498,
-      "magnet": 931,
-      "automaton": 876,
-      "drone": 865,
-      "bomb": 917,
-      "mirrorGolem": 634,
-      "siege": 700,
-      "smith": 883,
-      "risen": 687,
-      "dragon": 634,
-      "frostFox": 401,
-      "oracle": 320,
-      "barrel": 1003,
-      "ghost": 717,
-      "corsair": 587,
-      "pickpocket": 434,
-      "slime": 1028,
-      "spider": 835,
-      "baron": 325,
-      "raven": 681,
-      "wolf": 711,
-      "winterStag": 285,
-      "midnight": 380
+      "rat": 1346,
+      "duelist": 1312,
+      "bodyguard": 1435,
+      "shaman": 1435,
+      "bouncer": 1493,
+      "goblin": 1409,
+      "keeperVoid": 772,
+      "saw": 1218,
+      "bastion": 1044,
+      "welder": 1044,
+      "bombardier": 1216,
+      "engineer": 880,
+      "gear": 1210,
+      "conductor": 496,
+      "snowdrift": 813,
+      "revenant": 714,
+      "witch": 903,
+      "wisp": 478,
+      "icicle": 887,
+      "yeti": 787,
+      "mammoth": 771,
+      "cantor": 771,
+      "lich": 342,
+      "brewer": 1276,
+      "boar": 1262,
+      "mimic": 1290,
+      "beetle": 1002,
+      "imp": 1264,
+      "queenBee": 646,
+      "magnet": 1227,
+      "automaton": 1156,
+      "drone": 1138,
+      "bomb": 1219,
+      "mirrorGolem": 827,
+      "siege": 928,
+      "smith": 1178,
+      "risen": 892,
+      "dragon": 771,
+      "frostFox": 516,
+      "oracle": 402,
+      "barrel": 1272,
+      "ghost": 928,
+      "corsair": 758,
+      "pickpocket": 548,
+      "slime": 1296,
+      "spider": 1123,
+      "baron": 426,
+      "raven": 897,
+      "wolf": 927,
+      "winterStag": 355,
+      "midnight": 491
     }
   },
   "holdout": {
@@ -1817,23 +2100,76 @@
         },
         "avgFloor": "28.25",
         "winrate": "41.20%"
+      },
+      "pack": {
+        "runs": 500,
+        "wins": 208,
+        "fights": 9321,
+        "actions": 183233,
+        "deathAct": [
+          2,
+          168,
+          122
+        ],
+        "bossLoss": [
+          0,
+          20,
+          20
+        ],
+        "floor": 17784,
+        "causes": {
+          "baron": 11,
+          "witch": 8,
+          "smith": 16,
+          "mammoth": 10,
+          "icicle": 5,
+          "magnet": 12,
+          "midnight": 2,
+          "conductor": 7,
+          "oracle": 13,
+          "bastion": 9,
+          "spider": 7,
+          "automaton": 12,
+          "ghost": 9,
+          "siege": 38,
+          "yeti": 20,
+          "risen": 19,
+          "winterStag": 4,
+          "dragon": 13,
+          "wolf": 11,
+          "mirrorGolem": 15,
+          "revenant": 5,
+          "gear": 10,
+          "bombardier": 4,
+          "drone": 4,
+          "engineer": 11,
+          "bomb": 5,
+          "saw": 5,
+          "lich": 3,
+          "wisp": 1,
+          "beetle": 1,
+          "raven": 1,
+          "goblin": 1
+        },
+        "avgFloor": "35.57",
+        "winrate": "41.60%"
       }
     },
     "total": {
-      "runs": 2000,
-      "wins": 821,
-      "fights": 30985,
-      "actions": 906631,
-      "winrate": "41.05%"
+      "runs": 2500,
+      "wins": 1029,
+      "fights": 40306,
+      "actions": 1089864,
+      "winrate": "41.16%"
     },
     "cards": {
       "lunge": {
-        "offered": 3612,
-        "picked": 190,
-        "runs": 198,
-        "wins": 86,
-        "pickRate": 5.26,
-        "winRate": 43.43
+        "offered": 4647,
+        "picked": 261,
+        "runs": 273,
+        "wins": 118,
+        "pickRate": 5.62,
+        "winRate": 43.22
       },
       "gilt": {
         "offered": 795,
@@ -1892,28 +2228,28 @@
         "winRate": 52.83
       },
       "slice": {
-        "offered": 3555,
-        "picked": 48,
-        "runs": 84,
-        "wins": 38,
+        "offered": 4532,
+        "picked": 61,
+        "runs": 105,
+        "wins": 44,
         "pickRate": 1.35,
-        "winRate": 45.24
+        "winRate": 41.9
       },
       "charm": {
-        "offered": 1160,
-        "picked": 1058,
-        "runs": 888,
-        "wins": 597,
-        "pickRate": 91.21,
-        "winRate": 67.23
+        "offered": 1451,
+        "picked": 1334,
+        "runs": 1127,
+        "wins": 765,
+        "pickRate": 91.94,
+        "winRate": 67.88
       },
       "shout": {
-        "offered": 3336,
-        "picked": 40,
-        "runs": 79,
-        "wins": 33,
-        "pickRate": 1.2,
-        "winRate": 41.77
+        "offered": 4323,
+        "picked": 53,
+        "runs": 105,
+        "wins": 45,
+        "pickRate": 1.23,
+        "winRate": 42.86
       },
       "slam": {
         "offered": 375,
@@ -1964,44 +2300,44 @@
         "winRate": 50
       },
       "raffle": {
-        "offered": 1768,
-        "picked": 386,
-        "runs": 516,
-        "wins": 297,
-        "pickRate": 21.83,
-        "winRate": 57.56
+        "offered": 2355,
+        "picked": 488,
+        "runs": 668,
+        "wins": 376,
+        "pickRate": 20.72,
+        "winRate": 56.29
       },
       "read": {
-        "offered": 3457,
-        "picked": 35,
-        "runs": 69,
-        "wins": 41,
-        "pickRate": 1.01,
-        "winRate": 59.42
+        "offered": 4428,
+        "picked": 44,
+        "runs": 87,
+        "wins": 53,
+        "pickRate": 0.99,
+        "winRate": 60.92
       },
       "dagger": {
-        "offered": 3584,
-        "picked": 15,
-        "runs": 51,
-        "wins": 27,
-        "pickRate": 0.42,
-        "winRate": 52.94
+        "offered": 4608,
+        "picked": 17,
+        "runs": 64,
+        "wins": 35,
+        "pickRate": 0.37,
+        "winRate": 54.69
       },
       "mantle": {
-        "offered": 1799,
-        "picked": 349,
-        "runs": 450,
-        "wins": 246,
-        "pickRate": 19.4,
-        "winRate": 54.67
+        "offered": 2414,
+        "picked": 455,
+        "runs": 594,
+        "wins": 310,
+        "pickRate": 18.85,
+        "winRate": 52.19
       },
       "tongs": {
-        "offered": 1866,
-        "picked": 327,
-        "runs": 453,
-        "wins": 252,
-        "pickRate": 17.52,
-        "winRate": 55.63
+        "offered": 2460,
+        "picked": 444,
+        "runs": 611,
+        "wins": 320,
+        "pickRate": 18.05,
+        "winRate": 52.37
       },
       "buttress": {
         "offered": 404,
@@ -2020,12 +2356,12 @@
         "winRate": 68.87
       },
       "haymaker": {
-        "offered": 3459,
-        "picked": 42,
-        "runs": 67,
-        "wins": 30,
-        "pickRate": 1.21,
-        "winRate": 44.78
+        "offered": 4447,
+        "picked": 53,
+        "runs": 86,
+        "wins": 38,
+        "pickRate": 1.19,
+        "winRate": 44.19
       },
       "aureole": {
         "offered": 367,
@@ -2038,18 +2374,18 @@
       "strike": {
         "offered": 0,
         "picked": 0,
-        "runs": 1953,
-        "wins": 782,
+        "runs": 2433,
+        "wins": 976,
         "pickRate": null,
-        "winRate": 40.04
+        "winRate": 40.12
       },
       "guard": {
         "offered": 0,
         "picked": 0,
-        "runs": 1994,
-        "wins": 815,
+        "runs": 2489,
+        "wins": 1019,
         "pickRate": null,
-        "winRate": 40.87
+        "winRate": 40.94
       },
       "toast": {
         "offered": 0,
@@ -2068,12 +2404,12 @@
         "winRate": 42.4
       },
       "parry": {
-        "offered": 3425,
-        "picked": 190,
-        "runs": 207,
-        "wins": 103,
-        "pickRate": 5.55,
-        "winRate": 49.76
+        "offered": 4346,
+        "picked": 253,
+        "runs": 277,
+        "wins": 131,
+        "pickRate": 5.82,
+        "winRate": 47.29
       },
       "flare": {
         "offered": 858,
@@ -2092,12 +2428,12 @@
         "winRate": 65.22
       },
       "sprint": {
-        "offered": 1778,
-        "picked": 1645,
-        "runs": 1278,
-        "wins": 732,
-        "pickRate": 92.52,
-        "winRate": 57.28
+        "offered": 2388,
+        "picked": 2220,
+        "runs": 1670,
+        "wins": 927,
+        "pickRate": 92.96,
+        "winRate": 55.51
       },
       "bubble": {
         "offered": 399,
@@ -2108,20 +2444,20 @@
         "winRate": 57.64
       },
       "supper": {
-        "offered": 1903,
-        "picked": 424,
-        "runs": 521,
-        "wins": 315,
-        "pickRate": 22.28,
-        "winRate": 60.46
+        "offered": 2496,
+        "picked": 543,
+        "runs": 677,
+        "wins": 391,
+        "pickRate": 21.75,
+        "winRate": 57.75
       },
       "allin": {
-        "offered": 2420,
-        "picked": 1392,
-        "runs": 1017,
-        "wins": 559,
-        "pickRate": 57.52,
-        "winRate": 54.97
+        "offered": 3035,
+        "picked": 1731,
+        "runs": 1286,
+        "wins": 683,
+        "pickRate": 57.03,
+        "winRate": 53.11
       },
       "retinue": {
         "offered": 377,
@@ -2156,12 +2492,12 @@
         "winRate": 67.19
       },
       "fervor": {
-        "offered": 1161,
-        "picked": 414,
-        "runs": 477,
-        "wins": 276,
-        "pickRate": 35.66,
-        "winRate": 57.86
+        "offered": 1495,
+        "picked": 540,
+        "runs": 614,
+        "wins": 335,
+        "pickRate": 36.12,
+        "winRate": 54.56
       },
       "hallmark": {
         "offered": 366,
@@ -2198,34 +2534,34 @@
       "frostbite": {
         "offered": 0,
         "picked": 0,
-        "runs": 161,
-        "wins": 142,
+        "runs": 209,
+        "wins": 181,
         "pickRate": null,
-        "winRate": 88.2
+        "winRate": 86.6
       },
       "debt": {
         "offered": 0,
         "picked": 0,
-        "runs": 111,
-        "wins": 16,
+        "runs": 143,
+        "wins": 23,
         "pickRate": null,
-        "winRate": 14.41
+        "winRate": 16.08
       },
       "scam": {
         "offered": 0,
         "picked": 0,
-        "runs": 56,
-        "wins": 32,
+        "runs": 70,
+        "wins": 40,
         "pickRate": null,
         "winRate": 57.14
       },
       "blank": {
         "offered": 0,
         "picked": 0,
-        "runs": 17,
+        "runs": 24,
         "wins": 5,
         "pickRate": null,
-        "winRate": 29.41
+        "winRate": 20.83
       },
       "pendulum": {
         "offered": 782,
@@ -2882,137 +3218,354 @@
         "wins": 95,
         "pickRate": 55.73,
         "winRate": 76.61
+      },
+      "herdGuard": {
+        "offered": 956,
+        "picked": 77,
+        "runs": 172,
+        "wins": 86,
+        "pickRate": 8.05,
+        "winRate": 50
+      },
+      "springRain": {
+        "offered": 939,
+        "picked": 37,
+        "runs": 129,
+        "wins": 72,
+        "pickRate": 3.94,
+        "winRate": 55.81
+      },
+      "wildCall": {
+        "offered": 306,
+        "picked": 176,
+        "runs": 191,
+        "wins": 109,
+        "pickRate": 57.52,
+        "winRate": 57.07
+      },
+      "leapFang": {
+        "offered": 988,
+        "picked": 36,
+        "runs": 114,
+        "wins": 65,
+        "pickRate": 3.64,
+        "winRate": 57.02
+      },
+      "greenTide": {
+        "offered": 583,
+        "picked": 285,
+        "runs": 269,
+        "wins": 136,
+        "pickRate": 48.89,
+        "winRate": 50.56
+      },
+      "soulChime": {
+        "offered": 1000,
+        "picked": 202,
+        "runs": 296,
+        "wins": 147,
+        "pickRate": 20.2,
+        "winRate": 49.66
+      },
+      "ashBird": {
+        "offered": 621,
+        "picked": 329,
+        "runs": 328,
+        "wins": 155,
+        "pickRate": 52.98,
+        "winRate": 47.26
+      },
+      "mistTrail": {
+        "offered": 592,
+        "picked": 114,
+        "runs": 159,
+        "wins": 78,
+        "pickRate": 19.26,
+        "winRate": 49.06
+      },
+      "echoAltar": {
+        "offered": 321,
+        "picked": 185,
+        "runs": 203,
+        "wins": 101,
+        "pickRate": 57.63,
+        "winRate": 49.75
+      },
+      "leapSpirit": {
+        "offered": 975,
+        "picked": 23,
+        "runs": 87,
+        "wins": 49,
+        "pickRate": 2.36,
+        "winRate": 56.32
+      },
+      "boneBear": {
+        "offered": 1006,
+        "picked": 22,
+        "runs": 500,
+        "wins": 208,
+        "pickRate": 2.19,
+        "winRate": 41.6
+      },
+      "ghostWolf": {
+        "offered": 952,
+        "picked": 1,
+        "runs": 499,
+        "wins": 207,
+        "pickRate": 0.11,
+        "winRate": 41.48
+      },
+      "doubleLeap": {
+        "offered": 595,
+        "picked": 91,
+        "runs": 146,
+        "wins": 72,
+        "pickRate": 15.29,
+        "winRate": 49.32
+      },
+      "fangRush": {
+        "offered": 602,
+        "picked": 203,
+        "runs": 254,
+        "wins": 121,
+        "pickRate": 33.72,
+        "winRate": 47.64
+      },
+      "spiritRecall": {
+        "offered": 307,
+        "picked": 93,
+        "runs": 133,
+        "wins": 61,
+        "pickRate": 30.29,
+        "winRate": 45.86
+      },
+      "feastSpirit": {
+        "offered": 619,
+        "picked": 312,
+        "runs": 324,
+        "wins": 163,
+        "pickRate": 50.4,
+        "winRate": 50.31
+      },
+      "lastChorus": {
+        "offered": 355,
+        "picked": 187,
+        "runs": 206,
+        "wins": 90,
+        "pickRate": 52.68,
+        "winRate": 43.69
+      },
+      "ashNest": {
+        "offered": 352,
+        "picked": 136,
+        "runs": 155,
+        "wins": 72,
+        "pickRate": 38.64,
+        "winRate": 46.45
+      },
+      "nightHunt": {
+        "offered": 590,
+        "picked": 135,
+        "runs": 192,
+        "wins": 83,
+        "pickRate": 22.88,
+        "winRate": 43.23
+      },
+      "rakingClaw": {
+        "offered": 996,
+        "picked": 29,
+        "runs": 500,
+        "wins": 208,
+        "pickRate": 2.91,
+        "winRate": 41.6
+      },
+      "packLeader": {
+        "offered": 333,
+        "picked": 175,
+        "runs": 201,
+        "wins": 91,
+        "pickRate": 52.55,
+        "winRate": 45.27
+      },
+      "rebirth": {
+        "offered": 629,
+        "picked": 122,
+        "runs": 173,
+        "wins": 76,
+        "pickRate": 19.4,
+        "winRate": 43.93
+      },
+      "tripleToll": {
+        "offered": 265,
+        "picked": 185,
+        "runs": 169,
+        "wins": 82,
+        "pickRate": 69.81,
+        "winRate": 48.52
+      },
+      "moonRite": {
+        "offered": 568,
+        "picked": 185,
+        "runs": 233,
+        "wins": 115,
+        "pickRate": 32.57,
+        "winRate": 49.36
+      },
+      "deathChoir": {
+        "offered": 333,
+        "picked": 167,
+        "runs": 187,
+        "wins": 95,
+        "pickRate": 50.15,
+        "winRate": 50.8
+      },
+      "soulHorn": {
+        "offered": 656,
+        "picked": 337,
+        "runs": 310,
+        "wins": 147,
+        "pickRate": 51.37,
+        "winRate": 47.42
+      },
+      "falseDeath": {
+        "offered": 581,
+        "picked": 129,
+        "runs": 186,
+        "wins": 93,
+        "pickRate": 22.2,
+        "winRate": 50
       }
     },
     "bosses": {
       "keeperVoid": {
-        "fights": 494,
+        "fights": 643,
         "kills": 55
       },
       "queenBee": {
-        "fights": 541,
+        "fights": 705,
         "kills": 29
       },
       "baron": {
-        "fights": 379,
-        "kills": 29
+        "fights": 506,
+        "kills": 40
       },
       "corsair": {
-        "fights": 630,
+        "fights": 815,
         "kills": 42
       },
       "lich": {
-        "fights": 267,
-        "kills": 18
+        "fights": 337,
+        "kills": 21
       },
       "winterStag": {
-        "fights": 317,
-        "kills": 16
+        "fights": 390,
+        "kills": 20
       },
       "midnight": {
-        "fights": 364,
-        "kills": 6
+        "fights": 489,
+        "kills": 8
       },
       "conductor": {
-        "fights": 309,
-        "kills": 14
+        "fights": 407,
+        "kills": 21
       },
       "oracle": {
-        "fights": 284,
-        "kills": 13
+        "fights": 369,
+        "kills": 26
       }
     },
     "potions": {
-      "reforge": 404,
-      "fire": 2491,
-      "frailty": 454,
-      "stones": 518,
-      "spikes": 409,
-      "divine": 463,
-      "tinder": 457,
-      "focus": 608,
-      "aegis": 446,
+      "reforge": 545,
+      "fire": 3141,
+      "frailty": 589,
+      "stones": 669,
+      "spikes": 532,
+      "divine": 610,
+      "tinder": 600,
+      "focus": 803,
+      "aegis": 588,
       "granite": 123,
-      "gild": 460,
-      "inertia": 424,
-      "recovery": 494,
-      "frost": 494,
-      "double": 451,
-      "thunder": 440,
-      "catalysis": 440,
-      "purity": 505,
-      "poison": 499,
-      "growth": 487,
-      "discover": 524,
-      "life": 384,
-      "mana": 445,
-      "rage": 435,
-      "shockwave": 513,
+      "gild": 604,
+      "inertia": 552,
+      "recovery": 638,
+      "frost": 649,
+      "double": 602,
+      "thunder": 579,
+      "catalysis": 583,
+      "purity": 654,
+      "poison": 650,
+      "growth": 632,
+      "discover": 688,
+      "life": 523,
+      "mana": 592,
+      "rage": 568,
+      "shockwave": 670,
       "continuum": 114,
       "rubyWine": 142,
-      "oil": 122
+      "oil": 122,
+      "rivender": 143
     },
     "relics": {
       "goblet": 459,
-      "salt": 436,
-      "needle": 417,
+      "salt": 557,
+      "needle": 531,
       "spores": 235,
-      "quartz": 423,
+      "quartz": 551,
       "metronome": 230,
-      "anvil": 409,
-      "idol": 440,
-      "kettle": 392,
-      "ring": 377,
-      "magpie": 424,
+      "anvil": 524,
+      "idol": 557,
+      "kettle": 510,
+      "ring": 502,
+      "magpie": 547,
       "porcupine": 69,
-      "coal": 432,
-      "sun": 410,
-      "mirror": 430,
-      "compass": 455,
+      "coal": 546,
+      "sun": 552,
+      "mirror": 551,
+      "compass": 588,
       "mintPress": 158,
-      "ruby": 400,
-      "anchor": 423,
-      "buckle": 407,
-      "quill": 407,
-      "torch": 485,
-      "purse": 271,
-      "ratchet": 412,
-      "rose": 409,
-      "match": 421,
+      "ruby": 535,
+      "anchor": 531,
+      "buckle": 531,
+      "quill": 501,
+      "torch": 623,
+      "purse": 348,
+      "ratchet": 524,
+      "rose": 536,
+      "match": 526,
       "stamp": 285,
-      "clover": 256,
-      "boots": 457,
-      "bell": 455,
-      "key": 433,
-      "ironVeil": 28,
+      "clover": 336,
+      "boots": 595,
+      "bell": 590,
+      "key": 553,
+      "ironVeil": 36,
       "paladin": 67,
-      "thorn": 426,
-      "moon": 452,
-      "leaf": 420,
-      "lens": 414,
-      "fang": 402,
-      "buckler": 447,
-      "bottleRack": 421,
-      "pin": 412,
-      "coin": 300,
-      "feather": 386,
+      "thorn": 563,
+      "moon": 566,
+      "leaf": 529,
+      "lens": 542,
+      "fang": 515,
+      "buckler": 563,
+      "bottleRack": 541,
+      "pin": 542,
+      "coin": 388,
+      "feather": 504,
       "keep": 14,
       "glassBell": 13,
-      "die": 301,
-      "pillow": 255,
-      "bone": 290,
-      "drum": 442,
-      "flute": 299,
-      "ironLung": 35,
+      "die": 388,
+      "pillow": 344,
+      "bone": 348,
+      "drum": 565,
+      "flute": 374,
+      "ironLung": 44,
       "trinity": 65,
-      "blankSeal": 20,
-      "brokenClock": 25,
+      "blankSeal": 25,
+      "brokenClock": 31,
       "sundial": 66,
-      "bloodOath": 18,
+      "bloodOath": 23,
       "masonry": 10,
-      "sunDebt": 13,
-      "frozenHeart": 25,
-      "rainCrown": 14,
+      "sunDebt": 17,
+      "frozenHeart": 31,
+      "rainCrown": 18,
       "hourglass": 455,
       "escapement": 301,
       "sieve": 13,
@@ -3028,116 +3581,123 @@
       "magnetar": 211,
       "satellite": 135,
       "dynamo": 9,
-      "generator": 1
+      "generator": 1,
+      "soulLantern": 453,
+      "howlStone": 481,
+      "moonTotem": 131,
+      "boneWhistle": 125,
+      "greenCollar": 116,
+      "forestCrown": 261,
+      "emberPlume": 19
     },
     "events": {
-      "trapdoor": 363,
-      "chat": 363,
-      "library": 251,
-      "stewPot": 425,
-      "coupon": 442,
-      "dealer": 257,
-      "magnet": 253,
-      "barter": 435,
-      "cake": 205,
-      "echo": 177,
-      "brewer": 412,
-      "gladiator": 362,
-      "quill": 169,
-      "portal": 157,
-      "exchange": 178,
-      "wheel": 356,
-      "salvage": 197,
-      "contract": 240,
-      "altar": 79,
-      "banquet": 452,
-      "menu": 386,
-      "jukebox": 245,
-      "transmute": 182,
-      "press": 239,
-      "compass": 184,
-      "ice": 170,
-      "frog": 214,
-      "sub": 174,
-      "pawn": 166,
-      "mirrorHall": 209,
-      "coins": 385,
-      "auction": 98,
-      "fortune": 204,
-      "snowglobe": 184,
-      "puppet": 157,
-      "obelisk": 160,
-      "forgeFire": 153,
-      "firebird": 117,
-      "drone": 223,
-      "blacksmith": 246,
-      "blackMarket": 104,
-      "quartz": 110,
-      "cathedral": 97,
-      "duet": 80,
-      "moon": 200
+      "trapdoor": 459,
+      "chat": 457,
+      "library": 336,
+      "stewPot": 539,
+      "coupon": 561,
+      "dealer": 352,
+      "magnet": 335,
+      "barter": 551,
+      "cake": 265,
+      "echo": 231,
+      "brewer": 521,
+      "gladiator": 461,
+      "quill": 228,
+      "portal": 205,
+      "exchange": 225,
+      "wheel": 452,
+      "salvage": 264,
+      "contract": 319,
+      "altar": 109,
+      "banquet": 575,
+      "menu": 486,
+      "jukebox": 323,
+      "transmute": 243,
+      "press": 314,
+      "compass": 237,
+      "ice": 220,
+      "frog": 270,
+      "sub": 224,
+      "pawn": 217,
+      "mirrorHall": 265,
+      "coins": 489,
+      "auction": 133,
+      "fortune": 258,
+      "snowglobe": 229,
+      "puppet": 204,
+      "obelisk": 211,
+      "forgeFire": 207,
+      "firebird": 152,
+      "drone": 301,
+      "blacksmith": 330,
+      "blackMarket": 139,
+      "quartz": 148,
+      "cathedral": 121,
+      "duet": 107,
+      "moon": 252
     },
     "enemies": {
-      "barrel": 968,
-      "brewer": 1068,
-      "bouncer": 952,
-      "goblin": 954,
-      "boar": 1075,
-      "imp": 1006,
-      "bodyguard": 999,
-      "shaman": 999,
-      "keeperVoid": 494,
-      "smith": 887,
-      "bomb": 867,
-      "magnet": 865,
-      "engineer": 729,
-      "beetle": 779,
-      "duelist": 991,
-      "queenBee": 541,
-      "bombardier": 808,
-      "gear": 891,
-      "siege": 666,
-      "saw": 808,
-      "baron": 379,
-      "corsair": 630,
-      "spider": 907,
-      "mirrorGolem": 672,
-      "drone": 831,
-      "ghost": 709,
-      "wolf": 643,
-      "yeti": 538,
-      "dragon": 620,
-      "frostFox": 361,
-      "mammoth": 593,
-      "cantor": 593,
-      "revenant": 598,
-      "lich": 267,
-      "rat": 959,
-      "slime": 1027,
-      "bastion": 777,
-      "welder": 777,
-      "risen": 591,
-      "witch": 662,
-      "winterStag": 317,
-      "pickpocket": 546,
-      "automaton": 856,
-      "midnight": 364,
-      "wisp": 434,
-      "snowdrift": 616,
-      "icicle": 690,
-      "mimic": 1125,
-      "conductor": 309,
-      "raven": 678,
-      "oracle": 284
+      "barrel": 1216,
+      "brewer": 1353,
+      "bouncer": 1245,
+      "goblin": 1215,
+      "boar": 1350,
+      "imp": 1273,
+      "bodyguard": 1262,
+      "shaman": 1262,
+      "keeperVoid": 643,
+      "smith": 1189,
+      "bomb": 1151,
+      "magnet": 1152,
+      "engineer": 935,
+      "beetle": 989,
+      "duelist": 1290,
+      "queenBee": 705,
+      "bombardier": 1075,
+      "gear": 1174,
+      "siege": 857,
+      "saw": 1088,
+      "baron": 506,
+      "corsair": 815,
+      "spider": 1230,
+      "mirrorGolem": 891,
+      "drone": 1106,
+      "ghost": 933,
+      "wolf": 835,
+      "yeti": 688,
+      "dragon": 780,
+      "frostFox": 475,
+      "mammoth": 781,
+      "cantor": 781,
+      "revenant": 739,
+      "lich": 337,
+      "rat": 1208,
+      "slime": 1301,
+      "bastion": 1048,
+      "welder": 1048,
+      "risen": 778,
+      "witch": 854,
+      "winterStag": 390,
+      "pickpocket": 692,
+      "automaton": 1135,
+      "midnight": 489,
+      "wisp": 563,
+      "snowdrift": 818,
+      "icicle": 905,
+      "mimic": 1464,
+      "conductor": 407,
+      "raven": 887,
+      "oracle": 369
     }
   },
   "secret": {
-    "runs": 800,
-    "reached": 187,
-    "trueWins": 180,
+    "runs": 1000,
+    "reached": 252,
+    "trueWins": 245,
     "regularWins": 5,
-    "actions": 316594,
-    "fights": 10050,
+    "actions": 388301,
+    "fights": 13569,
     "seedOffset": 2000,
     "heroes": {
       "keeper": {
@@ -3167,6 +3727,13 @@
         "trueWins": 54,
         "regularWins": 1,
         "firstTrueSeed": 2003
+      },
+      "pack": {
+        "runs": 200,
+        "reached": 65,
+        "trueWins": 65,
+        "regularWins": 0,
+        "firstTrueSeed": 2001
       }
     }
   }

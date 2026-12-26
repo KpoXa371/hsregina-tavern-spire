@@ -26,7 +26,7 @@ const foe=s=>s.battle.enemies[0]
 const end=s=>act(s,{type:'end'})
 
 test('У каждого архетипа есть свои карты. Все новые версии ★ меняют эффект или цену и разыгрываются',()=>{
-  assert.equal(Object.keys(builds).length,12)
+  assert.equal(Object.keys(builds).length,15)
   assert(Object.keys(CARDS).length>=130)
   assert(Object.values(arsenal).filter(c=>c.hero==='mech').length>=24)
   for(const key of Object.keys(builds))assert(Object.values(arsenal).filter(c=>c.build===key).length>=4,key)
@@ -222,6 +222,7 @@ test('Все новые пассивные предметы действител
     const b=s.battle
     b.draw.push(drawCard('scam'))
     b.energy=20
+    if(s.hero==='pack')observe(cast(s,'ghostWolf'))
     observe(cast(s,'strike',true))
     observe(cast(s,'bubble'))
     observe(cast(s,'flare'))

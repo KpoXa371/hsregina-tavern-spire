@@ -1,6 +1,6 @@
-import {CARDS,RELICS} from './content.mjs'
+import {CARDS,RELICS,HEROES} from './content.mjs'
 import {cardLore as entries,relicLore as legends} from './flavor.mjs'
-export {bossLore} from './flavor.mjs'
+export {bossLore,spiritLore} from './flavor.mjs'
 const expand=(defs,originals)=>Object.freeze(Object.fromEntries(Object.values(defs).map(v=>[v.id,v.lore||originals[v.id]])))
 export const cardLore=expand(CARDS,entries)
 export const relicLore=expand(RELICS,legends)
@@ -54,7 +54,7 @@ function sceneArt(id){
    lamp(114,45)+lamp(206,45)+side+group('translate(320 0)scale(-1 1)',side)+floor+
    barrel(16,96,1.22)+barrel(44,103,.88)+barrel(290,96,1.45)+barrel(317,107,.77)+
    path('M86 98H231L250 108H66Z','#b85b42',dark,2)+path('M66 109H250V115H66Z','#5d2a3b')+
-   repeat(6,i=>path(`M${102+i*19} 102l4-13h12l-3 13Z`,'#332041',hot,.8))
+   repeat(Object.keys(HEROES).length,i=>path(`M${114+i*19} 102l4-13h12l-3 13Z`,'#332041',hot,.8))
  }else if(id==='forge'){
   scene=repeat(9,i=>{const x=i*38,y=i*31%49+27
    return path(`M${x} 117V${y}h19v72l21-12v30Z`,dark)+windows(x+2,y+22,3)+glow(x+9,y,22)+path(`M${x-4} ${y}h27v4h-27Z`,hot)})+

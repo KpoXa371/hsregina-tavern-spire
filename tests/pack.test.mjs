@@ -1,0 +1,191 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {createRun,act,available,canPlay,cardInfo,CARDS,RELICS,HEROES,POTIONS,intent} from '../docs/js/engine.mjs'
+import {spirits,echoFactor,huntPower,leaps,spiritPower} from '../docs/js/pack.mjs'
+import {forecast} from '../docs/js/forecast.mjs'
+import {cardTerms,terms} from '../docs/js/glossary.mjs'
+import {spiritLore,cardLore,relicLore} from '../docs/js/lore.mjs'
+const enter=(relics=[])=>{
+ const s=createRun({hero:'pack',seed:'lantern',date:'2026-12-26',runId:'pack-check'})
+ s.relics.push(...relics)
+ act(s,{type:'node',id:available(s)[0].id})
+ const b=s.battle
+ b.enemies=[{id:'goblin',hp:10000,maxHp:10000,status:{},scale:1,step:0,phase:1,block:0}]
+ b.hand=[];b.energy=40
+ return s
+}
+const equip=(s,id,gold=false)=>s.battle.hand.unshift({id,gold,uid:s.battle.nextUid++})
+const play=(s,id,spirit=0,gold=false)=>{
+ equip(s,id,gold)
+ return act(s,{type:'play',index:0,spirit,target:0})
+}
+const end=s=>act(s,{type:'end'})
+const drink=s=>{s.potions=['rivender'];return act(s,{type:'potion',index:0})}
+const roundTrip=s=>JSON.parse(JSON.stringify(s))
+test('Пятая школа. 27 карт, 3 ветви, персональные предметы и открываемые записи',()=>{
+ assert.equal(HEROES.pack.deck.length,10)
+ const cards=Object.values(CARDS).filter(c=>c.hero==='pack')
+ assert.equal(cards.length,27)
+ assert.equal(new Set(cards.map(c=>c.build)).size,3)
+ for(const c of cards){
+  assert(cardLore[c.id]?.length>16)
+  for(const key of cardTerms(c,'pack'))assert(terms[key]?.example)
+ }
+ const pack=Object.values(RELICS).filter(v=>v.set==='pack')
+ assert.equal(pack.length,7)
+ for(const v of pack)assert(relicLore[v.id].length>12)
+ assert.equal(POTIONS.rivender.hero,'pack')
+ assert.deepEqual(Object.keys(spirits).sort(),Object.keys(spiritLore).sort())
+})
+test('Щит, один перехват, Хрип перед Блоком, прямой урон проходит мимо зверя',()=>{
+ const s=enter(),b=s.battle,wolf=b.pack[0]
+ play(s,'boneBear')
+ b.status.shield=1;b.status.bleed=2
+ const before=s.hp
+ end(s)
+ assert.equal(s.hp,before-2)
+ assert.equal(wolf.hp,spirits.wolf.hp)
+ assert(!b.rattles)
+ b.enemies[0].step=2;b.enemies[0].scale=2
+ const damage=intent(s,0).damage
+ const effects=end(s)
+ assert.equal(effects.filter(e=>e.type==='intercept').length,1)
+ assert.equal(s.hp,before-3-(damage-spirits.wolf.hp-4))
+ assert.equal(b.pack[0].hp,spirits.bear.hp)
+ assert.equal(b.status.packPower,2)
+ assert.equal(b.rattles,1)
+})
+test('Первый Хрип раунда даёт ровно одну вспышку фонаря, повторный Хрип не расходует жизнь',()=>{
+ const s=enter(),b=s.battle
+ play(s,'rebirth')
+ play(s,'echoAltar')
+ play(s,'echoAltar')
+ play(s,'echoAltar')
+ assert.equal(echoFactor(b),3)
+ const fx=play(s,'falseDeath',0,true)
+ assert.equal(fx.filter(f=>f.id==='soulLantern').length,1)
+ assert.equal(b.rattles,6)
+ assert.equal(b.block,4)
+ assert.equal(b.pack[0].reborn,true)
+ assert.equal(b.status.packPower,7)
+ play(s,'soulChime')
+ assert.equal(b.block,4)
+ end(s)
+ play(s,'falseDeath')
+ assert.equal(b.block,4)
+})
+test('Подрыв Феникса и второй удар. Воскрешение сохраняет место, повторно метка не выдаётся',()=>{
+ const s=enter(),b=s.battle
+ play(s,'ashBird')
+ const bird=b.pack[1]
+ b.enemies.push(structuredClone(b.enemies[0]))
+ const fx=play(s,'feastSpirit',1)
+ assert.equal(b.pack[1],bird)
+ assert.equal(bird.hp,1)
+ assert(!bird.reborn)
+ assert(fx.some(e=>e.type==='rebirth'))
+ assert.equal(b.energy,41)
+ assert.equal(b.hand.length,2)
+ for(const e of b.enemies)assert.equal(e.hp,10000-spirits.phoenix.power)
+ play(s,'feastSpirit',1)
+ assert.equal(b.pack.length,1)
+ play(s,'spiritRecall')
+ const gold=b.pack[1]
+ assert(gold.gold&&gold.reborn)
+ assert.equal(gold.hp,spirits.phoenix.hp*2)
+ assert.equal(spiritPower(b,gold),spirits.phoenix.power*2+b.status.packPower)
+})
+test('Прыжки на соседей по цепочке, ограничение кратности, выносливость и атака будущих духов',()=>{
+ const s=enter(),b=s.battle
+ play(s,'packLeader')
+ play(s,'echoAltar')
+ play(s,'leapSpirit')
+ play(s,'boneBear')
+ const [wolf,frog,bear]=b.pack
+ const hp=bear.hp
+ const fx=play(s,'falseDeath',1)
+ assert.equal(fx.find(e=>e.type==='jump').to,bear.sid)
+ assert.equal(bear.hp,hp+4)
+ assert.equal(leaps(bear),2)
+ play(s,'falseDeath',2)
+ assert.equal(leaps(frog),5)
+ assert.equal(b.status.thorns,4)
+ assert.equal(b.rattles,8)
+ assert.equal(b.growth,8)
+ assert.equal(wolf.bonus,0)
+ play(s,'ghostWolf')
+ assert.equal(b.pack[3].hp,spirits.wolf.hp+8)
+ assert.equal(huntPower(b,b.pack[3])-huntPower(b,wolf),8)
+ for(let i=0;i<8;i++)play(s,'deathChoir')
+ assert(b.pack.every(d=>leaps(d)<=8))
+ assert.equal(leaps(bear),8)
+ assert.deepEqual(s,roundTrip(s))
+})
+test('Настойка действует при перехвате и истекает до нового хода. Эхо не сбрасывается',()=>{
+ const s=enter(['moonTotem']),b=s.battle
+ play(s,'echoAltar')
+ play(s,'greenTide')
+ play(s,'ghostWolf')
+ play(s,'boneBear')
+ const fx=drink(s)
+ assert.equal(b.pack.length,4)
+ assert(b.pack.slice(-2).every(d=>d.reborn))
+ assert.equal(echoFactor(b),4)
+ assert(fx.some(e=>e.type==='rattle'&&e.value===4))
+ b.enemies[0].scale=6
+ assert(intent(s,0).damage>=b.pack[0].hp)
+ const next=end(s)
+ assert(next.some(f=>f.type==='rattle'&&f.value===4))
+ assert.equal(echoFactor(b),3)
+})
+test('Выбор цели до оплаты, пустая Стая, повтор с той же жертвой и отсутствие мутаций в прогнозе',()=>{
+ const s=enter(),b=s.battle
+ equip(s,'feastSpirit')
+ const save=roundTrip(s)
+ assert.throws(()=>act(s,{type:'play',index:0,spirit:2}))
+ assert.deepEqual(s,save)
+ b.status.duplicate=1
+ act(s,{type:'play',index:0,spirit:0})
+ assert.equal(b.energy,42)
+ assert.equal(b.rattles,1)
+ equip(s,'falseDeath')
+ assert(!canPlay(s,0))
+ assert.deepEqual(forecast(s,0),[])
+ assert.throws(()=>act(s,{type:'play',index:0}))
+})
+test('Когти, прыгающая атака и засада показывают урон после Силы, Слабости и Уязвимости',()=>{
+ const s=enter(),b=s.battle,e=b.enemies[0]
+ play(s,'leapSpirit')
+ play(s,'falseDeath',1)
+ Object.assign(b.status,{str:4,weak:2})
+ e.status.vuln=2
+ for(const [id,buff] of [['rakingClaw',2*b.rattles],['leapFang',3*b.pack.reduce((n,d)=>n+leaps(d),0)],['nightHunt',b.status.packPower+2*b.pack.length]]){
+  const n=CARDS[id].ops[0][1]
+  const expected=Math.floor((n+buff+4)*.75*1.5)
+  assert.equal(cardInfo(id,s,0).desc,expected+' урона.')
+  assert.equal(play(s,id).find(f=>f.type==='damage').value,expected)
+ }
+})
+test('Добивание Хрипом учитывает выбранного духа, щит и блок при двух живых целях',()=>{
+ const s=enter(),b=s.battle
+ play(s,'ashBird');play(s,'boneBear');play(s,'echoAltar')
+ b.enemies.push({...b.enemies[0],status:{shield:1},block:2,hp:9})
+ equip(s,'falseDeath')
+ const saved=roundTrip(s)
+ const bear=forecast(s,0,-1,null,2),bird=forecast(s,0,-1,null,1)
+ assert.deepEqual(s,saved)
+ assert(!bear[1].lethal&&bird[1].lethal)
+ assert.deepEqual([bird[1].absorbed,bird[1].shield],[2,1])
+ act(s,{type:'play',index:0,spirit:1})
+ assert.equal(b.enemies[1].hp,0)
+ assert(b.pack[1].reborn)
+})
+test('Большая серия Хрипов и перезагрузка сохраняют порядок, Перерождение, Жертву и весь журнал эффектов',()=>{
+ const s=enter(['greenCollar','emberPlume','forestCrown'])
+ play(s,'leapSpirit');play(s,'ashBird');play(s,'echoAltar');play(s,'moonRite')
+ const copy=roundTrip(s)
+ for(const op of [drink,s=>play(s,'deathChoir'),s=>play(s,'lastChorus'),end]){
+  assert.deepEqual(op(s),op(copy))
+  assert.deepEqual(s,copy)
+ }
+})

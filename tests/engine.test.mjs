@@ -135,8 +135,12 @@ test('Срабатывают все реликвии, включая магаз�
     if(id==='ruby')assert.equal(s.hp,HEROES.keeper.hp+10)
     if(id==='anvil')assert.equal(s.deck.filter(c=>c.gold).length,2)
   }
+  const pack=run('pack')
+  pack.relics=ids.filter(id=>RELICS[id].set==='pack')
+  go(pack)
+  check(pack,{type:'end'})
   const s=run()
-  s.relics=ids.slice()
+  s.relics=ids.filter(id=>RELICS[id].set!=='pack')
   s.hp=10
   available(s)[0].type='elite'
   go(s)
@@ -253,6 +257,8 @@ test('Триплет, разряд, самоцветы, магнетизм, пе
       assert.equal(b.status.dex,1)
       assert.ok(bonus>0)
       assert.equal(b.block,block+bonus)
+    }else if(hero==='pack'){
+      assert.equal(b.pack[0].kind,'wolf')
     }else{
       assert.equal(hero,'mech')
       assert.ok(b.drones.some(d=>d.type==='attack'))
@@ -571,7 +577,7 @@ test('Слои Архонта, молния, смена фазы и помеха
   assert.deepEqual(saved,s)
 })
 
-test('Все четыре героя добираются до истинной победы без правок забега',()=>{
+test('Все пять героев добираются до истинной победы без правок забега',()=>{
   assert.deepEqual(Object.keys(secretSeeds).sort(),Object.keys(HEROES).sort())
   for(const [hero,id] of Object.entries(secretSeeds)){
     const seed=createHash('sha256').update('tavern-test-'+id).digest('hex')

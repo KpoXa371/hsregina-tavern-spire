@@ -71,7 +71,7 @@ test('Подпись Telegram обязательна. Подмена полей,
 
 test('Идентификатор и ник берутся только из подписанных данных', async () => {
   const initData = signed()
-  const payload = {initData,p_run:{score:100},p_player_key:'spoof',p_username:'spoof',telegram_id:1}
+  const payload = {initData,p_run:{hero:'pack',score:100},p_player_key:'spoof',p_username:'spoof',telegram_id:1}
   assert.equal((await post(payload)).status,200)
   assert.equal(calls[0].url,'/rest/v1/rpc/submit_telegram_score')
   assert.equal(calls[0].params.p_username,'HSRegina')

@@ -28,7 +28,7 @@ function balloon(name,text,loud=false,detail=''){
  <span class="comic-words" aria-label="${txt(text)}"><span aria-hidden="true">${words(text)}</span></span></div></div>`
 }
 const speakerCaption={
- keeper:'✨',chrono:'❗',alchemist:'💧'
+ keeper:'✨',chrono:'❗',alchemist:'💧',mech:'⚡',pack:'🐾'
 }
 function linePanel(line,i,props){
  const {v,who,boss,prologue,key}=props
@@ -37,10 +37,11 @@ function linePanel(line,i,props){
  const name=mine?HEROES[who].name:rival?ENEMIES[boss].name:'Маскот HSRegina'
  const picture=mine?heroArt(who):rival?enemyArt(boss):''
  const marker=mine?speakerCaption[who]:key.startsWith('after')?'💧':'💢'
+ const forest=mine&&who==='pack'?' comic-pack':''
  const portrait=picture?`<span class="comic-portrait portrait-${lead}">${picture}${emote(marker)}</span>`:mangaPortrait(line.pose)
  const accent=i===0&&!prologue?v.sfx:''
  const token=v.gift&&mine?`<div class="comic-token">${relicArt(HEROES[who].relic)}</div>`:v.item==='crown'&&mine?`<div class="comic-token">${prologueArt(v.item)}</div>`:''
- return `<div class="comic-panel comic-${lead}${line.pose==='positive-finish'?' reclined':''}${rival&&key.startsWith('after')?' faded':''}" style="--panel:${i}">
+ return `<div class="comic-panel comic-${lead}${forest}${line.pose==='positive-finish'?' reclined':''}${rival&&key.startsWith('after')?' faded':''}" style="--panel:${i}">
  <div class="comic-window">${i===0&&!prologue?backdrop(v.art):''}
  <div class="comic-actor">${portrait}${token}</div>
  ${balloon(name,line.text,rival||line.pose==='rage')}

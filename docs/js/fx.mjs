@@ -108,6 +108,15 @@ export function sound(type){
    for(let i=0;i<9;i++)note(1080+Math.random()*2650,.4,.06,'sine',i*.023)
    noise(.2,4200,.29);break
   case 'block':note(638,.38,.16); note(1514,.54,.11);noise(.12,540,.35);break
+  case 'summon':case 'bless':
+   noise(.34,720,.13);note(247,.38,.1,'sine',0,494);note(740,.42,.065,'sine',.085);break
+  case 'rattle':
+   noise(.13,1440,.17);note(146,.28,.14,'triangle',0,82);note(587,.39,.09,'sine',.024);break
+  case 'jump':note(330,.16,.13,'sine',0,988);note(660,.18,.1,'sine',.11);break
+  case 'intercept':noise(.12,820,.2);note(219,.17,.18,'triangle',0,96);break
+  case 'rebirth':noise(.33,950,.2);note(294,.47,.12,'sine',0,588);note(880,.54,.09,'sine',.09);break
+  case 'hunt':noise(.14,950,.17);break
+  case 'depart':break
   case 'gold':case 'relic':note(1174,.22,.11);note(1760,.38,.14,'sine',.084);break
   case 'heal':case 'poison':case 'phase':note(240,.4,.16,'sine',0,730);note(480,.36,.076,'triangle',.1,1460);break
   case 'draw':for(let i=0;i<3;i++) noise(.13,2600,.17,i*.055); break
@@ -170,11 +179,20 @@ export function burst(fx, buzz){
    document.querySelectorAll('[data-relic]').forEach(x=>{if(x.dataset.relic===e.id)x.classList.add('flashed')});continue
   }
   if(k==='draw')continue
-  const dest=e.target==='hero'?'#fighter':'#foe'+Number(e.target)
+  const spirit=e.target==='pack'
+  const dest=spirit?'.spirit-slot[data-spirit="'+e.sid+'"]':e.target==='hero'?'#fighter':'#foe'+Number(e.target)
+  if(spirit){
+   const slot=document.querySelector(dest)
+   if(reduce||!slot)continue
+   slot.classList.add('bfx-arrival')
+   const sprite=slot.querySelector(':scope > svg')
+   sprite?.animate([{opacity:0,translate:'0 18px',scale:.3},{opacity:1,translate:'0 -5px',scale:1.15,offset:.7},
+    {opacity:1,translate:'0 0',scale:1}],{duration:380,delay:e.slot*65,fill:'backwards'})
+  }
   const [x,y]=point(dest)||point('.resolved .counter-item')||point('.prize')||[w*.5,h*.34]
   const t=performance.now()+Math.min(480,(offset[e.target]||0)*105)
   offset[e.target]=(offset[e.target]||0)+1
-  const color=({damage:'#ff8967',block:'#7ee2ff',shield:'#fffac0',heal:'#8bffab',poison:'#b2f457',lightning:'#a8dcff',death:'#fc7154'})[k]||'#ffdb73'
+  const color=({damage:'#ff8967',block:'#7ee2ff',shield:'#fffac0',heal:'#8bffab',poison:'#b2f457',lightning:'#a8dcff',death:'#fc7154',summon:'#54ffda'})[k]||'#ffdb73'
   const big=e.value>=18 || ['death','victory','phase'].includes(k)
   if(k==='damage'||big||k==='lightning'){
    impact=Math.max(impact,big?2:1)

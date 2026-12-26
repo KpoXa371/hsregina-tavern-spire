@@ -305,7 +305,7 @@ test('Автопоходы за всех героев на всех уровня
   }
 })
 test('XV. Каждый герой проходит оба боя III акта без подмены колоды, здоровья и наград',()=>{
-  const paths={keeper:65,chrono:29,alchemist:75,mech:74}
+  const paths={keeper:65,chrono:29,alchemist:75,mech:74,pack:7}
   assert.deepEqual(Object.keys(paths).sort(),Object.keys(HEROES).sort())
   for(const [hero,id] of Object.entries(paths)){
     const s=createRun({runId:'engine-check',seed:'highest-'+id,date:'2026-01-02',hero,ascension:15,unlocks:[hero]})

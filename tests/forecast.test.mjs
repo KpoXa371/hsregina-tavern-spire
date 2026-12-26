@@ -74,7 +74,7 @@ test('Первая фаза босса не помечена добивание�
  b.skip=1
  assert.equal(planFor(s,e).type,'skip')
 })
-test('Предпросмотр совпадает с настоящим розыгрышем всех 146 вариантов карт и всех зелий по двум целям',()=>{
+test('Предпросмотр совпадает с настоящим розыгрышем всех вариантов карт и всех зелий по двум целям',()=>{
  for(const hero of Object.keys(mechanics)){
   const seed=battle(hero)
   seed.battle.enemies.push({...structuredClone(seed.battle.enemies[0]),block:4,status:{vuln:2}})
@@ -85,6 +85,11 @@ test('Предпросмотр совпадает с настоящим розы
    const drink=id.startsWith('potion/')
    for(const gold of drink?[false]:[false,true]){
     const s=structuredClone(seed)
+    // Даже у чужого героя проверяем активацию Хрипа на реальной цели.
+    if(!s.battle.pack&&CARDS[id]?.hero==='pack'){
+     s.potions=['rivender']
+     act(s,{type:'potion',index:0})
+    }
     if(drink)s.potions=[id.slice(7)]
     else equip(s,id,gold)
     const snapshot=structuredClone(s)

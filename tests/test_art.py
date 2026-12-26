@@ -15,7 +15,8 @@ const images = Object.fromEntries(['cellar','forge','citadel','vault'].map(name=
 images['shop/shelf']=art.tavernShelf()
 images['shop/counter']=art.counterArt()
 for (const [fn,catalogue] of [
-  ['heroArt',C.HEROES], ['enemyArt',C.ENEMIES], ['cardArt',C.CARDS],
+  ['heroArt',C.HEROES], ['spiritArt',{wolf:1,frog:1,phoenix:1,bear:1}],
+  ['enemyArt',C.ENEMIES], ['cardArt',C.CARDS],
   ['potionArt',C.POTIONS], ['relicArt',C.RELICS], ['icon',C.STATUS],
   ['nodeArt', {fight:1,elite:1,shop:1,rest:1,event:1,boss:1}]
 ]) {

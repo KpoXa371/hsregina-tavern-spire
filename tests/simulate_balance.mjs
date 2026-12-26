@@ -9,6 +9,8 @@ import assert from 'node:assert/strict'
 // Видит только открытые пути, нынешнюю руку и намерения. Не использует будущий порядок добора.
 const tier={common:2,rare:4,epic:6,legendary:8}
 const quality={
+  ghostWolf:4,ashBird:7,boneBear:5,leapSpirit:4,feastSpirit:7,soulChime:5,echoAltar:7,tripleToll:8,
+  rakingClaw:5,herdGuard:4,wildCall:7,falseDeath:5,soulHorn:7,spiritRecall:6,nightHunt:5,
   magHammer:6,magPlate:6,reverse:6,north:6,windmill:5,fuse:5,discharge:5,lancet:5,pestle:6,carrier:5,capstan:5,flare:5,
   strike:0,guard:0,lunge:5,slice:4,haymaker:4,dagger:3,read:4,shout:4,parry:5,supper:6,sprint:9,raffle:6,tongs:6,mantle:6,fervor:7,charm:9,
   tray:6,warden:7,stew:7,bubble:9,bash:4,twins:6,retinue:3,goldleaf:5,applause:7,feast:8,banner:7,
@@ -33,7 +35,16 @@ function pickAction(s){
     if((enemy.status.poison||0)>=enemy.hp)continue
     for(let i=0;i<plan.hits;i++){if(shield)shield--;else incoming+=plan.damage}
   }
-  const danger=Math.max(0,incoming-b.block)
+  const beasts=b.pack||[],front=beasts[0]
+  const danger=Math.max(0,incoming-b.block-(front?.hp||0))
+  function recipient(id){
+    if(!front)return 0
+    return max(beasts,d=>{
+      if(id==='rebirth')return d.reborn?-100:d.kind==='wolf'?10:d.kind==='bear'?9:5
+      if(id==='doubleLeap')return d===front?10:4
+      return (d.kind==='phoenix'?8*living.length:d.kind==='wolf'?7:d.kind==='bear'?Math.min(10,danger)+2:beasts.length>1?4:0)+d.jumps+(d.reborn?2:0)
+    }).i
+  }
   const critical=danger>=hp*.45||hp<s.maxHp*.28
   const pot=s.potions.findIndex(id=>{
     if(id==='discover'&&b.hand.length===10||id==='reforge'&&!b.hand.length)return false
@@ -55,6 +66,23 @@ function pickAction(s){
     for(const [k,x,y] of info.triplet?[...info.ops,...info.ops]:info.ops){
       const n=c.gold?y:x
       switch(k){
+        case 'callWolf':v+=8+(p.packPower||0);break
+        case 'callBird':v+=12*living.length+(p.packPower||0);break
+        case 'callBear':v+=danger?14:7;break
+        case 'callFrog':v+=beasts.length?5:3;break
+        case 'claw':a+=n+2*b.rattles+str;break
+        case 'packBite':a+=n+str+(p.packPower||0)+2*beasts.length;break
+        case 'leapBite':a+=n+str+3*beasts.reduce((sum,d)=>sum+d.jumps+Number(d.kind==='frog'),0);break
+        case 'rattleEcho':v+=Math.min(n,2-(p.rattleEcho||0))*14;break
+        case 'feign':v+=n*8*(1+(p.rattleEcho||0));break
+        case 'chorus':v+=beasts.length*9;break
+        case 'devour':v+=22;break
+        case 'reborn':v+=beasts.some(d=>!d.reborn)?10:-5;break
+        case 'allReborn':v+=beasts.length*6;break
+        case 'recall':v+=b.lastSpirit?14:5;break
+        case 'mendPack':v+=beasts.length*n;break
+        case 'toll':v+=front?6:0;break
+        case 'packLeader':case 'packHatch':case 'packFury':v+=b.turn<=2?12:5;break
         case 'hit':a+=n+str;break
         case 'pair':a+=2*(n+str);break
         case 'all':a+=n+str;v+=(living.length-1)*(n+str);break
@@ -106,7 +134,11 @@ function pickAction(s){
     if(c.id==='scam'||c.id==='debt')v+=3
     return v/(cost||.65)
   })
-  if(choice.v>0)return {type:'play',index:choice.i,target}
+  if(choice.v>0){
+    const action={type:'play',index:choice.i,target}
+    if(front)action.spirit=recipient(b.hand[choice.i].id)
+    return action
+  }
   return {type:'end'}
 }
 export function decide(s){
@@ -219,6 +251,11 @@ function verify(s){
   if(s.battle){
     const b=s.battle
     assert(b.turn<=120&&b.hand.length<=10&&b.energy>=0&&Number.isFinite(b.energy))
+    if(s.hero==='pack'){
+      assert(b.pack.length<=4&&new Set(b.pack.map(d=>d.sid)).size===b.pack.length)
+      assert(Number.isSafeInteger(b.rattles)&&Number.isSafeInteger(b.growth))
+      for(const d of b.pack)assert(Number.isSafeInteger(d.hp)&&d.hp>0&&d.jumps>=0&&d.jumps<=8)
+    }
     assert(Number.isInteger(b.block)&&b.block>=0)
     for(const v of Object.values(b.status))assert(Number.isFinite(v))
     for(const e of b.enemies){

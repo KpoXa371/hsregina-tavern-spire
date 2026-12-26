@@ -10,7 +10,9 @@ const palettes={
  blue:['#78eef9','#4482d3','#443981'], ice:['#f6ffff','#6aecff','#5580e1'],
  violet:['#efbcff','#a25fe4','#4d388a'], mint:['#d6ffb1','#68ffa4','#1d9877'],
  acid:['#eeff79','#91df48','#21905d'], leaf:['#77de96','#278675','#144458'],
- bone:['#fff6ca','#e8c18d','#996669'], black:['#63546c','#3e304e','#231a30']
+ bone:['#fff6ca','#e8c18d','#996669'], black:['#63546c','#3e304e','#231a30'],
+ wisp:['#e7fffb','#59f8d7','#1491a2'], pine:['#49bf8c','#0a695c','#11354c'],
+ smoke:['#f6fff7','#b8c2ca','#495171'], dusk:['#83644a','#4e3541','#251a31']
 }
 let serial=0
 const attrs=' stroke-linecap="round" stroke-linejoin="round"'
@@ -263,10 +265,133 @@ function mech(){
   stars([[15,107,6],[213,214,6],[177,22,6],[59,26,4],[207,84,5]])
 }
 
-export function heroArt(id){return svg(240,300,({keeper,chrono,alchemist,mech}[id]||keeper)())}
+// В центре каждого знака — морда или клюв. Силуэты читаются и в узкой боевой ячейке.
+const wisps='#85ffeb'
+const packFaces={
+ wolf(){
+  return p('M-36 -14 -42 -45 -19 -32 -12 -23 0 -29 14 -23 22 -33 42 -45 35 -13 45 4 35 3 43 20 24 18 26 28 14 25 0 42 -15 25 -25 28 -23 18 -44 20 -35 3 -45 4Z','pine',4)+
+   pair(f('M16 -20 36 -37 29 -15 30 -25Z M8 -4 30 -10 39 -2 23 -4 35 10 16 6Z','wisp')+
+    p('M5 8 20 0 37 15 21 12 23 22 11 19 0 36 -4 14Z','wisp',0)+
+    p('M6 3 26 -3 20 7 11 8Z',ivory,2.4)+l('M15 3H18',glint,2.6))+
+   p('M0 5 14 14 7 26 0 31 -10 25 -14 14Z','mist',2.2)+
+   p('M-9 14 -6 11H6L9 14 4 20H-4Z',ink,1.8)+l('M-5 14H-2',glint,1.4)+
+   f('M0 -25 10 -16 0 2 -10 -16Z','wisp')+jewel(0,-14,6,'sun')
+ },
+ frog(){
+  const leg=p('M18 5Q39 -10 43 6Q47 15 33 25L40 31 27 30 19 38 14 28Z','leaf',3.3)
+  return pair(leg)+p('M-31 13Q-28 -5 0 -7Q28 -5 31 13C33 48 -33 48 -31 13Z','acid',3.2)+
+   e(0,22,18,'bone',2.5,ink,13)+
+   p('M-37 -14Q-41 -39 -23 -40Q-11 -42 -5 -30H5Q11 -42 23 -40Q41 -39 37 -14Q54 0 33 11Q0 25 -33 11Q-54 0 -37 -14Z','acid',3.5)+
+   pair(e(22,-21,14,'sun',3)+e(22,-21,8,ink,0,ink,10)+e(19,-26,4,glint,0)+
+    e(34,-1,5,'hair',0,ink,3.8)+f('M5 -12 10 -9 5 -8Z',ink)+
+    p('M9 10 19 13 14 30 21 36 11 36 7 43 1 36Z','mint',2.8))+
+   p('M-23 -1Q0 6 23 -1Q1 24 -23 -1Z','wine',2.6)+f('M-10 6Q0 2 11 6Q0 14 -10 6Z','red')+jewel(0,-21,6,'mint')
+ },
+ phoenix(){
+  return pair(p('M2 32Q-1 0 14 -13L18 1Q30 -6 43 -37Q53 -9 33 5L43 -1Q43 14 24 18L34 16Q30 25 12 28Z','red',3.3)+
+   f('M10 19Q28 9 39 -12Q34 7 19 14L32 10Z','sun'))+
+   p('M2 45Q-25 16 -9 -6Q-25 -22 -21 -39L-10 -30 -5 -46 5 -33 18 -39 10 -26Q20 -20 13 -7Q28 7 4 27L12 21Z','hair',3.4)+
+   f('M2 35Q-18 17 -6 0L-3 17 9 -4Q14 12 2 35Z','sun')+
+   p('M-8 -8 3 -17 22 -15 12 -9 6 -1Z','sun',2.3)+
+   p('M-15 -25 5 -21 0 -13 -8 -15Z',ivory,2)+e(-4,-19,2.7,'night',0)+
+   f('M-15 -31 -7 -28 -5 -39 6 -26Z',ivory)+jewel(0,14,7,'ruby')
+ },
+ bear(){
+  return pair(e(30,-23,14,'bone',3.6)+e(29,-21,8,'dusk',2.3))+
+   p('M0 -40 9 -33 13 -37 31 -26 39 -10 45 13 37 11 39 27 17 31 0 42 -17 31 -39 27 -37 11 -45 13 -39 -10 -31 -26 -12 -37 -7 -33Z','dusk',3.6)+
+   p('M-35 -13 -17 -28 0 -25 17 -28 35 -13 30 12 19 8 22 23 13 30H-13L-22 23 -19 8 -30 12Z','bone',3.2)+
+   pair(p('M6 -5 29 -13 25 2 15 7 8 5Z',ink,2.4)+l('M13 -1 22 -4',wisps,4.7)+
+    p('M14 13Q26 10 32 19Q22 18 20 31Z','mist',2.3))+
+   e(0,15,16,'mist',2.7,ink,13)+p('M-11 12 -6 8H6L11 12 4 18H-4Z',ink,1.7)+
+   l('M0 17V21M-6 23 0 21 6 23',ink,2)+l('M-6 11H-2',glint,2)+jewel(0,-16,8,'wisp')
+ }
+}
+const spiritBadge=(kind,x=0,y=0,z=1,angle=0)=>at(x,y,z,packFaces[kind](),angle)
+export function spiritArt(kind){return svg(100,100,spiritBadge(kind,50,50))}
+// Рог и фонарь из снаряжения егеря повторяются на его картах и трофеях.
+const hornBell=p('M-13 -23Q-21 16 24 16L26 23Q-38 32 -42 -16Z','bone',3.3)+
+ l('M-31 -8Q-29 12 -9 17',ivory,3)+l('M-34 -8 -29 -5 -25 -11 -20 -10','#99552e',1.8)+p('M-22 4 -11 11 -16 22 -29 14Z','pine',2.4)+
+ p('M-24 0 -17 5 -26 18 -34 11Z M-15 7 -8 10 -13 25 -20 23Z M19 14H27L29 24H19Z','sun',2.3)+
+ at(-28,-20,1,e(0,0,19,'sun',2.8,ink,9)+e(0,0,14,'dusk',2.2,ink,5)+l('M-9 -1 3 -3',ink,2.4),-21)
+const hunterHorn=at(8,3,.83,hornBell,5)
+const soulLamp=p('M-8 -15Q-12 -30 0 -30Q12 -30 8 -15Z','brass',2.5)+e(0,-23,4,'night',1.8)+
+ p('M-22 -8 -9 -20H9L22 -8 16 21 5 24 0 30 -5 24 -16 21Z','brass',3.2)+
+ p('M-17 -10H17L12 17 -12 17Z','pine',2)+
+ f('M0 17Q-14 15 -11 1L-6 6Q-10 -2 -1 -11L1 -2 6 -5Q17 10 0 17Z','wisp')+
+ f('M-1 16Q-7 12 -2 2L0 6 3 2Q7 14 -1 16Z',glint)+
+ p('M-24 -12H24L23 -6H4L0 -2 -4 -6H-23Z M-19 15H19L17 22 0 25 -17 22Z','sun',2.3)+
+ l('M-11 0 -7 4 -11 9M11 0 7 4 11 9',wisps,1.8)+jewel(0,-12,6,'wisp')+jewel(0,21,5,'wisp')
+
+function pack(){
+ const boot=p('M-15 208 -24 245 -19 264 -21 277 -79 277Q-87 261 -58 252L-62 211Z','dusk',3.5)+
+  p('M-15 208 -21 227 -57 237 -68 214Z','wood',3)+
+  p('M-21 234 -22 242 -58 251 -60 243Z M-69 222 -19 212 -20 221 -61 231Z','brass',2.3)+
+  p('M-76 261Q-61 248 -48 259L-43 272H-79Z','metal',2.6)+
+  p('M-81 271H-20L-18 280H-82Z','night',2.6)+l('M-68 262 -59 259',glint,2.5)+jewel(-37,241,7,'wisp')
+ const face=
+  p('M87 52 132 29 155 45 150 86 135 106 108 105 85 81Z','skin',3.3)+
+  f('M90 66 117 54 145 56 151 66 157 45 131 30 88 47Z','#6e2a3999')+
+  p('M82 44 131 29 153 38 151 58 142 47 127 43 118 51 115 46 99 59 100 48 92 69 84 68Z','smoke',2.8)+
+  l('M109 59 115 77M132 68 135 76','#b95748',2.6)+
+  eye(111,67,'wisp')+eye(139,65,'wisp',-1)+
+  p('M98 54 119 61 118 63 102 60Z M131 61 147 52 147 57 131 63Z','mist',1.6)+
+  f('M123 67 130 75 124 78 120 76Z','#a54e3f')+
+  p('M89 58 99 68 102 79 112 83 126 78 141 80 150 67 149 92 140 107 141 114 130 111 122 120 109 109 102 112 91 96 87 101 81 76Z','smoke',3)+
+  f('M102 91 115 98 123 113 108 101Z M131 106 137 95 144 87 139 99Z','#526080')+
+  p('M113 85 127 82 139 83Q134 95 113 85Z',ivory,2.1)+f('M119 94 127 92 133 94 127 101Z',ivory)+
+  l('M97 74 97 85 102 90 M114 104 119 107 M139 100 143 96',glint,2.4)
+ // Капюшон с подкладкой, шнур из жильной нити и костяные застёжки.
+ const hood=p('M55 114Q50 77 63 44L79 25 74 14Q131 -5 160 28Q178 46 163 81L173 114 132 127Z','pine',4)+
+  p('M72 99Q66 49 116 27Q155 19 164 62L152 113 123 126Z','night',3.3)+face+
+  p('M65 108Q65 52 112 24Q142 13 158 39Q133 31 116 38Q82 53 89 112Z','pine',3.3)+
+  l('M72 88Q73 48 117 29Q134 24 144 28',gold,3)+
+  f('M63 63 67 42 94 26 86 19 115 15Q80 28 63 63Z','wisp')+
+  p('M115 30 128 15 143 26 130 43Z','sun',2.3)+jewel(129,29,8,'wisp')+
+  p('M74 90 81 102 74 125 64 108Z','bone',2.2)+e(73,98,4,'sun',2)
+ return baseShadow+aura(wisps,-15)+
+  // Полы плаща развеваются за ногами, от фонаря падает холодный отсвет.
+  p('M51 111Q27 176 6 230L32 226 19 250 76 234 110 247 164 232 224 248 211 214 233 218Q207 174 180 110Z','pine',4)+
+  p('M64 133 29 214 45 209 36 231 102 213 167 222 208 234 199 192 155 127Z','night',3)+
+  l('M39 163 15 224 40 219 32 239 62 232M184 152 215 210 203 207 215 241 182 231',gold,3.2)+
+  p('M82 162 157 165 181 223 134 231 117 207 101 230 58 215Z','night',3.5)+
+  at(118,0,1,pair(boot))+
+  p('M58 119Q108 84 175 110L157 160 163 188 130 223 114 210 96 222 69 193 84 160Z','dusk',3.6)+
+  p('M78 132 114 148 167 129 156 168 120 208 86 165Z','pine',3.3)+
+  p('M82 114 155 184 167 173 98 110Z','wood',2.6)+
+  p('M73 166 122 173 165 160 166 179 122 190 72 182Z','dusk',3.1)+
+  p('M106 168 139 170 138 189 112 192Z','sun',2.6)+jewel(123,181,9,'wisp')+
+  // Наручи охотника.
+  p('M42 110Q18 115 21 163L46 185 85 168 65 116Z','dusk',3.5)+
+  p('M170 114Q191 122 201 98L227 116 196 161 164 165 151 133Z','pine',3.7)+
+  p('M179 117 193 105 215 130 198 150Z','brass',2.8)+l('M184 115 206 138',ivory,2.4)+
+  // Меховой воротник и оберег на груди.
+  p('M72 78 45 109 50 129 97 136 120 150 171 125 185 99 151 76Z','pine',3.3)+
+  p('M57 88 37 89 45 100 25 113 43 115 33 130 69 124 72 136 98 117 128 141 168 128 186 133 180 121 198 122 185 105 188 94 164 83Z','smoke',3.5)+
+  l('M48 109 60 105 54 119 70 111M168 96 180 109 174 110 181 117',ivory,3.3)+hood+
+  p('M75 110 121 129 161 103 151 127 119 146 84 130Z','pine',3.4)+
+  l('M84 118 118 134 148 118',gold,3)+at(119,134,.94,p('M-15 -4 0 -14 15 -4 0 16Z','sun',2.6)+jewel(0,-1,10,'wisp'))+
+  // Волчонок вскарабкался на мех левого наплечника.
+  halo(40,64,35,'#38f0c1',.21)+
+  p('M27 89Q7 85 10 52L22 63Q18 40 28 36Q21 61 53 62L66 104Z','wisp',2.7)+
+  at(47,76,.8,packFaces.wolf(),-8)+
+  at(47,106,1,pair(e(13,0,10,'wisp',2.7,ink,7)+l('M9 2V5M14 2V6',ink,1.5)))+
+  at(63,162,1.54,hunterHorn,-15)+at(70,182,.68,fist('wood'),-64)+
+  // Рука с руническим фонарём и светляки.
+  l('M196 102Q190 76 206 77Q225 80 210 125',ink,7)+l('M196 102Q190 76 206 77Q225 80 210 125',gold,3.4)+
+  at(202,92,.88,fist('wood'),15)+l('M189 92 201 96M188 100 197 103',gold,2.2)+
+  p('M204 105L210 103 217 115 207 120 201 114Z','sun',2)+
+  halo(205,150,33,'#38ffd9',.23)+at(205,150,1.22,soulLamp,6)+
+  stars([[30,29,6],[59,42,4],[174,21,6],[226,72,5],[224,186,8],[177,180,4],[22,178,5]],wisps)
+}
+export function heroArt(id){return svg(240,300,({keeper,chrono,alchemist,mech,pack}[id]||keeper)())}
 
 // Контурные пиктограммы наследуют цвет интерфейса.
 const signs={
+ pack:'M5 8A2 2 0 1 0 5 12A2 2 0 1 0 5 8ZM9 3A2 2 0 1 0 9 7A2 2 0 1 0 9 3ZM15 3A2 2 0 1 0 15 7A2 2 0 1 0 15 3ZM19 8A2 2 0 1 0 19 12A2 2 0 1 0 19 8ZM6 16Q12 6 18 16C22 23 14 20 12 20S2 23 6 16Z',
+ rattle:'M3 19Q7 17 5 12C2 4 12 0 17 6Q22 11 17 16L20 21L13 18L10 22L8 18ZM9 10V12M15 10V12',
+ reborn:'M8 16Q2 12 4 6L10 10L12 3L14 10L20 6Q22 12 16 16M5 18L12 21L19 18M12 14V21',
+ rattleEcho:'M6 9Q9 12 6 15M10 6Q16 12 10 18M15 3Q24 12 15 21',
+ packPower:'M4 20Q8 9 16 3M10 20Q13 11 20 6M16 20L21 12',
  ice:'M12 2V22M3.3 7 20.7 17M3.3 17 20.7 7M9 4 12 7 15 4M9 20 12 17 15 20M3 11 7 9 7 5M21 13 17 15 17 19M3 13 7 15 7 19M21 11 17 9 17 5',
  collection:'M12 2 16 6 12 10 8 6ZM6 8 10 12 6 16 2 12ZM18 8 22 12 18 16 14 12ZM12 14 16 18 12 22 8 18Z',
  hp:'M12 21C9 18 2 14 2 8A5.4 5.4 0 0 1 12 5A5.4 5.4 0 0 1 22 8C22 14 15 18 12 21Z',
@@ -323,6 +448,7 @@ const signs={
  shield:'M12 2 21 5Q21 17 12 22Q3 17 3 5ZM12 6 13 10 17 11 13 12 12 16 11 12 7 11 11 10Z'
 }
 const aliases={taunt:'shield',stolen:'gold',timer:'clock',mirror:'reroll',magnetism:'energy',frostShell:'shield',bark:'block',rage:'sword',revive:'hp',heart:'hp',lightning:'energy',str:'sword',dex:'evade',armor:'block',storm:'energy',venom:'poison',echo:'reroll',nextFree:'star',nextEnergy:'energy',acid:'potion',attack:'sword',skill:'block',power:'energy',curse:'skull',status:'info',fight:'sword',elite:'skull',boss:'crown',event:'help',rest:'fire',shop:'gold',victory:'trophy',remove:'trash',calendar:'daily',volume:'sound',gem:'relic'}
+Object.assign(aliases,{packLeader:'pack',packWard:'shield',packFury:'packPower',packHatch:'reborn',spiritBrew:'potion',soulNet:'rattle',leaps:'evade'})
 export function icon(key){return '<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" viewBox="0 0 24 24"'+attrs+'>'+l(signs[aliases[key]||key]||signs.star,'currentColor',1.9)+'</svg>'}
 const sword=p('M-6 7V-19L0 -29 6 -19V7Z','metal',2.4)+f('M0 -25 4 -18V6H0Z','#586397')+p('M-3 9H3V22H-3Z','wood',2.2)+p('M-15 3 -6 6H6L15 3 13 12 0 10 -13 12ZM-5 24 0 20 5 24 0 29Z','sun',2)+jewel(0,8,4,'red')
 const skull=p('M-13 19V10Q-24 8 -23 -6Q-22 -25 0 -25Q22 -25 23 -6Q24 8 13 10V19L0 23Z','bone',2.8)+
@@ -938,6 +1064,72 @@ gallery(['blue','#fff295','#352548'],{
  blackout:()=>storm+pair(lightning('M12 -38 7 -9 21 -16 19 14 33 11 29 36'))+pair(at(42,4,.75,flight('sun'),24))+at(0,8,1.05,droneBadge('sun'))
 })
 
+// Духи из того же набора, что и на поле, сохраняют свои метки в лупе и на миниатюрах.
+const clawMarks=repeat(3,i=>at(-22+22*i,0,1,p('M24 -40Q-8 -7 -22 38Q-21 -10 12 -34Z','wisp',2.4)+
+ l('M12 -30Q-3 -18 -11 1',glint,2.1)))
+const trailPrint=p('M-15 15Q-11 0 0 -2Q14 2 17 17Q13 24 0 20Q-19 25 -15 15Z','sun',2.6)+
+ pair(at(19,-4,.79,e(0,0,7,'sun',2.8,ink,10),21)+e(7,-14,6,'sun',2.4,ink,9))
+const huntAntlers=pair(p('M2 14Q23 3 19 -28L25 -16 31 -24 28 -7 33 -9 30 -2 20 1 11 15Z','bone',2.5))
+const altarBase=p('M-35 5 -24 -2H24L35 5 31 16 24 18 29 31H39L42 39H-42L-39 31H-29L-24 18 -31 16Z','metal',3.1)+
+ p('M-33 6H33L30 15H-30Z','night',2.2)+pair(l('M12 9 16 12 20 9 24 12',wisps,2.1))+jewel(0,11,11,'wisp')
+const river=c=>repeat(4,i=>at(0,10+i*8,1-i*.1,p('M-75 7Q-57 -13 -37 -1T3 0T41 -2T75 -5L66 8 51 9 56 13H-64Z',c,2)))
+const groveMushroom=(c='red')=>p('M-7 0H7Q9 10 14 17Q14 25 0 25T-14 17Q-9 10 -7 0Z','bone',2.3)+
+ p('M-25 3Q-24 -20 0 -24Q24 -21 25 3Q0 10 -25 3Z',c,2.4)+
+ e(1,-15,6,ivory,0)+e(-14,-4,4,ivory,0)+e(14,-4,4,ivory,0)
+Object.assign(trophies,{
+ soulLantern:soulLamp,
+ boneWhistle:at(0,0,1,p('M-7 24 -9 -12Q-19 -16 -12 -24Q-6 -29 0 -22Q8 -30 14 -21Q18 -13 9 -12L7 24Z','bone',2.8)+
+  p('M-9 12H9V18H-9Z','sun')+e(0,-6,4,'night',2)+e(0,4,3,'night',1.8),37)+stars([[-18,-9,6],[24,3,5]]),
+ greenCollar:e(0,-7,26,'pine',2.9,ink,14)+e(0,-7,21,'night',2.5,ink,8)+
+  p('M-26 -7Q-18 17 26 -6L23 10Q0 25 -23 10Z','pine',2.4)+
+  pair(e(15,9,3,'sun',1.8))+e(0,17,10,'brass',2.2)+jewel(0,17,7,'wisp'),
+ emberPlume:feather('hair')+at(-11,9,.62,fire,11)+stars([[-14,-16,6],[19,12,8]]),
+ howlStone:p('M-18 -14 -1 -26 18 -17 25 5 14 21 -10 26 -23 10Z','metal',3.1)+
+  f('M-20 8 -4 17 15 13 21 5 12 19 -10 23Z','#453052')+
+  at(0,-3,.45,packFaces.wolf())+l('M-10 18H3L8 16',wisps,2.3),
+ forestCrown:at(0,1,.87,huntAntlers)+p('M-24 -7 -12 1 0 -18 13 1 24 -7 20 15Q0 26 -20 15Z','pine',2.6)+
+  l('M-17 11Q0 17 17 11',gold,3)+jewel(0,3,11,'sun')+pair(e(17,5,4,'ruby',1.8)),
+ moonTotem:p('M-14 -14H14L10 21 0 29 -10 21Z','wood',2.7)+
+  at(0,-10,.74,moon,-34)+pair(p('M8 3 23 -4 19 4 25 3 13 14 5 10Z','wisp',2))+jewel(0,9,10,'wisp')
+})
+potionColors.rivender='wisp'
+potionSymbols.rivender=trailPrint
+gallery(['pine','#8bfff8','#181937'],{
+ ghostWolf:()=>at(-26,-6,1.36,moon,-20)+spiritBadge('wolf',7,2,.97,9)+stars([[43,16,6]]),
+ falseDeath:()=>at(-16,-1,1.4,skull,-15)+at(16,6,1.35,feather('wisp'),6)+at(-15,8,.6,iris('wisp')),
+ deathChoir:()=>musicWave(wisps)+spiritBadge('bear',-24,8,.6,-21)+spiritBadge('frog',24,8,.61,20)+spiritBadge('wolf',0,-14,.68),
+ echoAltar:()=>runes('wisp')+at(0,-18,.9,soulLamp)+altarBase+stars([[-27,-14,6],[32,-23,10]]),
+ tripleToll:()=>musicWave(gold)+fan(bell,1.12)+jewel(0,-4,12,'wisp'),
+ soulChime:()=>wings('wisp')+at(0,0,1.4,bell,18)+at(0,3,.45,skull,18)+stars([[-30,29,8],[32,-26,9]]),
+ lastChorus:()=>at(-30,4,1.15,hunterHorn,-20)+at(14,-8,1.09,cap('pine'),19)+at(-7,1,1.1,clawMarks,35)+spiritBadge('wolf',18,-3,.65,14),
+ ashBird:()=>at(0,1,1.28,fire)+pair(at(42,14,.68,feather('hair'),6))+spiritBadge('phoenix',0,1,.96,-9),
+ moonRite:()=>at(0,-6,1,runes('sun',10))+at(4,-3,1.32,moon,-37)+at(4,17,.75,trophies.moonTotem)
+})
+gallery(['leaf','#eaff8e','#11314b'],{
+ leapSpirit:()=>pair(bubble(41,16,11,'wisp')+bubble(53,-10,5,'wisp'))+spiritBadge('frog',0,-3,1,9),
+ rebirth:()=>wings('wisp')+at(0,2,1.42,looseFlame('sun'))+at(0,7,.84,heart('ruby'))+stars([[0,-5,9]]),
+ doubleLeap:()=>l('M-67 13C-44 -50 24 -54 53 -16',wisps,3.8)+spiritBadge('frog',-20,6,.83,-19)+spiritBadge('frog',27,-7,.69,27),
+ ashNest:()=>pair(at(33,-3,1.03,fire,21))+e(0,-6,23,'bone',3,ink,32)+l('M-22 -8 -9 -2 0 -15 10 -4 21 -9',ink,3.1)+
+  jewel(0,4,11,'sun')+p('M-46 6Q0 23 46 6L34 21 41 21 21 36H-21L-41 22 -34 22Z','dusk',3)+
+  pair(l('M-25 34 31 16 42 17 M-12 37 19 29 28 31','#db7850',3))+stars([[-23,13,7],[15,26,6]]),
+ spiritRecall:()=>at(0,0,1.31,radiate('sun'))+at(0,0,1.42,trailPrint,17)+pair(stars([[42,5,8],[32,-21,6]])),
+ springRain:()=>repeat(5,i=>at(-41+22*i,-22,1,l('M1 -17 -7 3',wisps,3)))+
+  at(-15,2,1.25,groveMushroom(),-20)+at(19,15,1,groveMushroom('hair'),25),
+ leapFang:()=>at(31,-4,.8,splash(0,0,1,'mint'))+spiritBadge('frog',-13,-4,.9,12)+pair(at(23,20,.78,trophies.fang,-28)),
+ mistTrail:()=>river('ice')+at(-26,12,.69,trailPrint,-26)+at(-2,-4,.89,trailPrint,27)+at(30,-16,.98,trailPrint,40),
+ greenTide:()=>pair(at(31,-4,.88,splash(0,0,1,'wisp'),22))+spiritBadge('frog',0,-9,.82)+river('wisp')+jewel(0,22,14,'sun')
+})
+gallery(['night','#ffe385','#243657'],{
+ boneBear:()=>pair(at(0,0,1.91,trophies.bone,-8))+spiritBadge('bear',0,0,1.04),
+ rakingClaw:()=>at(3,2,1.4,trailPrint,12)+clawMarks+stars([[-36,20,7],[20,-19,8]]),
+ feastSpirit:()=>pair(at(34,1,.84,trophies.bone,-17))+at(0,0,1.48,soulLamp)+spiritBadge('wolf',0,1,.37),
+ packLeader:()=>at(0,0,1.6,huntAntlers)+spiritBadge('wolf',0,7,.79)+at(0,-20,.98,trophies.forestCrown),
+ wildCall:()=>musicWave(gold)+spiritBadge('bear',-19,-4,.82,-18)+spiritBadge('wolf',21,9,.77,12),
+ nightHunt:()=>at(11,-15,1.21,moon)+at(0,3,.92,storm)+at(-33,-9,.58,gaze(wisps))+at(31,-3,.62,gaze(ivory))+at(0,22,.95,gaze(wisps)),
+ herdGuard:()=>pair(at(28,1,.88,wingShield('wisp')))+at(0,-1,.74,shield('leaf','sun'))+at(0,0,.7,trailPrint),
+ soulHorn:()=>musicWave(wisps)+at(0,0,1.57,hunterHorn,-12)+spiritBadge('wolf',17,-17,.5,20)+stars([[-47,9,9]]),
+ fangRush:()=>at(-19,-8,.89,trophies.fang,20)+at(10,-1,1.27,trophies.fang,17)+at(37,4,.86,trophies.fang,14)+at(-30,5,.79,clawMarks,25)
+})
 const sceneIds=Object.keys(scene)
 const backdrops=[
  ['wine','#ffbd62','#6d2640'],['wood','#ffe98b','#b13d30'],['blue','#7bf9ff','#231856'],['leaf','#b8ff6d','#29253c']

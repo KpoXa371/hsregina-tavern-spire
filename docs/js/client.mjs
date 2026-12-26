@@ -1,7 +1,7 @@
 import {SUPABASE_URL,SUPABASE_ANON_KEY,VERIFY_TELEGRAM} from './config.js'
 import {hasCloud,readCloud,writeCloud} from './cloud.mjs'
 import {remote,summary,moscowDay,daily,record,localTop,playerName} from './records.mjs'
-import {migrateLadder} from './limits.mjs'
+import {heroIds,migrateLadder} from './limits.mjs'
 import {score} from './engine.mjs'
 export {telegram,buzz,nav} from './telegram.mjs'
 export {account,persist,restore,save,start,top,syncLabel,refreshDay,board}
@@ -14,12 +14,13 @@ const key='spire.game.v2.'+(user?'tg.'+user:'guest')
 const randomHex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('')
 const badges={
  trueEnd:'По ту сторону броска',first:'Первый тост',elite:'Не по зубам',clean:'Без царапин',boss:'Этажом выше',
- gold:'Всё блестит',collector:'Полная стойка',daily:'На связи',win:'Топ-1!',trio:'Золотой триплет',squad:'За одним столом',summit:'Выше звёзд',peak:'Вершина Шпиля'
+ gold:'Всё блестит',collector:'Полная стойка',daily:'На связи',win:'Топ-1!',trio:'Золотой триплет',squad:'За одним столом',fellowship:'Пятый стул',summit:'Выше звёзд',peak:'Вершина Шпиля'
 }
 const challenges={
  trueEnd:'Разбить Печать и победить Архонта',first:'Завершить первый поход',elite:'Победить элиту',clean:'Трижды победить без потери здоровья за один забег',
  boss:'Одолеть первого босса',gold:'Закончить забег с пятью золотыми картами',collector:'Собрать десять реликвий за забег',
- daily:'Завершить забег дня',win:'Покорить Шпиль',trio:'Победить тремя разными героями',squad:'Победить всеми четырьмя героями',summit:'Победить на Возвышении V',peak:'Победить на Возвышении XV'
+ daily:'Завершить забег дня',win:'Покорить Шпиль',trio:'Победить тремя разными героями',squad:'Победить четырьмя разными героями',
+ fellowship:'Победить пятью разными героями',summit:'Победить на Возвышении V',peak:'Победить на Возвышении XV'
 }
 const account={
  version:2,revision:0,updatedAt:0,playerKey:randomHex(32),guest:!user,
@@ -134,6 +135,7 @@ async function restore(warn,changed){
 }
 async function start({mode,hero,ascension}){
  if(blocked)throw Object.assign(new Error('Перезагрузите игру для синхронизации.'),{status:409})
+ if(mode==='normal'&&!heroIds.includes(hero))throw Error('Неизвестный герой')
  if(mode==='normal'&&(!Number.isInteger(ascension)||ascension<0||ascension>account.profile.heroAscension[hero]))throw Error('Возвышение пока закрыто')
  const startedAt=Date.now(),date=moscowDay(startedAt)
  if(mode==='daily'){

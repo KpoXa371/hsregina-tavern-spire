@@ -1,5 +1,5 @@
 import {enemyStatuses,newcomers} from './foes.mjs'
-import {engineer,arsenal,equipment,newEffects,brews} from './arsenal.mjs'
+import {ranger,engineer,arsenal,equipment,newEffects,brews} from './arsenal.mjs'
 export {builds} from './arsenal.mjs'
 // Шпиль Таверны · HSRegina
 const index = rows => Object.fromEntries(rows.map(row=>[row.id,row]))
@@ -189,6 +189,7 @@ export const POTIONS=index([
 ].map(([id,name,desc,target=false])=>({id,name,desc,target,hero:'all',rarity:'common'})))
 
 HEROES.mech=engineer
+HEROES.pack=ranger
 Object.assign(STATUS,newEffects)
 Object.assign(CARDS,arsenal)
 Object.assign(RELICS,equipment)

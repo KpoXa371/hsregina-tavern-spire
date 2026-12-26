@@ -29,11 +29,12 @@ test('Каждый день один подарок и одно испытани
    if(id==='spring')assert.equal(a.battle.hand.length,6)
    if(id==='mercury')assert(a.battle.energy>=5)
    if(id==='cauldron')assert.equal(a.potions.length,3)
-   if(id==='engrave')assert.equal(a.deck.filter(c=>c.gold).length,2)
+   if(id==='engrave')assert.deepEqual(a.deck.filter(c=>c.gold).map(c=>c.id),
+    HEROES[a.hero].deck.filter(card=>!['strike','guard'].includes(card)))
   }
   heroes.add(a.hero)
  }
- assert.equal(seen.size,20);assert.equal(heroes.size,4)
+ assert.equal(seen.size,20);assert.deepEqual(heroes,new Set(['keeper','chrono','alchemist','mech','pack']))
 })
 test('Выбор из четырёх аксессуаров сохраняется и не повторяется в одном акте',()=>{
  const seen=new Set()
@@ -66,7 +67,7 @@ test('Выбор из четырёх аксессуаров сохраняетс
 test('Миграция профиля v2, раздельные ступени и награда за Вершину',()=>{
  const p={wins:3,runs:12,ascension:4,achievements:[],cards:[],unlocks:['keeper','chrono'],best:0}
  migrateLadder(p)
- assert.deepEqual(p.heroAscension,{keeper:4,chrono:4,alchemist:0,mech:0})
+ assert.deepEqual(p.heroAscension,{keeper:4,chrono:4,alchemist:0,mech:0,pack:0})
  assert.equal(rank.length,16);assert.equal(trials.length,16)
  assert.equal(look(p,'back'),'classic')
  assert.equal(owned(p,'peak'),false)

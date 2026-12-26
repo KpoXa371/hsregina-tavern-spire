@@ -1,4 +1,4 @@
-import {migrateLadder} from './limits.mjs'
+import {heroIds,migrateLadder} from './limits.mjs'
 export {remote,summary,moscowDay,daily,record,localTop}
 
 export function playerName(user){
@@ -20,7 +20,7 @@ function publicKey(key){
 }
 function validEntry(row){
  return row && typeof row.name==='string' && row.name.length<=100 &&
-  ['keeper','chrono','alchemist','mech'].includes(row.hero) && Number.isSafeInteger(row.floor) &&
+  heroIds.includes(row.hero) && Number.isSafeInteger(row.floor) &&
   row.floor>=0 && row.floor<=47 && Number.isSafeInteger(row.score) && row.score>=0
 }
 function remote({url,key,verify},initData,request=fetch){
@@ -70,7 +70,8 @@ function moscowDay(now=Date.now()){return new Date(now+10800000).toISOString().s
 async function daily(date=moscowDay()){
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(date))
  const dailySeed=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
- return {date,dailySeed,dailyHero:['keeper','chrono','alchemist','mech'][parseInt(dailySeed.slice(0,8),16)%4]}
+ const index=new DataView(bytes).getUint32(0,false)%heroIds.length
+ return {date,dailySeed,dailyHero:heroIds[index]}
 }
 function record(p,run,points){
  migrateLadder(p)
@@ -89,10 +90,12 @@ function record(p,run,points){
   }
  }
  p.cards=[...new Set([...p.cards,...run.deck.map(c=>c.id)])]
+ const winners=heroIds.filter(id=>p.unlocks.includes(id)).length
  const conditions={
    trueEnd:!!run.trueEnding,first:true,elite:t.elites>0,clean:t.perfect>=3,boss:t.bosses>0,
    gold:run.deck.filter(c=>c.gold).length>=5,collector:run.relics.length>=10,daily:run.mode==='daily',
-   win:run.won,trio:p.unlocks.length>=3,squad:p.unlocks.length===4,summit:run.won&&run.ascension>=5,peak:run.won&&run.mode==='normal'&&run.ascension===15
+   win:run.won,trio:winners>=3,squad:winners>=4,fellowship:winners===5,
+   summit:run.won&&run.ascension>=5,peak:run.won&&run.mode==='normal'&&run.ascension===15
  }
  const unlocked=Object.keys(conditions).filter(k=>conditions[k]&&!p.achievements.includes(k))
  p.achievements.push(...unlocked)

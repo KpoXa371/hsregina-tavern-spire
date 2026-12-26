@@ -1,0 +1,54 @@
+/* Пять портретов и боевая линия духов */
+.landing .hero-tabs{gap:clamp(7px,2.7cqw,13px)}
+.landing .hero-tabs button{max-width:15cqw;max-height:15cqw}
+.landing:has([data-a="hero:pack"].active) .hero-details h2{font-size:clamp(15px,4.55cqw,20px)}
+.tabs:has(>button:nth-child(7)){display:flex;flex-wrap:wrap}
+.tabs:has(>button:nth-child(7)) button{flex:1 0 22%;white-space:nowrap;font-size:clamp(10.5px,3cqw,12px);min-height:36px}
+.level-heroes div{min-width:0}
+.level-heroes b{font-size:clamp(10px,2.9cqw,12px)}
+.with-pack .player{flex-basis:clamp(74px,11.8dvh,118px)}
+.with-pack #fighter>svg{height:103%}
+.with-pack .actionbar>div{max-height:clamp(50px,8.5dvh,92px);overflow-y:auto;scrollbar-width:thin}
+.spirit-row{
+ display:grid;grid-template-columns:1.28fr repeat(4,1fr);align-items:center;
+ gap:5px;margin:2px 3.2cqw;flex:0 0 clamp(47px,7.8dvh,73px);min-height:0;
+ background:linear-gradient(90deg,transparent,#0b4139bd 21%,#1d3348a6 78%,transparent);
+ border-image:linear-gradient(90deg,transparent,#72f4d0a6,transparent) 1;border-block:1px solid
+}
+.spirit-stats{color:#93ffe1;display:grid;gap:3px;font-size:clamp(11px,3.2cqw,14px);line-height:1.2}
+.spirit-stats span{display:flex;align-items:center;justify-content:center;gap:4px;color:#ffdf88;font-weight:800}
+.spirit-stats .ico{width:17px;height:17px}
+.spirit-slot{position:relative;align-self:stretch;border-radius:48% 48% 12px 12px;min-width:0;isolation:isolate;
+ background:radial-gradient(closest-side,#86fff63d,#0efad30e 85%,transparent)}
+.spirit-slot:before{content:'';position:absolute;inset:auto 2% 5%;height:24%;border:1.5px solid #6be4c4;box-shadow:0 1px 5px #1fe9b579,inset 0 0 6px #3cf3e7ad;border-radius:50%;background:#10222f;z-index:-1}
+.spirit-slot[data-slot="0"]:before{border-color:#ffda70;box-shadow:0 0 8px #ffc3429e,inset 0 0 7px #daa43796}
+.spirit-slot>svg{position:absolute;inset:-1% 0 auto;height:89%;width:100%;filter:drop-shadow(0 1px 3px #50ebd453);animation:spirit-float 2.8s ease-in-out infinite alternate}
+.spirit-slot:nth-child(odd)>svg{animation-delay:-1.6s}
+.spirit-slot.choose{box-shadow:0 0 0 1px #98faed80 inset}
+.spirit-slot.picked{background:#bd8a2c46;box-shadow:0 0 0 2px #ffda61 inset,0 0 11px #ffcb586b}
+.spirit-slot .beast-hp,.spirit-slot .beast-reborn,.spirit-slot>i{position:absolute;display:flex;align-items:center;padding:1px 4px;gap:2px;font:800 11px/1.1 Inter,sans-serif;background:#170f24ef;border-radius:9px;box-shadow:0 0 0 1px #a0ffeb90}
+.beast-hp{bottom:2px;box-sizing:border-box;left:50%;transform:translateX(-50%);color:#fff}
+.beast-hp .ico{width:10px;height:10px}
+.spirit-slot .beast-reborn{right:1%;top:3%;padding:0;color:#ffcc64;box-shadow:0 0 0 1px #ffdf71,0 0 6px #fe722c}
+.beast-reborn .ico{width:16px;height:16px}
+.spirit-slot>i{left:0;bottom:30%;color:#9dfd9a}
+.spirit-slot>b{position:absolute;top:3%;left:0;color:#ffdf50;text-shadow:0 1px 3px #351537}
+.spirit-blank .ico{width:24px;height:24px;opacity:.64}
+.spirit-slot:disabled:before{border-style:dashed;box-shadow:none}
+.spirit-card{display:flex;align-items:center;gap:14px;background:radial-gradient(ellipse at 12% 50%,#22545a,transparent 70%);padding:10px 0}
+.spirit-card>svg{width:40%;height:118px}
+.spirit-card .stat{margin-right:12px;color:#95ffdf}
+.spirit-card p{margin:5px 0}
+@keyframes spirit-float{to{transform:translateY(-3%) rotate(2deg)}}
+@media(max-height:740px){
+ .with-pack .foe .statuses:empty{display:none}
+ .with-pack .player{flex-basis:68px}
+ .with-pack .self .lifebar{margin-block:4px}
+ .with-pack .actionbar>div{max-height:43px}
+ .with-pack .actionbar small{font-size:11.5px}
+ .with-pack .turnhead{height:29px}
+ .with-pack .hand{height:clamp(108px,19.5dvh,142px)}
+ .with-pack .rowplay{height:45px}
+ .spirit-row{margin-block:1px}
+}
+@media(prefers-reduced-motion:reduce){.spirit-slot>svg{animation:none}}

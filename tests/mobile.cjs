@@ -70,9 +70,7 @@ async function run(){
    if(!intro)await p.locator('[data-a="skip"]').click()
    return p
   }
-  const p=await open(390,844,true,true)
-  const get=cmd=>p.locator('[data-a="'+cmd+'"]').first()
-  const click=async cmd=>{await get(cmd).tap()}
+  let p
   const snap=async(name,page=p)=>{
    await page.waitForTimeout(360)
    await checkMascot(page,name)
@@ -85,6 +83,15 @@ async function run(){
    if(check.clipped.length)failures.push(name+' horizontal overflow')
    await page.screenshot({path:out+'/'+name+'.png'})
   }
+  await require('./pack.cjs')(open,snap)
+  if(process.argv.includes('--pack-only')){
+   assert.deepEqual(failures,[])
+   console.log('Pack combat, touch controls and codex passed')
+   return
+  }
+  p=await open(390,844,true,true)
+  const get=cmd=>p.locator('[data-a="'+cmd+'"]').first()
+  const click=async cmd=>{await get(cmd).tap()}
   await require('./v3.cjs')(open,snap)
   await require('./travel.cjs')(open,snap)
   await require('./relic-belt.cjs')(open,snap)
@@ -213,6 +220,7 @@ async function run(){
   assert.equal(daily.run.hero,daily.dailyHero)
   assert.equal(daily.run.seed,daily.dailySeed)
   await node('a1f1x0');await click('end');await saved()
+  await p.waitForFunction(()=>!document.getElementById('game').inert&&!document.querySelector('.dealt-back,.phase-flash'))
   await snap('daily-battle')
   for(const [w,h] of [[340,640],[440,850],[1280,920]]){
    const q=await open(w,h,w<500)

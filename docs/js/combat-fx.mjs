@@ -1,6 +1,6 @@
 // События ядра воспроизводятся над предыдущим кадром. Изменения шкал не меняют сохранение.
 import {CARDS,STATUS} from './content.mjs'
-import {icon} from './art.mjs'
+import {icon,spiritArt} from './art.mjs'
 import {mangaPortrait} from './comic.mjs'
 
 const TAU=Math.PI*2
@@ -10,7 +10,7 @@ const clamp=(t,min=0,max=1)=>Math.max(min,Math.min(max,t))
 const smooth=t=>t*t*(3-2*t)
 const lerp=(a,b,t)=>a+(b-a)*t
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
-const gold='#ffce4d',sky='#62e0ff',violet='#ca8cff',red='#ff725e',green='#a4fa55'
+const gold='#ffce4d',sky='#62e0ff',violet='#ca8cff',red='#ff725e',green='#a4fa55',jade='#54ffda'
 const hasImpact=e=>e.type==='damage'||e.type==='lightning'||e.type==='shield'||e.type==='block'&&e.value<0
 const needsTime=e=>!['draw','relic','gold','shard','victory'].includes(e.type)
 let active=null,guide=null,memoTimer
@@ -102,6 +102,41 @@ export function aim(x1,y1,x2,y2,locked=false){
  g.restore()
 }
 
+// У Стаи одна серия может включать несколько смертей, возрождений и
+// передач Хрипа. Время рассчитываем по порядку событий, до сдвига ячеек.
+function packBeat(beat,start,direct){
+ const enemy=beat.kind==='enemy'
+ const gaps={summon:94,intercept:53,rattle:65,jump:133,rebirth:113,depart:42,hunt:90,bless:53}
+ let cursor=enemy?28:direct?144:36,origin=null,swing=null
+ const timed=beat.events.map(event=>{
+  const e={...event}
+  if(e.type==='swing'){
+   origin=null
+   cursor=Math.max(cursor,swing?swing.time+150:158)
+   swing=e
+  }
+  e.time=cursor
+  if(e.target==='pack'){
+   if(e.type==='intercept'&&swing)swing.caught=e.sid
+   origin=e.type==='hunt'||e.type==='rattle'?e.sid:null
+   cursor+=gaps[e.type]||35
+  }else if(hasImpact(e)&&typeof e.target==='number'&&!e.thorns){
+   if(origin!=null)e.fromSpirit=origin
+   if(e.type==='damage'||e.type==='shield')cursor+=28
+  }
+  return e
+ })
+ // Длинные серии играем плотнее, оставляя время на последнюю вспышку.
+ const span=cursor+165
+ const duration=clamp(span,enemy?390:290,enemy?590:beat.kind==='opening'?530:1080)
+ const rate=Math.min(1,duration/span)
+ for(const e of timed){
+  e.time=start+e.time*rate
+  if(e.target==='pack')e.rate=rate
+ }
+ return {timed,duration}
+}
+
 // Удары одного существа остаются в пределах его такта. Яд действует раньше выпада,
 // ответные шипы принадлежат тому же удару. Начало хода героя идёт отдельным тактом.
 export function choreography({before,action,fx}){
@@ -126,21 +161,29 @@ export function choreography({before,action,fx}){
  for(const beat of segments){
   const {events,source,plan,kind}=beat
   const hero=kind==='hero',enemy=kind==='enemy'
-  const targets=[...new Set(events.filter(e=>typeof e.target==='number'&&(hasImpact(e)||e.type==='poison')).map(e=>e.target))]
-  if(hero&&action.target!=null&&!targets.includes(action.target))targets.unshift(action.target)
   const swings=events.filter(e=>e.type==='swing').length
-  const offense=hero&&targets.length>0,spell=CARDS[card?.id]
+  const spell=CARDS[card?.id]
+  const spirits=events.some(e=>e.target==='pack')?packBeat(beat,elapsed,hero&&spell?.type==='attack'):null
+  const targets=[...new Set((spirits?.timed||events).filter(e=>e.fromSpirit==null&&typeof e.target==='number'&&(hasImpact(e)||e.type==='poison')).map(e=>e.target))]
+  if(hero&&action.target!=null&&!targets.includes(action.target)&&(!spirits||spell?.type==='attack'))targets.unshift(action.target)
+  const offense=hero&&targets.length>0
   const arrows=targets.map(target=>{
    const own=events.filter(e=>e.target===target)
    const poison=own.some(e=>e.type==='poison')
    const electric=own.some(e=>e.type==='lightning')
    let style='slash'
    if(potion==='fire')style='fire'
+   else if(spell?.hero==='pack'&&spell.type==='attack')style='talons'
    else if(electric||before.hero==='chrono'&&spell?.type==='attack'||potion==='thunder')style='bolt'
    else if(poison||['flask','plague','sting','catalyst','mist','distill'].includes(card?.id))style='flask'
    else if(!own.some(hasImpact))style='hex'
    return {target,style,gold:!!card?.gold}
   })
+  if(spirits){
+   schedule.push({...beat,start:elapsed,arrows,swings,offense,...spirits})
+   elapsed+=spirits.duration
+   continue
+  }
   const hitCount=hero?Math.max(1,...targets.map(id=>events.filter(e=>e.target===id&&(e.type==='damage'||e.type==='shield')).length)):swings
   const duration=enemy?390:hero?(offense?320:230)+Math.min(3,hitCount-1)*38:
    kind==='reward'?255:events.some(needsTime)?190:0
@@ -211,10 +254,10 @@ export function rush(){
 
 // Росчерк строится в системе координат от замаха к точке удара. Две дуги
 // с общими концами дают сужающуюся к краям кромку.
-function blade(g,from,to,t,claws,bright){
+function blade(g,from,to,t,claws,bright,wild=false){
  if(t<0||t>1)return
  const angle=Math.atan2(to.y-from.y,to.x-from.x), len=Math.hypot(to.x-from.x,to.y-from.y)
- const tone=claws?'#ff4468':bright?'#ffb300':'#ffce64'
+ const tone=wild?jade:claws?'#ff4468':bright?'#ffb300':'#ffce64'
  g.save()
  g.translate(to.x,to.y);g.rotate(angle)
  g.globalAlpha=clamp((1-t)*2.1)
@@ -421,15 +464,153 @@ function label(ctx,p,text,color,accent=false){
  ctx.offset[p.who]=slot+1
  const edge=Math.min(ctx.width*.43,Math.max(47,text.length*(accent?13:10)))
  const x=clamp(p.x+((slot%3===0?0:slot%3===1?1:-1)*36),edge,ctx.width-edge)
- node.className='bfx-number'+(accent?' bfx-emphasis':'')
+ node.className='bfx-number'+(accent?' bfx-emphasis':'')+(p.node?' bfx-pack-label':'')
  node.setAttribute('aria-hidden','true')
  node.style.cssText='left:'+x+'px;top:'+(p.y-12+slot%3*17)+'px;color:'+color
  node.textContent=text
  ctx.stage.append(node)
  setTimeout(()=>node.remove(),740)
 }
+
+// Пока ядро уже сдвинуло строй, на экране остаётся предыдущий кадр.
+// Привязываем события и перелёты к sid, закрепляя место до конца серии.
+function placePack(ctx){
+ const places=[...ctx.stage.querySelectorAll('.spirit-row .spirit-slot')].map(node=>{
+  const at=place(ctx,node)
+  return {...at,node,radius:21,who:'slot'+node.dataset.slot}
+ })
+ if(!places.length)return
+ const lineup=places.map(p=>Number(p.node.dataset.spirit)||0)
+ ctx.packSize=lineup.filter(Boolean).length
+ ctx.sizeLabel=ctx.stage.querySelector('.spirit-stats > b')
+ ctx.countLabel=ctx.stage.querySelector('.spirit-stats > span')?.lastChild
+ const locate=sid=>places[lineup.indexOf(sid)]
+ for(const beat of ctx.timeline.segments){
+  for(const e of beat.timed){
+   if(e.type==='summon'&&!locate(e.sid)){
+    const spot=lineup[e.slot]===0?e.slot:lineup.indexOf(0)
+    if(spot>=0)lineup[spot]=e.sid
+   }
+   if(e.target==='pack'){
+    e.spot=locate(e.sid)
+    if(e.to)e.endSpot=locate(e.to)
+    if(e.type==='depart'&&e.spot)lineup[lineup.indexOf(e.sid)]=0
+   }
+   if(e.fromSpirit||e.caught)e.spot=locate(e.fromSpirit||e.caught)
+  }
+ }
+}
+function setSpiritLife(spot,hp){
+ const value=spot.node.querySelector('.beast-hp')?.lastChild
+ if(value)value.textContent=String(hp)
+}
+function spiritCue(ctx,e){
+ const {spot,type:k,value:v}=e
+ if(!spot||ctx.reduced)return
+ const node=spot.node
+ const badge='<span class="beast-reborn"><span class="ico">'+icon('reborn')+'</span></span>'
+ if(k==='summon'||k==='depart'){
+  ctx.packSize+=k==='summon'?1:-1
+  if(ctx.sizeLabel)ctx.sizeLabel.textContent='Стая '+ctx.packSize+'/4'
+ }
+ if(k==='summon'){
+  node.disabled=false
+  node.dataset.spirit=String(e.sid)
+  node.innerHTML=spiritArt(e.id)+'<span class="beast-hp"><span class="ico">'+icon('hp')+'</span>'+e.hp+'</span>'+
+   (e.reborn?badge:'')+(e.gold?'<b>★</b>':'')+(e.id==='frog'?'<i>↗1</i>':'')
+ }else if(k==='depart'){
+  delete node.dataset.spirit
+  node.disabled=true
+  node.replaceChildren()
+  return
+ }else if(k==='rebirth'){
+  node.querySelector('.beast-reborn')?.remove()
+  label(ctx,spot,'↟ 1 ХП',gold)
+ }else if(k==='intercept'){
+  label(ctx,spot,'−'+v,red)
+ }else if(k==='bless'){
+  if(e.reborn&&!node.querySelector('.beast-reborn'))node.insertAdjacentHTML('beforeend',badge)
+  if(v)label(ctx,spot,'+'+v,green)
+ }else if(k==='rattle'){
+  if(ctx.countLabel)ctx.countLabel.textContent=e.count+' · ×'+v
+  label(ctx,spot,'Хрип'+(v>1?' ×'+v:''),jade)
+ }
+ setSpiritLife(spot,e.hp)
+ // Движение вычисляется по игровому времени, поэтому ускоряется вместе с боем.
+ if(k!=='jump'){
+  spot.action=e
+  spot.sprite=node.querySelector(':scope > svg')
+ }
+}
+function drawSpirit(ctx,e,age){
+ const {spot:p,type:k,endSpot:q}=e,g=ctx.g
+ if(!p||age<0)return
+ const t=clamp(age/224),pulse=Math.sin(t*Math.PI),fire=k==='rebirth'
+ if(k==='jump'&&q){
+  const u=clamp(age/(125*e.rate))
+  const arch={x:(p.x+q.x)/2,y:Math.min(p.y,q.y)-74}
+  if(u<1){
+   g.save();glow(g,jade,10)
+   for(let i=8;i>=0;i--){
+    const v=curve(p,arch,q,Math.max(0,u-i*.043))
+    star(g,v.x,v.y,12-i*1.3,i===0?'#ffffdd':i%2?green:jade)
+   }
+   g.restore()
+  }else{
+   if(!e.landed){
+    e.landed=true
+    // Ускоренная цепочка могла уже заменить получателя в той же ячейке.
+    if(+q.node.dataset.spirit===e.to&&(!q.action||q.action.time<=e.time))setSpiritLife(q,e.after)
+    label(ctx,q,'+'+e.value,green)
+   }
+   scatter(g,q,(age-125*e.rate)/190,green,'spark')
+  }
+  return
+ }
+ if(k==='depart'){scatter(g,p,age/216,jade,'spark');return}
+ if(p.action===e&&p.sprite){
+  const lift=k==='hunt'?-24:k==='intercept'?8:fire?-18:-10
+  const scale=(k==='intercept'?-.25:.32)*pulse+(fire||k==='summon'?-.9*clamp(1-t*3):0)
+  p.sprite.style.transform='translateY('+lift*pulse+'px) scale('+(1+scale)+')'
+  p.sprite.style.filter='brightness('+(1+pulse*.7)+') drop-shadow(0 0 '+6*pulse+'px '+(fire?gold:jade)+')'
+ }
+ if(k==='hunt'||t>=1)return
+ if(k==='intercept'){
+  ward(g,p,t,false)
+  scatter(g,p,t,sky,'shard')
+  return
+ }
+ // Рунный круг схлопывается при призыве и распадается при Хрипе.
+ const rise=k==='summon'||fire
+ const r=rise?44-26*t:15+29*t
+ const tint=fire?'#ff8745':k==='bless'?green:jade
+ g.save();g.translate(p.x,p.y);g.globalAlpha=Math.min(1,(1-t)*2)
+ glow(g,tint,10)
+ ring(g,0,0,r,tint,2.4)
+ for(let i=0;i<6;i++){
+  const a=i*TAU/6+t*(rise?-1:1)
+  ring(g,0,0,r+4,gold,2,a,a+.63)
+  star(g,Math.cos(a)*r,Math.sin(a)*r,3+6*pulse,i%2?tint:'#ffefac')
+ }
+ if(fire){
+  // Две дуги пламени расходятся от земли, между ними поднимается дух.
+  for(const side of [-1,1]){
+   g.save();g.scale(side,1)
+   g.beginPath();g.moveTo(0,23)
+   g.bezierCurveTo(41,21,24,1,33,-12-38*t)
+   g.quadraticCurveTo(14,-4,18,3);g.quadraticCurveTo(13,-6,9,-7)
+   g.quadraticCurveTo(15,17,0,23)
+   g.fillStyle='#ff9849c9';g.fill();g.strokeStyle='#ffed87';g.lineWidth=2;g.stroke()
+   star(g,22,10-65*t,10,jade)
+   g.restore()
+  }
+ }
+ if(k==='rattle')star(g,0,0,32*(1-t),'#fff4bf')
+ g.restore()
+}
 function trigger(ctx,beat,e){
  const p=ctx.actors[e.target],k=e.type,v=e.value
+ if(e.target==='pack')spiritCue(ctx,e)
  if(k==='relic'){
   const relic=ctx.stage.querySelector('[data-relic="'+e.id+'"]')
   relic?.classList.add('flashed')
@@ -500,7 +681,7 @@ function gesture(ctx,beat,t,now){
  const source=actors[beat.source],hero=actors.hero
  const enemy=beat.kind==='enemy'
  const attacks=beat.offense||enemy&&beat.swings>0
- const to=enemy?hero:actors[beat.arrows[0]?.target]
+ const to=enemy?beat.timed.find(e=>e.type==='swing')?.spot||hero:actors[beat.arrows[0]?.target]
  for(const p of Object.values(actors)){
   let x=0,y=0,rotation=0,scale=1
   if(p===source&&beat.plan?.type==='escape'){
@@ -509,7 +690,9 @@ function gesture(ctx,beat,t,now){
    p.sprite.style.opacity=String(1-k)
   }else if(p===source&&attacks&&to){
    const dx=to.x-p.x,dy=to.y-p.y,dist=Math.hypot(dx,dy)||1
-   const pull=clamp(t/.2),jump=smooth(clamp((t-.20)/.22)),fall=smooth(clamp((t-.43)/.49))
+   const first=enemy?beat.timed.find(e=>e.type==='swing'):beat.arrows[0]?.style==='talons'?beat.timed.find(e=>hasImpact(e)):null
+   const u=first?t*beat.duration/(Math.max(1,first.time-beat.start)/.42):t
+   const pull=clamp(u/.2),jump=smooth(clamp((u-.20)/.22)),fall=smooth(clamp((u-.43)/.49))
    const travel=(-16*pull+(clamp(dist*.35,36,82)+16)*jump)*(1-fall)
    x=travel*dx/dist;y=travel*dy/dist-Math.sin(jump*Math.PI)*12
    const side=dx>0?1:-1
@@ -542,9 +725,10 @@ function drawAttack(ctx,beat,t){
   const p=actors[beat.source],plan=beat.plan
   if(!p||!plan)return
   if(plan.type==='attack'){
-   for(let j=0;j<beat.swings;j++){
-    const when=.42+j*.37/Math.max(1,beat.swings-1)
-    blade(g,p,hero.at,(t-when+.135)/.32,true,false)
+   for(const event of beat.timed){
+    if(event.type!=='swing')continue
+    const when=(event.time-beat.start)/beat.duration
+    blade(g,p,event.spot||hero.at,(t-when+.135)/.32,true,false)
    }
   }
   if(plan.type==='buff'&&plan.status!=='shield')ward(g,p.at,(t-.1)/.8,true)
@@ -564,6 +748,11 @@ function drawAttack(ctx,beat,t){
    if(!p)continue
    if(arrow.style==='bolt')bolt(g,hero.at,p.at,(t-.29)/.48)
    if(arrow.style==='slash')blade(g,hero,p.at,(t-.23)/.51,false,arrow.gold)
+   if(arrow.style==='talons'){
+    const hit=beat.timed.find(e=>e.target===arrow.target&&hasImpact(e))
+    const age=t*beat.duration-((hit?.time??beat.start+145)-beat.start)
+    blade(g,hero,p.at,(age+72)/181,true,arrow.gold,true)
+   }
    if(['flask','fire','hex'].includes(arrow.style))flask(g,hero,p,(t-.04)/.43,arrow.style==='fire',arrow.style==='hex')
   }
  }
@@ -577,7 +766,9 @@ function drawAttack(ctx,beat,t){
 }
 function drawEvent(ctx,e,age){
  const p=ctx.actors[e.target],g=ctx.g
+ if(e.target==='pack'){drawSpirit(ctx,e,age);return}
  if(!p)return
+ if(e.fromSpirit&&e.spot)blade(g,e.spot,p.at,(age+70)/182,true,false,true)
  const k=e.type
  if(k==='block'&&e.value>0||k==='divine'||k==='phase')ward(g,p.at,(age+70)/283,k!=='block')
  if(age<0)return
@@ -663,6 +854,7 @@ export async function animateCombat({before,after,action,fx,buzz,sound}){
  try{
   actor(ctx,'hero',before)
   before.battle.enemies.forEach((e,i)=>actor(ctx,i,e))
+  if(!ctx.reduced&&before.battle.pack)placePack(ctx)
   ctx.headerBottom=($('.hud')?.getBoundingClientRect().bottom||ctx.top+80)-ctx.top
   ctx.health=Array.from($('.meters .health')?.childNodes||[]).find(node=>node.nodeType===3)
   for(const key of ['draw','discard']){

@@ -4,8 +4,9 @@ import {createRun,act,available,ENEMIES,CARDS,POTIONS} from '../docs/js/engine.m
 import {choreography,reaction} from '../docs/js/combat-fx.mjs'
 
 const foe=(id,step=0)=>({id,step,hp:200,maxHp:200,status:{},phase:1,scale:1,block:0})
-function enter(...enemies){
- const run=createRun({runId:'combat-motion',seed:'motion-check',hero:'keeper',date:'2026-03-19'})
+function enter(...enemies){return enterAs('keeper',...enemies)}
+function enterAs(hero,...enemies){
+ const run=createRun({runId:'combat-motion',seed:'motion-check',hero,date:'2026-03-19'})
  act(run,{type:'node',id:available(run)[0].id})
  run.battle.enemies=enemies.length?enemies:[foe('rat')]
  run.battle.energy=10
@@ -28,9 +29,9 @@ function move(after,action={type:'end'}){
  }
  return {...plan,fx,reaction:reaction(fx)}
 }
-const play=(s,id)=>{
+const play=(s,id,spirit=0)=>{
  s.battle.hand[0]={id,gold:false,uid:200}
- return move(s,{type:'play',index:0,target:0})
+ return move(s,{type:'play',index:0,target:0,spirit})
 }
 
 test('Враги действуют строго по одному. Каждое попадание в журнале сохраняет шкалу после щита и блока',()=>{
@@ -96,9 +97,9 @@ test('Триплет, 25 урона, фаза босса и победа на 1�
 })
 
 test('Для каждой карты, каждого зелья и всех фаз противника составляется конечная последовательность',()=>{
- for(const card of Object.keys(CARDS))play(enter(),card)
+ for(const card of Object.keys(CARDS))play(enterAs(CARDS[card].hero==='pack'?'pack':'keeper'),card)
  for(const id of Object.keys(POTIONS)){
-  const s=enter()
+  const s=enterAs(POTIONS[id].hero==='pack'?'pack':'keeper')
   s.potions=[id]
   move(s,{type:'potion',index:0,target:0})
  }
@@ -134,4 +135,53 @@ test('Архонт, эхо и триплет не обращают время в
  assert.equal(turns[0].plan.evaded,true)
  assert(!turns[1].plan.evaded)
  assert.equal(paired.battle.status.vuln,1)
+})
+
+test('Охота идёт до замаха. Хрип и Перерождение возвращают Феникса под второй удар',()=>{
+ const s=enterAs('pack',foe('rat',1))
+ const w=s.battle.pack[0]
+ play(s,'feastSpirit')
+ const born=play(s,'ashBird').segments[0].timed.find(e=>e.type==='summon')
+ assert.equal(born.id,'phoenix')
+ assert.notEqual(w.sid,born.sid)
+ assert(born.reborn)
+ // Первый удар крысы убивает призванного духа независимо от баланса базовых ХП.
+ s.battle.pack[0].hp=2
+ const {segments}=move(s)
+ const opening=segments.find(b=>b.kind==='opening')
+ const enemy=segments.find(b=>b.kind==='enemy')
+ assert(opening.timed.some(e=>e.type==='hunt'&&e.sid===born.sid))
+ assert(opening.timed.some(e=>e.fromSpirit===born.sid&&e.target===0))
+ const swings=enemy.timed.filter(e=>e.type==='swing')
+ assert.equal(swings.length,2)
+ assert(swings.every(e=>e.caught===born.sid))
+ const spirits=enemy.timed.filter(e=>e.target==='pack')
+ assert.deepEqual(spirits.map(e=>e.type),['intercept','rattle','rebirth','intercept','rattle','depart'])
+ assert(spirits.every((e,i)=>e.sid===born.sid&&(i===0||e.time>spirits[i-1].time)))
+ assert(spirits[2].time<swings[1].time)
+ assert.equal(spirits[2].hp,1)
+ assert.equal(s.battle.pack.length,0)
+})
+
+test('Прыжки Хрипа привязаны к духам, а не к опустевшим местам в строю',()=>{
+ const s=enterAs('pack')
+ s.potions=['rivender']
+ const born=move(s,{type:'potion',index:0}).segments[0].timed.filter(e=>e.type==='summon')
+ assert.deepEqual(born.map(e=>e.id),['wolf','frog'])
+ assert(born[0].time<born[1].time)
+ play(s,'boneBear')
+ const frog=s.battle.pack[2].sid,bear=s.battle.pack[3].sid
+ const falseDeath=play(s,'falseDeath',2).segments[0]
+ assert.equal(falseDeath.offense,false)
+ assert.equal(falseDeath.arrows.length,0)
+ assert(!falseDeath.timed.some(e=>e.type==='depart'||e.type==='rebirth'))
+ const jump=falseDeath.timed.find(e=>e.type==='jump')
+ assert.deepEqual([jump.sid,jump.to],[frog,bear])
+ assert.equal(jump.after,s.battle.pack[3].hp)
+ const release=play(s,'lastChorus').segments[0]
+ assert.equal(release.arrows[0].style,'talons')
+ const sequence=release.timed.filter(e=>e.target==='pack')
+ assert(sequence.some(e=>e.type==='jump'&&e.sid===frog&&e.to===bear&&e.slot!==2))
+ assert(sequence.every((e,i)=>i===0||e.time>sequence[i-1].time))
+ assert.equal(release.timed.filter(e=>e.type==='rattle').length,4)
 })

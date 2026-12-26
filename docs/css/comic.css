@@ -70,6 +70,12 @@
  transform:rotate(-18deg);filter:drop-shadow(0 0 2px #251133) drop-shadow(1px 2px 0 #30163b);
  animation:comic-emote 2.4s ease-in-out infinite}
 .portrait-hero .comic-mark{left:auto;right:10%}
+.comic-panel.comic-pack{--burn:#c8fff1;--base:#128477;--deep:#112d3c}
+/* В кадре остаются и егерь, и Уголёк у него на плече. */
+.comic-pack .portrait-hero svg{width:min(146cqh,164cqw);top:12%;left:63%;filter:drop-shadow(2px 1px #ffdb91) drop-shadow(-2px 1px #baffef) drop-shadow(0 0 7px #27ebcb)}
+.shot-close .comic-pack .portrait-hero svg{width:min(161cqh,176cqw);top:4%}
+.comic-pack .comic-balloon{width:54%;--paper:#effff5;--name:#076854}
+.comic-pack .comic-mark{top:5%;right:3%;font-size:clamp(15px,15cqw,22px);filter:drop-shadow(0 0 2px #c8fff1) drop-shadow(1px 2px 0 #91fadb)}
 .comic-token{position:absolute;height:34%;bottom:4%;right:2%;width:46%;transform:rotate(12deg);
  filter:drop-shadow(1px 3px 1px #211332) drop-shadow(0 0 6px #ffedac)}
 .comic-fx{position:absolute;left:3%;bottom:7%;display:block;color:#ffda4b;line-height:1;

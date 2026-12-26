@@ -1,3 +1,4 @@
+import {spirits,spiritInfo} from './pack.mjs'
 import {STATUS,cardInfo,ENEMIES} from './engine.mjs'
 import {planFor} from './forecast.mjs'
 
@@ -66,13 +67,29 @@ export const terms=Object.fromEntries(Object.entries(STATUS).map(([id,t])=>[id,{
 for(const [id,[name,desc,example,icon]] of Object.entries(extra))terms[id]={name,desc,example,icon}
 terms.fleet={name:'Дроны и Магнетизм',desc:'Пять мест на орбите. После вашего хода ударный дрон атакует, щитовой даёт блок, энергетический заряжает следующий ход и исчезает. Шестой дрон активирует и вытесняет самого старого.',example:'Магнетизм 1 делает ударного дрона с уроном 3 сильнее на 1 и даёт Божественный щит.',icon:'energy'}
 terms.accessory={name:'Аксессуары',desc:'После седьмого этажа первого и второго актов выберите одну из четырёх реликвий. Она действует до конца похода.',example:'С Метрономом шестая карта за ход повторно даст 5 блока.',icon:'relic'}
+terms.leaps={name:'Прыгающий Хрип',desc:'Даёт соседу справа +2 ХП и передаёт ему этот Хрип. Если справа никого нет, прыгает влево. До восьми прыжков на одном духе. Дух без соседа активирует Хрип, но передать его некому.',example:'При Эхе ×2 Прыгун передаст Медведю два Хрипа. Медведь затем совершит четыре прыжка, если останется сосед.',icon:'rattle'}
+for(const [kind,d] of Object.entries(spirits)){
+ const info=spiritInfo({status:{}},{kind,bonus:0,jumps:0})
+ terms[kind]={name:d.name,desc:d.hp+' ХП. '+info,example:({
+   wolf:'Волк укусит стража перед шаманом. Новый Хрип Волка будет на 1 сильнее.',
+   frog:'Прыгун перед Фениксом отдаст ему 2 ХП. Когда Феникс сгорит, он передаст Хрип дальше.',
+   phoenix:'Перерождение уже есть. Ложная смерть оставит его нетронутым.',
+   bear:'Если на героя идёт 15 урона, Медведь с 11 ХП примет 11, его Хрип поглотит остаток.'
+ })[kind],icon:({wolf:'packPower',frog:'rattle',phoenix:'reborn',bear:'thorns'})[kind]}
+}
 const refs={
+  callWolf:['wolf','pack','rattle','packPower'],callBear:['bear','pack','rattle','block','thorns'],callFrog:['frog','pack','rattle','leaps'],
+  callBird:['phoenix','pack','rattle','reborn'],feign:['rattle','rattleEcho'],chorus:['rattle','rattleEcho'],toll:['rattle'],
+  release:['pack','rattle','reborn'],leapGift:['leaps','rattle'],recall:['pack','gold'],mendPack:['pack'],
+  swapFront:['pack'],allReborn:['reborn','pack'],devour:['rattle','energy','draw'],claw:['hit','rattle'],
+  packBite:['hit','packPower','pack'],leapBite:['hit','leaps'],packLeader:['packLeader','rattle'],packHatch:['packHatch','reborn'],
+  soulNet:['soulNet','rattle','block'],packFury:['packFury','packPower'],
   botCell:['botCell','fleet'],botGuard:['botGuard','fleet'],botGun:['botGun','fleet'],magnet:['magnet','fleet','shield'],sift:['sift','exhaust'],ashWard:['ashWard','exhaust'],wisp:['wisp','exhaust'],flux:['flux','exhaust'],flare:['flare','shield'],enrich:['enrich','gem'],carrier:['carrier','poison'],salvage:['salvage','energy'],
  bash:['hit','block'],weakAll:['weak'],gilded:['hit','gold'],combo:['hit','combo'],surge:['all','energy'],
  poisonAll:['poison'],multiply:['poison'],pike:['hit','thorns'],sting:['hit','poison'],prime:['gold','gem'],
  polish:['polish','gold'],copy:['copy','exhaust'],rewind:['rewind','energy'],extra:['extra']
 }
-export const mechanics={keeper:'triplet',chrono:'chain',alchemist:'alchemy',mech:'fleet'}
+export const mechanics={keeper:'triplet',chrono:'chain',alchemist:'alchemy',mech:'fleet',pack:'pack'}
 export function cardTerms(c,hero){
  const v=cardInfo(c)
  const keys=new Set(v.ops.flatMap(([k])=>refs[k]||[k]))
@@ -83,6 +100,7 @@ export function cardTerms(c,hero){
  if(c.triplet||(hero==='keeper'&&!c.temp&&!['curse','status'].includes(v.type)))keys.add('triplet')
  if(hero==='chrono')keys.add('chain')
  if(hero==='alchemist')keys.add('alchemy')
+ if(hero==='pack')keys.add('pack')
  if(hero==='mech')keys.add('fleet')
  if(c.gold||!c.temp)keys.add('gold')
  return [...keys]
@@ -98,6 +116,7 @@ export function battleTerms(s){
  }
  collect('Вы',b)
  if(b.drones?.length)statuses.push({name:'Орбита',values:b.drones.map(d=>[({energy:'botCell',shield:'botGuard',attack:'botGun'})[d.type],d.power])})
+ if(b.pack)statuses.push({name:'Стая духов',values:[['pack',b.pack.length],['rattle',b.rattles],...new Set(b.pack.map(d=>d.kind)),['reborn',b.pack.filter(d=>d.reborn).length]]})
  const foes=[]
  for(const e of b.enemies)if(e.hp>0){
   const name=ENEMIES[e.id].name

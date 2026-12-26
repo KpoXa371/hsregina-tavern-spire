@@ -237,14 +237,14 @@ test('В забеге дня обе ветви каждой главы равн�
   assert(!tale.current.prize)
  }
 })
-test('Двенадцать разных бесед у огня и защита финала до победы над вторым боссом на XV',()=>{
+test('Пятнадцать разных бесед у огня и защита финала до победы над вторым боссом на XV',()=>{
  const talks=new Set()
  for(const hero of Object.keys(HEROES))for(const part of [1,2,3]){
   const [m,h]=fireside(hero,part)
   assert(m.length>12&&h.length>35)
   talks.add(h)
  }
- assert.equal(talks.size,12)
+ assert.equal(talks.size,15)
  const {tale,run}=dialogue('normal',3)
  tale.current=null;tale.encounteredBoss='oracle'
  run.floor=15;run.stats.bosses=3;run.ascension=15
@@ -260,5 +260,53 @@ test('Двенадцать разных бесед у огня и защита �
  track(tale,run,{phase:'battle',bosses:3,act:3},{type:'play'})
  assert.equal(tale.current.key,'after3')
  assert.deepEqual(tale.bosses,['oracle','lich'])
+})
+
+test('Стая · все реплики, развилки, Летопись и личные заметки егеря',async()=>{
+ const {spiritLore,cardLore,relicLore}=await import('../docs/js/lore.mjs')
+ assert.equal(script('prologue','pack')[2].title,'Пять карт на столе')
+ const lines=new Set()
+ for(const key of Object.keys(chapters)){
+  if(key==='prologue')continue
+  const pages=script(key,'pack')
+  assert(allChapters.includes(key+'-pack'))
+  for(const [i,page] of pages.entries()){
+   for(const line of page.lines.filter(l=>l.who==='hero')){
+    assert(!lines.has(line.text)||key.includes('_'),key)
+    lines.add(line.text)
+    for(const other of Object.keys(HEROES).filter(h=>h!=='pack')){
+     assert(!script(key,other)[i].lines.some(l=>l.text===line.text),key)
+    }
+   }
+  }
+  const final=pages.at(-1)
+  if(!final.options.length)continue
+  for(const [i,text] of final.outcomes.entries()){
+   assert.notEqual(text,script(key,'keeper').at(-1).outcomes[i])
+   const {run,tale}=dialogue('normal',final.part,'pack')
+   invite(tale,key,'pack',run)
+   tale.current.page=pages.length-1
+   assert(chooseStory(tale,run,i),key)
+   const saved=JSON.parse(JSON.stringify(tale)).choices[key+'-pack']
+   assert.equal(script(key,'pack').at(-1).outcomes[saved],text)
+  }
+ }
+ assert.equal(lines.size,44)
+ assert.deepEqual(Object.keys(spiritLore).sort(),['bear','frog','phoenix','wolf'])
+ assert(Object.values(spiritLore).every(text=>text.length>35))
+ assert.match(spiritLore.wolf,/Уголёк/)
+ assert(relicLore.soulLantern)
+ for(const card of HEROES.pack.deck)assert(cardLore[card])
+})
+test('Стая · подарок в Цитадели не переполняет пояс на Возвышении XI',()=>{
+ const {tale,run,key}=dialogue('normal',3,'pack')
+ run.ascension=11
+ run.potions=['mana','divine']
+ tale.current.page=2
+ assert.match(perkLabel(run,key,1),/пояс полон/)
+ const hp=run.hp
+ assert(chooseStory(tale,run,1))
+ assert.equal(run.hp,hp+2)
+ assert.deepEqual(run.potions,['mana','divine'])
 })
 

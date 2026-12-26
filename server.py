@@ -36,7 +36,7 @@ except ModuleNotFoundError as exc:
 
 ROOT = Path(__file__).resolve().parent
 MSK = timezone(timedelta(hours=3))
-HEROES = ('keeper', 'chrono', 'alchemist', 'mech')
+HEROES = ('keeper', 'chrono', 'alchemist', 'mech', 'pack')
 PHASES = ('map', 'battle', 'reward', 'shop', 'rest', 'event', 'accessory', 'result')
 TITLES = {
     'first': ('Первый тост', 'Завершить первый поход'),
@@ -48,7 +48,8 @@ TITLES = {
     'daily': ('На связи', 'Завершить забег дня'),
     'win': ('Топ-1!', 'Покорить Шпиль'),
     'trio': ('Золотой триплет', 'Победить тремя разными героями'),
-    'squad': ('За одним столом', 'Победить всеми четырьмя героями'),
+    'squad': ('За одним столом', 'Победить четырьмя разными героями'),
+    'fellowship': ('Пятый стул', 'Победить пятью разными героями'),
     'summit': ('Выше звёзд', 'Победить на Возвышении V'),
     'peak': ('Вершина Шпиля', 'Победить на Возвышении XV'),
     'trueEnd': ('По ту сторону броска', 'Разбить Печать и победить Архонта'),
@@ -153,7 +154,7 @@ def migrate_profile(profile):
     profile.setdefault('peak', 'peak' in profile['achievements'])
     levels = profile.get('heroAscension')
     if not isinstance(levels, dict):
-        levels = {hero: max(1, min(5, profile['ascension'])) for hero in profile['unlocks']}
+        levels = {hero: max(1, min(5, profile['ascension'])) for hero in profile['unlocks'] if hero != 'pack'}
     profile['heroAscension'] = {hero: min(15, max(0, levels.get(hero, 0))) for hero in HEROES}
     profile['ascension'] = max(profile['heroAscension'].values())
     return profile
@@ -183,11 +184,13 @@ def record(profile, run, score):
             profile['peak'] |= run['ascension'] == 15
     seen = {card['id'] for card in run['deck']}
     profile['cards'] = sorted(set(profile['cards']) | seen)
+    winners = len(set(profile['unlocks']).intersection(HEROES))
     achieved = {
         'first': True, 'elite': stats['elites'] > 0, 'clean': stats['perfect'] >= 3,
         'boss': stats['bosses'] > 0, 'gold': sum(c.get('gold', False) for c in run['deck']) >= 5,
         'collector': len(run['relics']) >= 10, 'daily': run['mode'] == 'daily', 'win': win,
-        'trio': len(profile['unlocks']) >= 3, 'squad': len(profile['unlocks']) >= 4, 'summit': win and run['ascension'] >= 5,
+        'trio': winners >= 3, 'squad': winners >= 4, 'fellowship': winners == 5,
+        'summit': win and run['ascension'] >= 5,
         'trueEnd': profile['crown'], 'peak': profile['peak'],
     }
     profile['achievements'] = [k for k in TITLES if achieved[k] or k in profile['achievements']]
