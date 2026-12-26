@@ -48,6 +48,7 @@ const examples={
  chain:'Сыграйте три карты подряд. Каждый враг получит молнию на 4, следующий платный навык обойдётся в 0.'
 }
 const extra={
+ overclock:['Разгон дронов','Магнетизм усиливает дронов, которые уже на орбите. Перегрев усиливает новых ударных и щитовых дронов при запуске.','При Перегреве 2 щитовой дрон начнёт с 5 Блока. Магнетизм 1 после запуска поднимет его защиту до 6.','energy'],
  surge:['Энергия до оплаты','Для урона важен запас энергии в момент выбора карты. Её стоимость вычитается уже после подсчёта.','У вас 3 энергии. «Разряд небес» за 2 нанесёт каждому врагу 7 × 3 = 21 урона до усилений.','energy'],
  block:['Блок','Поглощает урон от ударов. Остаток обычно исчезает в начале вашего хода.','С 8 блока при ударе на 11 вы потеряете 3 здоровья.','block'],
  hit:['Удар','Урон атаки меняют Сила, Слабость и Уязвимость. Затем срабатывают щит и блок.','При ударе на 10 и блоке цели 3 она потеряет 7 здоровья.','sword'],
@@ -101,87 +102,108 @@ const refs={
  poisonAll:['poison'],multiply:['poison'],pike:['hit','thorns'],sting:['hit','poison'],prime:['gold','gem'],
  polish:['polish','gold'],copy:['copy','exhaust'],rewind:['rewind','energy'],extra:['extra']
 }
-const BOUND_START='(?<![А-Яа-яЁё])',BOUND_END='(?![А-Яа-яЁё])'
-const termRx=p=>new RegExp(BOUND_START+'(?:'+p+')','iu')
-const textPatterns=[
- ['shield',termRx('божественн\\S*\\s+щит')],
- ['backflash',termRx('осколк\\S*\\s+солнц')],
- ['delayedBolt',termRx('отложенн\\S*\\s+гроз')],
- ['delayedGuard',termRx('двойн\\S*\\s+маятник|отложенн\\S*\\s+блок')],
- ['delayedDraw',termRx('отложенн\\S*\\s+добор')],
- ['moduleFusion',termRx('слияни\\S*\\s+модул')],
- ['packPower',termRx('сил\\S*\\s+стаи')],
- ['rattleEcho',termRx('повтор\\S*\\s+(?:всех\\s+)?хрип|эх\\S*\\s+хрип')],
- ['tavernLevel',termRx('уров\\S*\\s+таверн')],
- ['salvage',termRx('лучш\\S*\\s+карт\\S*\\s+(?:из\\s+)?сброс')],
- ['duplicate',termRx('удвоени|сработает\\s+дважды')],
- ['gem',termRx('кровав\\S*\\s+самоцвет|самоцвет')],
- ['chain',termRx('цепн\\S*\\s+разряд|цеп\\S*\\s+времен')],
- ['triplet',termRx('триплет')],
- ['balm',termRx('цветени')],
- ['thorns',termRx('шип(?:а|ы|ов|ам|ами)?'+BOUND_END)],
- ['poison',termRx('яд(?:а|ом|у)?'+BOUND_END+'|отрав')],
- ['bleed',termRx('кровотечени')],
- ['weak',termRx('слабост')],
- ['vuln',termRx('уязвимост')],
- ['str',termRx('сил(?:а|ы|у|ой)'+BOUND_END+'(?!\\s+стаи)')],
- ['dex',termRx('ловкост')],
- ['regen',termRx('регенераци')],
- ['ritual',termRx('ритуал')],
- ['armor',termRx('кирас')],
- ['storm',termRx('гроз(?:а|ы|у|ой)'+BOUND_END)],
- ['venom',termRx('токсин')],
- ['echo',termRx('эх(?:о|ом|а)'+BOUND_END+'(?!\\s+хрип)')],
- ['nextFree',termRx('остановк')],
- ['nextEnergy',termRx('запас\\S*\\s+энерги')],
- ['spring',termRx('родник')],
- ['acid',termRx('кислот')],
- ['hold',termRx('стойкост')],
- ['evade',termRx('заслон')],
- ['reserve',termRx('резерв')],
- ['overheat',termRx('перегрев')],
- ['enrich',termRx('огранк')],
- ['voltage',termRx('напряжени')],
- ['magnet',termRx('магнетизм')],
- ['botGun',termRx('ударн\\S*\\s+дрон')],
- ['botGuard',termRx('щитов\\S*\\s+дрон')],
- ['botCell',termRx('энергодрон|энергетическ\\S*\\s+дрон')],
- ['fleet',termRx('дрон|орбит|мега-дрон')],
- ['wolf',termRx('волк(?:а|у|ом|и|ов)?'+BOUND_END)],
- ['bear',termRx('медвед')],
- ['frog',termRx('прыгуч\\S*\\s+дух|прыгун')],
- ['phoenix',termRx('феникс')],
- ['leaps',termRx('прыгающ\\S*\\s+хрип|прыжк')],
- ['reborn',termRx('перерождени')],
- ['rattle',termRx('хрип')],
- ['pack',termRx('дух(?:и|ов|ам|а|ом)?'+BOUND_END+'|ста(?:я|и|ю|ей|е)'+BOUND_END)],
- ['doubloons',termRx('дублон')],
- ['smuggling',termRx('контрабанд')],
- ['salvo',termRx('бортов\\S*\\s+залп')],
- ['kegs',termRx('боч(?:к|ек)')],
- ['mixture',termRx('микстур')],
- ['lightning',termRx('молни')],
- ['exhaust',termRx('сжиган|сгорает|сожгите|сожжённ')],
- ['curse',termRx('проклят|долг\\s+трактиру|скам'+BOUND_END)],
- ['status',termRx('статус|пуст\\S*\\s+ролл|ине(?:й|я)'+BOUND_END)],
- ['power',termRx('талант')],
- ['gold',termRx('золот\\S*\\s+карт|станов\\S*\\s+золот|улучш\\S*\\s+\\S+\\s+случайн|★')],
- ['extra',termRx('пропускают\\s+действи|пропуск\\S*\\s+ход')],
- ['clean',termRx('снимет|снимите')],
- ['block',termRx('блок(?:а|ом|у)?'+BOUND_END)],
- ['heal',termRx('восстанов|исцел|лечени')],
- ['draw',termRx('возьмите|берите|доберите|добор|\\+\\d+\\s+карт|\\d+\\s+карт(?:у|ы)'+BOUND_END)],
- ['discard',termRx('сброс')],
- ['energy',termRx('энерги')]
-]
+// Имена для поиска берём прямо из Словаря.
+const normal=text=>text.toLowerCase().replaceAll('ё','е')
+const irregular={
+ 'подшерсток':'подшерст(?:ок|к(?:а|у|е|ом))',
+ 'уровень':'уров(?:ень|н(?:я|ю|ем|е|и|ей|ям|ями|ях))',
+ 'ливень':'лив(?:ень|н(?:я|ю|ем|е|и|ей|ям|ями|ях))',
+ 'костер':'кост(?:ер|р(?:а|у|е|ом|ы|ов|ам|ами|ах))',
+ 'огонь':'ог(?:онь|н(?:я|ю|е|ем))',
+ 'солнце':'солнц(?:е|а|у|ем|ам|ами|ах)?',
+ 'стая':'ста(?:я|и|ю|е|ей|ею|й|ям|ями|ях)',
+ 'осколки':'оскол(?:ок|к(?:а|у|е|ом|и|ов|ам|ами|ах))',
+ 'флаги':'флаг(?:и|ов|ам|ами|ах)',
+ 'крюки':'крюк(?:и|ов|ам|ами|ах)',
+ 'эхо':'эх(?:о|а|у|ом|е)',
+ 'око':'ок(?:о|а|у|ом|е)','на':'на','три':'тр(?:и|ех|ем|емя)','шесть':'шест(?:ь|и|ью)',
+ 'разбить':'разбить','эми':'эми','комбо':'комбо','украдено':'украдено'
+}
+const adjective=/(?:ый|ий|ой|ая|ые|ое|ее)$/
+function inflect(word){
+ if(irregular[word])return irregular[word]
+ if(adjective.test(word))return word.slice(0,-2)+'(?:ый|ий|ой|ая|яя|ое|ее|ые|ие|ую|юю|ого|его|ому|ему|ым|им|ом|ем|ей|ою|ею|ых|их|ыми|ими)'
+ if(word.endsWith('ие'))return word.slice(0,-1)+'(?:е|я|ю|ем|и|й|ям|ями|ях)'
+ if(word.endsWith('ия'))return word.slice(0,-1)+'(?:я|и|ю|ей|ею|й|ям|ями|ях)'
+ if(word.endsWith('а'))return word.slice(0,-1)+'(?:а|ы|и|у|е|ой|ою|ей|ам|ами|ах)?'
+ if(word.endsWith('я'))return word.slice(0,-1)+'(?:я|и|ю|е|ей|ею|ям|ями|ях)'
+ if(word.endsWith('о'))return word.slice(0,-1)+'(?:о|а|у|е|ом|ам|ами|ах)'
+ if(word.endsWith('ь'))return word.slice(0,-1)+'(?:ь|и|ью|я|ю|ем|е|ей|ям|ями|ях)'
+ // Включая множественные названия «Шипы», «Дублоны», «Аксессуары».
+ return word.replace(/[ыи]$/,'')+'(?:а|у|е|ы|и|ом|ов|ам|ами|ах)?'
+}
+function namePattern(name){
+ const words=normal(name).replace(' ★','').split(' ')
+ // «Хором фонарей» меняет только первое слово, «Лунным обрядом» — оба.
+ return words.map((w,i)=>!i||i===1&&adjective.test(words[0])?inflect(w):w).join('\\s+')
+}
+
+// Дополнительные названия в текстах предметов и описания действия без имени.
+const droneSeries='(?:(?:\\s*,\\s*|\\s+(?:и|или)\\s+)(?:ударн|щитов|энергетическ)[а-я]+){0,2}\\s+дрон[а-я]*'
+const aliases={
+ botGun:'ударн[а-я]+'+droneSeries,
+ botGuard:'щитов[а-я]+'+droneSeries,
+ botCell:'энергетическ[а-я]+'+droneSeries,
+ fleet:'(?:энерго|мега-)?дрон[а-я]*|орбит[а-я]*',
+ overclock:inflect('разгон')+'|overclock',
+ shield:'(?<=магнетизм(?: \\d+)? )со щитом',
+ delayedGuard:'двойн[а-я]+\\s+маятник[а-я]*|отложенн[а-я]+\\s+блок[а-я]*|отложите\\s+\\d+\\s+блока',
+ delayedDraw:'в начале следующего хода доберите',
+ salvage:'лучш[а-я]+\\s+карт[а-я]*\\s+(?:из\\s+)?сброс[а-я]*',
+ duplicate:'сработает\\s+дважды',
+ rattleEcho:'повтор[а-я]*\\s+(?:всех\\s+)?хрип[а-я]*',
+ rattle:inflect('хрип'),
+ pack:inflect('дух')+'|'+inflect('стая'),
+ wolf:inflect('волк'),bear:inflect('медведь'),frog:inflect('прыгун'),phoenix:inflect('феникс'),
+ leaps:'прыж(?:ок|к[а-я]+)',
+ doubloons:inflect('дублон'),
+ kegs:'боч(?:ек|к[а-я]+)',
+ detonate:'взорвите все бочки',
+ sift:'сожгите проклятия и статусы',
+ gem:inflect('самоцвет'),triplet:inflect('триплет'),
+ nextFree:'платная карта, кроме атак, (?:в этот ход )?бесплатна',
+ nextEnergy:'энерги[а-я]+ на следующий ход|(?<=в начале следующего хода [^.]*)получите \\d+ энергии',
+ poison:'отрав[а-я]+',
+ exhaust:'сгора[а-я]+|сожгите|сожженн[а-я]+|сжечь|сжига[а-я]+',
+ curse:'проклят[а-я]+|долг[а-я]*\\s+трактиру|'+inflect('скам'),
+ status:inflect('статус')+'|пуст[а-я]+\\s+ролл[а-я]*|ине(?:й|я|ю|ем|е)',
+ gold:'станов[а-я]+\\s+золот[а-я]+|станет\\s+золот[а-я]+|улучш[а-я]+\\s+\\S+\\s+случайн[а-я]+|уже улучшены|один из них золотой|★',
+ polish:'карты в руке становятся золотыми|улучшите всю руку до ★|первая карта руки без звезды',
+ extra:'пропускают\\s+действи[а-я]+',
+ clean:'сним(?:ет|ите)\\s+(?:слабость|уязвимость|кровотечение|яд|негативн[а-я]+)',
+ heal:'восстан[а-я]+|исцел[а-я]+',
+ draw:'возьмите|берите|доберите|добира[а-я]+|\\+\\d+\\s+карт[а-я]*|\\d+\\s+карт(?:у|ы)',
+ discard:'сбросьте',
+ all:'всем врагам \\d+ урона|урона всем врагам'
+}
+const termPatterns=Object.entries(terms).map(([id,t])=>{
+ const names=t.name.split(' · ').map(namePattern)
+ if(aliases[id])names.push(aliases[id])
+ return [id,new RegExp('(?<![а-яa-z])(?:'+names.join('|')+')(?![а-яa-z])','gu')]
+})
 export function textTerms(text){
  if(!text)return []
- const hits=[]
- for(const [key,rx] of textPatterns){
-  const m=rx.exec(text)
-  if(m&&terms[key])hits.push([m.index,key])
+ const line=normal(text),hits=[]
+ for(const [key,rx] of termPatterns){
+  for(const match of line.matchAll(rx)){
+   const start=match.index,end=start+match[0].length
+   // Отделяем имена эффектов от обычной речи и частей составных названий.
+   if(key==='str'&&/^\s+стаи/.test(line.slice(end)))continue
+   if(key==='echo'&&/^\s+хрип/.test(line.slice(end)))continue
+   if(key==='storm'&&/(?:отложенн|безмолвн)[а-я]+\s+$/.test(line.slice(0,start)))continue
+   if(key==='flagCarrier'&&/щит[а-я]*\s+$/.test(line.slice(0,start)))continue
+   if(key==='vaultRam'&&/^\s+бочкой/.test(line.slice(end)))continue
+   if(key==='assembly'&&line!==match[0]){
+    const before=line.slice(0,start)
+    if(/(?:ваш[а-я]*|текущ[а-я]*|направлени[а-я]*)\s+$/.test(before)||/^\s+(?:колод|геро|билд)/.test(line.slice(end)))continue
+    if(text[start]==='с'&&!/(?:\d|получите|дает|даст|дает вам)\s+$/.test(before))continue
+   }
+   if(key==='nextEnergy'&&/^\s+(?:здоровья|хп|прочности|монет|золота)/.test(line.slice(end)))continue
+   hits.push([start,key])
+   break
+  }
  }
- return [...new Set(hits.sort((a,b)=>a[0]-b[0]).map(v=>v[1]))]
+ return hits.sort((a,b)=>a[0]-b[0]).map(v=>v[1])
 }
 export const mechanics={keeper:'triplet',chrono:'chain',alchemist:'alchemy',mech:'fleet',pack:'pack',pirate:'doubloons'}
 export function cardTerms(c,hero){

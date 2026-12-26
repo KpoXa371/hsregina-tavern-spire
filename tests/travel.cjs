@@ -23,7 +23,8 @@ module.exports=async function checkTravel(open,snap){
    window.sawEffect=new Set()
    const watch=new MutationObserver(records=>{
     for(const entry of records)for(const el of entry.addedNodes)
-     if(el.classList)for(const name of el.classList)if(name.startsWith('way-'))window.sawEffect.add(name)
+     if(el.classList)for(const part of [el,...el.querySelectorAll('[class*="way-"]')])
+      for(const name of part.classList)if(name.startsWith('way-'))window.sawEffect.add(name)
    })
    watch.observe(document.getElementById('stage'),{childList:true,subtree:true})
   })

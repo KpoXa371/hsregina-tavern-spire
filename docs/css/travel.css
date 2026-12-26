@@ -46,3 +46,70 @@
  0%{opacity:.96;transform:scale(.91);box-shadow:0 0 5px #ffc844}
  80%,100%{opacity:0;transform:scale(1.36);box-shadow:0 0 12px #fff4bdab}
 }
+
+/* Сравнение на привале */
+.smith-preview .smith-change{
+ padding:12px 14px;border:1px solid #e8ad51;border-radius:14px;
+ background:linear-gradient(125deg,#56311f85,#291931);box-shadow:inset 0 1px 10px #ffc66018
+}
+.smith-change>div,.smith-change span{display:flex;align-items:center;gap:6px}
+.smith-change>div{justify-content:space-between;color:#ffe098}
+.smith-change span{font-size:13px;font-weight:800;color:#9be5ff}
+.smith-change .ico{width:17px;height:17px}
+.smith-change p{font-size:15px;color:#dcffb8}
+.smith-preview .sheet-body .smith-change p{margin:5px 0 0}
+.smith-preview .sheet-body>.goldBtn{margin:2px 0}
+@media(max-height:720px){
+ .smith-preview .card.full{width:200px;min-height:240px;padding:8px;margin-block:10px 0}
+ .smith-preview .full .card-title{font-size:17px}
+ .smith-preview .full .card-kind{margin-block:5px}
+ .smith-preview .full .card-desc{font-size:14px;padding-block:2px}
+ .smith-preview .smith-change{padding-block:8px}
+}
+
+/* Мастерская с наковальней и двумя полноценными версиями карты */
+.way-fx.forge-stage{
+ display:grid;place-items:center;pointer-events:auto;touch-action:manipulation;cursor:pointer;
+ background:radial-gradient(ellipse at 50% 64%,#a64a1f 0%,#59223b 29%,#271635 56%,#120b21 77%,#0d0819)
+}
+.forge-stage::before{
+ content:"";position:absolute;inset:0;
+ background:repeating-conic-gradient(from 13deg at 50% 54%,#ffb5630d 0 3deg,transparent 4deg 15deg);
+ mask-image:radial-gradient(ellipse,#000 20%,transparent 77%)
+}
+.forge-stage>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.forge-stage>small{position:absolute;bottom:max(4%,var(--inset-bottom,0px));color:#debbb4;font-size:12px}
+.forge-work{display:grid;position:relative;place-items:center;width:min(64cqw,248px);isolation:isolate}
+.forge-raw,.forge-result{grid-area:1/1;display:grid;align-self:stretch;width:100%}
+.forge-result{opacity:0}
+.forge-work .card.full{width:100%;max-width:none;margin:0;height:auto}
+.forge-raw .card.full{box-shadow:0 6px 12px #160920a6,inset 0 0 9px var(--aura)}
+.forge-result .card.full{
+ border-color:#ffdf80;outline:1px solid #ffbc45;outline-offset:-6px;
+ box-shadow:inset 0 0 18px #ffa81755,0 0 0 2px #a6581d,0 0 19px #ffcd55aa,0 0 68px #fb922b69
+}
+.forge-result .card-title{color:#ffeb95;text-shadow:0 1px 2px #240e0a}
+.forge-result .card-foil::before{animation:forge-sheen .62s .71s ease-in-out both}
+@keyframes forge-sheen{from{transform:translate3d(-110%,0,0)}to{transform:translate3d(110%,0,0)}}
+.forge-title{
+ position:absolute;bottom:calc(100% + 50px);width:140%;white-space:nowrap;display:flex;
+ align-items:center;justify-content:center;gap:13px;font:24px/1.3 var(--head);letter-spacing:.3px;
+ color:#ffdd9e;text-shadow:0 2px 3px #370c22
+}
+.forge-title::before,.forge-title::after{content:"";width:57px;height:10px;background:linear-gradient(90deg,transparent,#ffd675);clip-path:polygon(0 43%,80% 43%,89% 0,100% 50%,89% 100%,80% 57%,0 57%)}
+.forge-title::after{transform:rotate(180deg)}
+.forged .forge-title{color:#fff4ab;text-shadow:0 0 16px #fc9032,0 2px 3px #370c22;font-size:28px}
+.forge-dial,.forge-anvil,.forge-flash,.forge-work .way-hammer,.forge-work .way-star{position:absolute;pointer-events:none}
+.forge-dial{width:154%;aspect-ratio:1;z-index:-2;color:#ffbb5c70}
+.forged .forge-dial{color:#ffca66a6}
+.forge-anvil{top:calc(100% + 6px);width:140%;z-index:-1}
+.forge-work .way-hammer{left:50%;top:calc(50% - 65px);margin:-74px 0 0 -18px;z-index:4}
+.forge-flash{
+ width:135%;aspect-ratio:1;opacity:0;z-index:5;
+ background:radial-gradient(closest-side,#fffbd8 4%,#ffe499 19%,#ffaf3c85 39%,transparent 78%)
+}
+.forge-work .way-star{top:calc(50% - 74px);z-index:6;background:#fffbea}
+@media(prefers-reduced-motion:reduce){
+ .forge-stage .forge-dial{color:#ffbb5c70}
+ .forge-stage .forge-title{font-size:24px;text-shadow:none}
+}

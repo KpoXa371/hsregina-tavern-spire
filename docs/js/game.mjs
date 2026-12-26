@@ -24,7 +24,7 @@ import {wake,toggleSound,isMuted,sound,burst,soundtrack,mix,setLevel} from './fx
 import {account,persist,top,board,syncLabel,refreshDay,restore,start,save,telegram,buzz,nav} from './client.mjs'
 import {deal,clearCards} from './flight.mjs'
 import {ambient,setPowerSaving} from './idle.mjs'
-import {beforeTravel,afterTravel} from './travel.mjs'
+import {beforeTravel,afterTravel,workbench,rushForge} from './travel.mjs'
 import {mountScenery} from './scenery.mjs'
 import {shareResult} from './share.mjs'
 import {preloadSprites,waitForSprites} from './sprites.mjs'
@@ -320,7 +320,7 @@ function drawPopup(){
 function closeAll(){layers=[];drawPopup()}
 function back(){
  if($('.coach'))return $('.coach').advance(true)
- if(busy)return rush()
+ if(busy)return rushForge()||rush()
  if(by('mixer'))return dismissMix()
  if($('.png-preview'))return $('.png-preview').close()
  if(layers.length){layers.pop();drawPopup();return}
@@ -909,7 +909,8 @@ function render(prepared){
 }
 async function runAction(action){
  const old=s.phase,inventory={phase:old,gold:s.gold,relics:[...s.relics],potions:[...s.potions]}
- if(old!=='battle'&&motion()){
+ const forging=action.type==='forge'?{...s.deck[action.index]}:null
+ if(!forging&&old!=='battle'&&motion()){
    if(action.type==='node')closeAll()
    busy=true
    try{await beforeTravel(s,action)}finally{busy=false}
@@ -935,7 +936,18 @@ async function runAction(action){
  if(action.type==='shard'){shopPose='victory-wheel';phrase='Кажется, я слышу щелчок замка!'}
  if(fx.some(v=>v.type==='shard'))toast(s.shards.length===3?'Ключ Таверны собран!':'Печать Таверны · '+s.shards.length+'/3')
  clearSelection();closeAll();save(s)
- if(animate){
+ if(forging){
+  // Прогресс уже записан, даже если WebView закроют во время удара.
+  busy=true
+  root.inert=true
+  try{
+   await workbench(card(forging,'full'),card(s.deck[action.index],'full'),sound,buzz)
+  }finally{
+   busy=false
+   root.inert=false
+   render()
+  }
+ }else if(animate){
   busy=true
   root.inert=true
   clearForecast()
@@ -974,6 +986,15 @@ function inspect(c,action='',live=false,owner=null){
  layer(v.name,`${CARDS[c.id].build?banner(builds[CARDS[c.id].build]):''}${card(c,'full',live)}${action}${glossary}${comparison}${!v.gold?`<div class="upgrade"><b>★ Золотая версия · ${better.cost} эн.</b><div>${cardText(better)}</div></div>`:''}`,'cardinfo')
 }
 const pileNames={draw:'Стопка добора',powers:'Активные таланты',discard:'Сброс',exhaust:'Сожжено',deck:'Колода',hand:'Рука'}
+function smith(index){
+ const c=s.deck[index],base=cardInfo(c),gold=cardInfo({...c,gold:true})
+ const cost=base.cost===gold.cost?gold.cost+' эн.':base.cost+' → '+gold.cost+' эн.'
+ const tags=new Set([...cardTerms(c,s.hero),...cardTerms({...c,gold:true},s.hero)])
+ layer('Ковка карты',card(c,'full')+
+  '<div class="smith-change"><div><b>★ После ковки</b><span>'+I('energy')+cost+'</span></div>'+
+  '<p>'+cardText(gold)+'</p></div>'+
+  btn('improve:'+index,'Выковать ★','goldBtn')+tagSection([...tags]),'cardinfo smith-preview')
+}
 function stack(name='deck',op='look'){
  const list=name==='deck'?s.deck:s.battle[name]
  const options=list.map((c,i)=>({c,i})).filter(({c})=>op==='forget'?removable(c):op!=='smith'||!c.gold)
@@ -1373,7 +1394,7 @@ async function handle(command,source){
   return g.type==='card'?shopPreview(i):layer(v.name,`<div class="sceneicon">${artFor(g)}</div><p>${esc(v.desc)}</p>${textChips(v.desc)}${full?fullBelt(s)+'<p>Нажмите флакон на поясе и выбросьте его, чтобы освободить место.</p>':''}${buy}`,'iteminfo')
  }
  case 'forge':return stack('deck','smith')
- case 'smith':return inspect({...s.deck[+j],gold:true},btn('improve:'+j,'Выковать ★','goldBtn'))
+ case 'smith':return smith(+j)
  case 'remove':return stack('deck','forget')
  case 'forget':return inspect(s.deck[+j],btn('erase:'+j,'Удалить '+stat('gold',s.shop.removal),'goldBtn'))
  case 'improve':case 'erase':return runAction({type:a==='improve'?'forge':'remove',index:i})
@@ -1409,7 +1430,7 @@ function holdForDetails(el,e){
 }
 document.addEventListener('pointerdown',e=>{
  if(e.button!==0||!e.isPrimary)return
- if(busy){rush();return}
+ if(busy){rushForge()||rush();return}
  if(by('mixer')&&!e.target.closest('#mixer,[data-a="sound"]'))dismissMix()
  wake()
  consumedHold=false
@@ -1514,7 +1535,7 @@ document.addEventListener('click',e=>{
  if(e.isTrusted)wake()
  const el=e.target.closest('[data-a]')
  if(!el||el.disabled)return
- if(!['sound','mute','mixclose'].includes(el.dataset.a))sound('click')
+ if(!['sound','mute','mixclose'].includes(el.dataset.a)&&!el.dataset.a.startsWith('improve:'))sound('click')
  handle(el.dataset.a,el).catch(recover)
 })
 document.addEventListener('keydown',e=>{if(e.key==='Escape')back()})

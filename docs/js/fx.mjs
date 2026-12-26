@@ -95,9 +95,26 @@ function noise(dur,freq,vol,delay=0){
  src.buffer=wind; filter.type='bandpass';filter.frequency.value=freq
  src.connect(filter);env(src,dur,vol,delay,filter)
 }
+function forge(){
+ // Тяжёлый стук и негармоничные резонансы наковальни. Верхние затихают первыми.
+ note(216,.17,.35,'triangle',0,72)
+ noise(.065,1850,.43)
+ for(const [hz,tail,level] of [[548,.62,.135],[1162,.74,.105],[1170,.48,.055],[2045,.32,.067],[3230,.19,.037]]){
+  note(hz,tail,level)
+ }
+ // Искры разлетаются после удара, затем на золотой карте загорается звезда.
+ noise(.56,3100,.19,.045)
+ noise(.36,4350,.095,.135)
+ for(const [i,hz] of [659.26,830.61,987.77].entries()){
+  const at=.43+i*.045
+  note(hz,.85,.115,'sine',at)
+  note(hz*2.01,.31,.024,'sine',at)
+ }
+}
 export function sound(type){
  if(!ctx||muted||!levels.effects||document.hidden)return
  switch(type){
+  case 'forge':forge();break
   case 'victory':
    ;[329.63,493.88,659.26,830.61,987.77].forEach((f,i)=>{
     note(f,.8,.147,'triangle',i*.102); note(f/2,.83,.09,'sine',i*.102)

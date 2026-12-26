@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {RELICS,POTIONS,CARDS,createRun} from '../docs/js/engine.mjs'
+import {buildEffects} from '../docs/js/builds.mjs'
+import {newEffects} from '../docs/js/arsenal.mjs'
+import {RELICS,POTIONS,CARDS,STATUS,createRun} from '../docs/js/engine.mjs'
 import {terms,textTerms} from '../docs/js/glossary.mjs'
 import {rules} from '../docs/js/season.mjs'
 import {storyPerk} from '../docs/js/story.mjs'
@@ -33,4 +35,109 @@ test('Сюжетные развилки возвращают карту «Газ
   run.potions=['life','mana','fire']
   assert.equal(storyPerk(run,'enter3',1),null)
   assert.deepEqual(storyPerk(run,'enter3',1,true),{type:'potion',id:'recovery'})
+})
+
+test('Магнетар, Гранатовый трон, Летающая верфь и Пустая печать раскрывают имена эффектов',()=>{
+  assert.deepEqual(textTerms(RELICS.magnetar.desc),['botGun','fleet','inductor'])
+  assert.deepEqual(textTerms(RELICS.scarlet.desc),['prism','gem'])
+  assert.deepEqual(textTerms(RELICS.carrierDock.desc),['botGun','botGuard','fleet','sortie'])
+  assert.deepEqual(textTerms(RELICS.blankSeal.desc),['draw','discard','curse'])
+  assert.deepEqual(textTerms(POTIONS.oil.desc),['botGun','botGuard','fleet','magnet'])
+  assert.deepEqual(textTerms('Щитовым, ударным и энергетическим дроном.'),['botGuard','botGun','botCell','fleet'])
+  assert.deepEqual(textTerms('Индуктор и ещё 2 Индуктора. Призма с Призмой.'),['inductor','prism'])
+})
+
+test('У каждого заголовка Словаря и его альтернативных имён есть кликабельный тег',()=>{
+  for(const key of Object.keys({...STATUS,...buildEffects,...newEffects})){
+    assert.ok(terms[key],key+' отсутствует в Словаре')
+  }
+  for(const [key,t] of Object.entries(terms)){
+    for(const name of t.name.split(' · ')){
+      assert.ok(textTerms('Получите «'+name+'».').includes(key),key+' · '+name)
+    }
+    assert.ok(t.desc&&t.example&&t.icon,key)
+  }
+  for(const [key,name] of Object.entries({
+    assembly:'Сборкой',capacitor:'Конденсатором',turbine:'Турбины',resonance:'Чистого звона',
+    hallmark:'Клейма',carrier:'Переносчика',plunder:'Добычи',flagship:'Золотую Армаду',
+    packLeader:'Вожака Стаи',packWard:'Подшерстком',packFury:'Рога предков',packHatch:'Гнезда',
+    soulNet:'Лунного обряда',ricochetHalo:'Зеркальным нимбом',thunderCoil:'Резонанса',
+    gemPulse:'Пульса рубина',goldDen:'Золотого логова',soulChoir:'Хором фонарей',
+    overclock:'Разгона дронов',arcBank:'Грозового накопителя',ironSun:'Железным солнцем',
+    goldRain:'Золотого ливня',silentStorm:'Безмолвной грозы',delayedBolt:'отложенной грозы'
+  }))assert.ok(textTerms(name).includes(key),key+' · '+name)
+})
+
+test('Различаем составные названия, обычную речь и настоящие самостоятельные эффекты',()=>{
+  assert.deepEqual(textTerms('Для вашей сборки. Запас здоровья. Сильный ударный механизм, отряд, искры, сборка колоды.'),[])
+  assert.deepEqual(textTerms('Безмолвная гроза, отложенная гроза и 1 Гроза.'),['silentStorm','delayedBolt','storm'])
+  assert.deepEqual(textTerms('Эхо Хрипов и 1 Эхо.'),['rattleEcho','rattle','echo'])
+  assert.deepEqual(textTerms('Два Скама, а не скамейка.'),['curse'])
+  assert.deepEqual(textTerms('Уберите всё из отряда. Скамейка, ядовитая краска.'),[])
+  assert.deepEqual(textTerms(POTIONS.shockwave.desc),['block','lightning'])
+})
+
+// Ручная сверка эффектов по источникам, независимо от алгоритма разбора текста.
+// В строке «_» только описания без терминов Словаря. Новый предмет нужно проверить явно.
+const relicTags={
+  _:'purse clover die coin potionBag',
+  evade:'goblet idol',draw:'goblet boots lens silverScale copperStill bottleRack sieve horseshoe mintPress ironLung blankSeal',
+  curse:'goblet sieve blankSeal',nextFree:'goblet',
+  energy:'hourglass quartz coal compass sun ratchet tripleStamp flywheel match trinity sunDebt ironLung brokenClock ironVeil',
+  poison:'mortar fang viperFang spores evergreen',thorns:'mortar thorn thornHeart nettles porcupine',
+  all:'torch flute coal drum incinerator',
+  block:'buckler anchor leaf bell moon tideCompass soulLantern pirateHook towerKey haloChime chainCoil ashVial copperStill viperFang slagTongs buckle bottleRack masonry metronome horseshoe anchorChain keep incinerator generator ironVeil',
+  heal:'ruby kettle rose bone pillow',gold:'anvil quill leaf magpie tinSpyglass stamp mintPress',
+  regen:'feather',power:'lens',str:'ring pin magpie frozenHeart',dex:'needle frozenHeart',
+  weak:'salt sunDebt rainCrown',echo:'mirror',vuln:'key frozenHeart',
+  doubloons:'tideCompass silverScale redSash',wolf:'soulLantern forestCrown',
+  rattle:'soulLantern moonTotem',packPower:'soulLantern howlStone',
+  pack:'soulLantern sunFur boneWhistle greenCollar emberPlume howlStone',
+  botGun:'reactor carrierDock magnetar',botCell:'flywheel dynamo generator',botGuard:'satellite carrierDock',
+  fleet:'reactor slagTongs weldMask flywheel satellite dynamo carrierDock magnetar generator',
+  smuggling:'silverScale tinSpyglass',salvo:'brassFuse admiralHat',kegs:'brassFuse anchorChain',
+  tavernLevel:'towerKey',shield:'haloChime glassBell paladin',triplet:'tripleStamp mintPress',
+  storm:'stormFork',chain:'chainCoil',exhaust:'ashVial match sieve incinerator',
+  delayedGuard:'ashVial',mixture:'copperStill',scrapJet:'slagTongs',overheat:'slagTongs',
+  moduleFusion:'weldMask',nextEnergy:'flywheel',reborn:'sunFur emberPlume',frog:'boneWhistle',
+  reserve:'masonry keep',lightning:'glassBell rainCrown',status:'sieve',delayedBolt:'escapement',
+  enrich:'lapidary',gem:'lapidary scarlet',balm:'nettles',magnet:'horseshoe',rattleEcho:'moonTotem',
+  salvage:'sundial',discard:'sundial blankSeal',prism:'scarlet',sortie:'carrierDock',
+  inductor:'magnetar',extra:'brokenClock',ritual:'bloodOath'
+}
+const potionTags={
+  _:'fire discover',block:'frost seaRum granite foamAle shockwave',heal:'life nightshade',str:'rage',
+  poison:'poison catalysis purity caustic nightshade',shield:'divine aegis ignition crownDew dynamoBrew',
+  energy:'mana liquidGold tinder inertia dynamoBrew',draw:'focus reforge tinder inertia liquidSecond',
+  nextFree:'focus continuum',thorns:'spikes nightshade',regen:'growth',dex:'growth',all:'thunder',
+  armor:'stones',doubloons:'seaRum liquidGold',kegs:'blackPowder',detonate:'blackPowder',
+  smuggling:'liquidGold',gold:'liquidGold gild foamAle crownDew',polish:'gild foamAle crownDew',
+  backflash:'aegis',discard:'reforge recovery',duplicate:'double',salvage:'recovery',clean:'purity',
+  weak:'purity frailty',vuln:'purity frailty',bleed:'purity',evade:'purity',exhaust:'tinder',sift:'tinder',
+  curse:'tinder foamAle',status:'tinder foamAle',reserve:'granite',voltage:'continuum',enrich:'rubyWine',
+  gem:'rubyWine caustic',botGun:'oil ignition',botGuard:'oil',fleet:'oil ignition dynamoBrew',
+  magnet:'oil ignition dynamoBrew',rattleEcho:'rivender',rattle:'rivender packBrew',wolf:'rivender packBrew',
+  frog:'rivender',reborn:'rivender emberFeather',delayedDraw:'inertia',nextEnergy:'inertia',
+  lightning:'liquidSecond shockwave',chain:'liquidSecond stormHeart',pack:'packBrew emberFeather',
+  phoenix:'emberFeather',storm:'stormHeart',sortie:'dynamoBrew'
+}
+const ruleTags={
+  _:'cauldron patron toll drought',gold:'engrave orchard antique',echo:'fullHouse',
+  shield:'fullHouse decree',gem:'orchard',energy:'mercury',draw:'spring',block:'castle bastion',
+  poison:'orchid',curse:'debts',weak:'omen',heal:'camp',ritual:'clocks',status:'snow',vuln:'live'
+}
+test('Сверка всех реликвий, зелий и правил дня на пропуски и ложные срабатывания',()=>{
+  for(const [items,tags] of [[RELICS,relicTags],[POTIONS,potionTags],[rules,ruleTags]]){
+    const expected={}
+    for(const [key,ids] of Object.entries(tags)){
+      for(const id of ids.split(' ')){
+        expected[id]??=[]
+        if(key!=='_')expected[id].push(key)
+      }
+    }
+    assert.deepEqual(Object.keys(expected).sort(),Object.keys(items).sort())
+    for(const [id,t] of Object.entries(items)){
+      assert.deepEqual(textTerms(t.desc).sort(),expected[id].sort(),id+' · '+t.desc)
+    }
+  }
 })

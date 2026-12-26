@@ -69,7 +69,7 @@ function trail(l,s,action){
  move(l.put('flare',pos,246),[{opacity:0,transform:'scale(.05)'},{opacity:.69,transform:'scale(.5)'},{opacity:0,transform:'scale(.64)'}],188,Math.max(0,delay-48))
  return 176+delay*.76
 }
-function workbench(l,s,action,erase){
+function eraseCard(l,s,action){
  const node=$('#overlay .card.full')
  const box=node?.getBoundingClientRect()
  const index=action.targets?.[0]??action.index
@@ -85,37 +85,230 @@ function workbench(l,s,action,erase){
   return part
  }
  if(node)node.style.visibility='hidden'
- if(erase){
-  const split='54% 0,43% 29%,56% 37%,41% 61%,52% 66%,39% 100%'
-  for(const side of [-1,1]){
-   const half=piece()
-   half.style.clipPath='polygon('+(side===1?'100%':'0')+' 0,'+split+','+(side===1?'100%':'0')+' 100%)'
-   move(half,[{opacity:1,transform:'none'},{offset:.39,opacity:.95,filter:'brightness(1.4)',transform:'translateX('+side*15+'px) rotate('+side*4+'deg)'},
-    {opacity:0,filter:'brightness(2) blur(4px)',transform:'translate('+side*79+'px,57px) rotate('+side*28+'deg) scale(.55)'}],491)
-  }
-  burst(l,pos,'flake',51)
-  return 490
+ const split='54% 0,43% 29%,56% 37%,41% 61%,52% 66%,39% 100%'
+ for(const side of [-1,1]){
+  const half=piece()
+  half.style.clipPath='polygon('+(side===1?'100%':'0')+' 0,'+split+','+(side===1?'100%':'0')+' 100%)'
+  move(half,[{opacity:1,transform:'none'},{offset:.39,opacity:.95,filter:'brightness(1.4)',transform:'translateX('+side*15+'px) rotate('+side*4+'deg)'},
+   {opacity:0,filter:'brightness(2) blur(4px)',transform:'translate('+side*79+'px,57px) rotate('+side*28+'deg) scale(.55)'}],491)
  }
- const item=piece(),head={x:pos.x+10,y:pos.y-54}
- item.querySelector('.card').classList.add('golden')
- move(item,[{filter:'saturate(.25)',transform:'none'},{offset:.31,filter:'saturate(.25)',transform:'none'},
-  {offset:.37,filter:'brightness(2.4)',transform:'scale(.91) rotate(-3deg)'},
-  {offset:.49,filter:'brightness(1.13)',transform:'scale(1.05) rotate(2deg)'},
-  {filter:'brightness(1.08)',transform:'none'}],640,0,'linear')
- const tool=l.put('hammer',{x:head.x+28,y:head.y-14},125,hammer)
- move(tool,[{opacity:0,transform:'translate(58px,-80px) rotate(97deg)'},{offset:.18,opacity:1},
-  {offset:.37,opacity:1,transform:'rotate(-19deg)'},{offset:.51,opacity:1,transform:'translate(22px,-34px) rotate(8deg)'},
-  {opacity:0,transform:'translate(103px,-113px) rotate(48deg)'}],577,0,'linear')
- const panel=$('#overlay.open')||$('#game')
- move(panel,[0,1,-1,.6,-.4,.15,0].map(n=>({transform:'translate('+(5*n)+'px,'+(8*n)+'px)'})),180,216,'linear')
- flash(l,head,202)
- burst(l,head,'star',211)
- return 640
+ burst(l,pos,'flake',51)
+ return 490
+}
+// Наковальня остаётся под картой при любом размере экрана.
+const anvil=`<svg viewBox="0 0 360 112" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <linearGradient id="forge-steel" x2="0" y2="1"><stop stop-color="#aa79a2"/><stop offset=".25" stop-color="#594368"/><stop offset=".72" stop-color="#231c3d"/><stop offset="1" stop-color="#352546"/></linearGradient>
+  <linearGradient id="forge-rim"><stop stop-color="#ff8341"/><stop offset=".5" stop-color="#fff5a6"/><stop offset="1" stop-color="#ff8744"/></linearGradient>
+ </defs>
+ <ellipse cx="180" cy="99" rx="131" ry="10" fill="#08051b" opacity=".8"/>
+ <g stroke="#1b102a" stroke-width="4" stroke-linejoin="round">
+  <path d="M92 27 H270 C231 39 223 73 253 77 L277 84 281 99H79L83 84 106 77Q147 66 92 27" fill="url(#forge-steel)"/>
+  <path d="M7 16 70 13 83 4H333L348 18 337 37 276 39 251 54H113L89 40Q34 43 7 16Z" fill="url(#forge-steel)"/>
+  <path d="M8 16 70 13 84 4H333L348 18 86 21Z" fill="url(#forge-rim)"/>
+  <path d="M73 15 84 35 108 44H252L277 31 282 18" fill="#312241"/>
+  <path d="M116 46H244L221 77H139Z" fill="#27172b"/>
+  <path d="M84 83H275L280 99H79Z" fill="#36294b"/>
+  <path d="M106 36 154 42 180 72 206 42 254 36 214 55 180 88 146 55Z" fill="#cc7038"/>
+  <path d="M180 20 206 47 180 77 154 47Z" fill="url(#forge-rim)"/>
+  <path d="m180 28 5 13 12 6-12 5-5 15-6-15-12-5 12-6Z" fill="#fff1a7" stroke="#993b29" stroke-width="2"/>
+ </g>
+ <path fill="none" stroke="url(#forge-rim)" stroke-width="3" d="M10 15H345 M84 85H276 M105 32H255 M94 92H113 M247 92H266"/>
+</svg>`
+const forgeDial=`<svg viewBox="-200 -200 400 400" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor">
+ <circle r="193"/><circle r="185" stroke-dasharray="2 7" stroke-width="4"/><circle r="174" stroke-width="1.5"/><circle r="157"/>
+ ${Array.from({length:16},(_,i)=>'<path transform="rotate('+i*22.5+')" d="M-31 -154 0 -171 31 -154M-6 -162 0 -179 6 -162 0 -142Z"/>').join('')}
+</svg>`
+const strikeAt=235,revealAt=660,forgeDuration=1480
+const progress=(t,start,length)=>clamp((t-start)/length,0,1)
+let skipForge=null
+export function rushForge(){
+ if(!skipForge)return false
+ skipForge()
+ return true
+}
+
+// Горящая кромка движется по настоящей карте. Искры летят с неё, затем
+// сходятся на новой рамке. Случайные числа забега здесь не используются.
+function forgeFire(canvas,w,h){
+ const eco=document.documentElement.hasAttribute('data-power-saving')
+ const scale=eco?1:Math.min(devicePixelRatio||1,1.5)
+ canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)
+ const ctx=canvas.getContext('2d')
+ if(!ctx)return null
+ ctx.scale(scale,scale)
+ const palette=['#ff7839','#ffc648','#fff9c1','#ffb64e','#ff9841']
+ const rays=Array.from({length:eco?56:120},(_,i)=>{
+  const a=i*2.39996,r=60+(i*79%171)
+  return {x:Math.cos(a),y:Math.sin(a),r,color:palette[i%5]}
+ })
+ function spark(x,y,dx,dy,size,color,alpha){
+  ctx.globalAlpha=clamp(alpha,0,1)
+  ctx.fillStyle=color
+  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-dx+size,y-dy-size)
+  ctx.lineTo(x-dx*.65-size,y-dy+size);ctx.fill()
+ }
+ return (t,cx,cy,width,height,edge)=>{
+  ctx.clearRect(0,0,w,h)
+  ctx.globalCompositeOperation='lighter'
+  if(edge){
+   // Общая кромка для обрезки карты и жара. Короткие языки пламени
+   // отделяются от неё по мере того, как рисунок прогорает.
+   ctx.save()
+   ctx.translate(cx-width/2,cy-height/2)
+   ctx.lineJoin='round'
+   ctx.beginPath()
+   for(const [x,y] of edge)ctx.lineTo(x,y)
+   for(const [line,color,alpha] of [[51,'#ff4210',.12],[24,'#ff5613',.28],[7,'#ff841f',.73],[2,'#fff79d',1]]){
+    ctx.lineWidth=line;ctx.strokeStyle=color;ctx.globalAlpha=alpha;ctx.stroke()
+   }
+   for(const [i,[x,y]] of edge.entries()){
+    const flame=(1+Math.sin(i*17+t*.048))*.5
+    const rise=6+flame*32
+    spark(x,y-1,4,rise,2+flame*3,'#ff7b12',.42+flame*.31)
+    spark(x,y-2,2,rise*.55,1.8,'#fff285',.78)
+    spark(x+4,y-8-rise*1.3,1,6,1.2,'#ffd582',flame)
+   }
+   ctx.restore()
+  }
+  for(const [i,p] of rays.entries()){
+   const {x,y,r,color}=p
+   if(i%3===0){
+    const lift=((i*43+t*.071)%h)
+    spark((i*97)%w+x*14,h-lift,1,6,1.2,color,.68*Math.sin(lift/h*Math.PI))
+   }
+   const impact=progress(t,strikeAt+i%33,300+i%8*16)
+   if(impact>0&&impact<1){
+    const d=r*(1-(1-impact)**2)
+    spark(cx+x*d,cy-65+y*d+46*impact*impact,x*(24-18*impact),y*(24-18*impact),1.5,color,1-impact)
+   }
+   const u=(i*41%113)/113,spread=progress(t,260+u*216,241+i%9*13)
+   if(spread>0&&spread<1){
+    const sx=cx+((i*37%101)/100-.5)*width+x*r*spread*.73
+    const sy=cy+(u-.5)*height+(y*96-76)*spread+81*spread*spread
+    const size=(i%5===1?10:4)*(1-spread)
+    spark(sx,sy,(x-y)*size*2,(x+y)*size*2,size,color,1-spread*spread)
+   }
+   const join=progress(t,480+i%51,194+i%16*6)
+   if(join>0&&join<1){
+    const d=1-join
+    spark(cx+x*(width*.49+r*d),cy+y*(height*.49+r*d),-x*15,-y*15,1.7,color,Math.sin(join*Math.PI))
+   }
+   const glow=progress(t,revealAt+i%80,540+i%15*15)
+   if(glow>0&&glow<1&&i%2===0){
+    const d=1+glow*.63
+    const sx=cx+x*width*.67*d,sy=cy+y*height*.66*d-32*glow
+    spark(sx,sy,x*3,8,2,color,(1-glow)*.9)
+   }
+  }
+ }
+}
+
+// При пропуске сначала показываем готовую карту. Повторный тап закрывает сцену.
+export async function workbench(original,upgraded,sound,buzz){
+ if(document.hidden)return
+ const {element,width,height}=layer()
+ const calm=!enabled()
+ element.classList.add('forge-stage')
+ element.removeAttribute('aria-hidden')
+ element.setAttribute('role','status')
+ element.innerHTML=`
+  <div class="forge-work">
+   <div class="forge-dial">${forgeDial}</div>
+   <div class="forge-anvil">${anvil}</div>
+   <div class="forge-raw">${original}</div>
+   <div class="forge-result">${upgraded}</div>
+   <div class="forge-title">Ковка карты</div>
+   ${calm?'':'<div class="way-hammer">'+hammer+'</div><div class="forge-flash"></div><div class="way-star"></div>'}
+  </div>
+  ${calm?'':'<canvas aria-hidden="true"></canvas>'}
+  <small>Коснитесь экрана, чтобы пропустить</small>`
+ const find=key=>element.querySelector('.'+key)
+ const work=find('forge-work'),raw=find('forge-raw'),result=find('forge-result')
+ const title=find('forge-title'),dial=find('forge-dial'),tool=find('way-hammer')
+ const flash=find('forge-flash'),star=find('way-star')
+ const size=Math.min(1,(height-60)/(work.offsetHeight+234))
+ work.style.transform='scale('+size+')'
+ const box=work.getBoundingClientRect(),area=element.getBoundingClientRect()
+ const cx=box.left+box.width/2-area.left,cy=box.top+box.height/2-area.top
+ const fire=calm?null:forgeFire(element.querySelector('canvas'),width,height)
+ const duration=calm?630:forgeDuration
+ let struck=false,shown=false,frame=0,timeout
+ function draw(t){
+  if(!struck&&t>=(calm?0:strikeAt)){
+   struck=true
+   sound('forge')
+   buzz('heavy')
+  }
+  if(!shown&&t>=(calm?100:revealAt)){
+   shown=true
+   title.textContent='Улучшено!'
+   element.classList.add('forged')
+   if(!calm)buzz('success')
+  }
+  if(calm){
+   const blend=progress(t,0,150)
+   raw.style.opacity=1-blend;result.style.opacity=blend
+   return
+  }
+  const swing=progress(t,0,strikeAt),bounce=progress(t,strikeAt+45,186)
+  const lift=1-swing**3+bounce
+  tool.style.transform='translate('+lift*25+'px,'+(-lift*78)+'px) rotate('+(lift*74-5)+'deg)'
+  tool.style.opacity=1-bounce
+  const quake=progress(t,strikeAt,161)
+  const jolt=Math.sin(quake*Math.PI*5)*(1-quake)
+  work.style.transform='translate('+jolt*4+'px,'+jolt*8+'px) scale('+size+')'
+  const heat=progress(t,274,301)
+  let edge=null
+  if(heat>0&&heat<1){
+   edge=Array.from({length:57},(_,i)=>[
+    (i/56*1.1-.05)*box.width,
+    heat*(box.height+54)-27+Math.sin(i*.27)*11+Math.cos(i*.83+.024*t)*4+Math.sin(i*3.47)*3
+   ])
+   raw.style.clipPath='polygon('+edge.map(([x,y])=>x/size+'px '+y/size+'px').join(',')+',108% 110%,-8% 110%)'
+  }
+  raw.style.opacity=heat===1?0:1
+  const born=progress(t,578,207)
+  result.style.opacity=Math.min(1,born*1.75)
+  result.style.transform='scale('+(1-.32*(1-born)**3+.055*Math.sin(Math.PI*born))+')'
+  const impact=progress(t,strikeAt,195)
+  star.style.opacity=1-impact
+  star.style.transform='scale('+(t<strikeAt?0:1+impact*4)+') rotate('+impact*47+'deg)'
+  const shine=progress(t,531,276)
+  flash.style.opacity=t<531?Math.sin(impact*Math.PI)*.9:Math.sin(shine*Math.PI)*.92
+  flash.style.transform=t<531?'translateY(-65px) scale('+(impact+.23)+')':'scale('+(shine*1.8+.28)+')'
+  dial.style.transform='rotate('+(t*.012+born*12)+'deg)'
+  fire?.(t,cx+jolt*4,cy+jolt*8,box.width,box.height,edge)
+ }
+ try{
+  await new Promise(resolve=>{
+   let start=performance.now()
+   const tick=()=>{
+    const t=performance.now()-start
+    draw(t)
+    if(t>=duration)resolve()
+    else frame=requestAnimationFrame(tick)
+   }
+   skipForge=()=>{
+    if(shown)return resolve()
+    start=performance.now()-(duration-240)
+    draw(duration-240)
+   }
+   // WebView может заморозить requestAnimationFrame при сворачивании.
+   timeout=setTimeout(resolve,duration+400)
+   tick()
+  })
+ }finally{
+  cancelAnimationFrame(frame)
+  clearTimeout(timeout)
+  skipForge=null
+  element.remove()
+ }
 }
 export async function beforeTravel(s,action){
  if(!enabled())return
  const eventRemoval=action.type==='choose'&&['cull','cleanse','cleanbad'].includes(eventTargets(s,action.index)?.kind)
- if(!eventRemoval&&!['forge','remove','node','rest'].includes(action.type))return
+ if(!eventRemoval&&!['remove','node','rest'].includes(action.type))return
  const l=layer()
  let time=0
  try{
@@ -125,7 +318,7 @@ export async function beforeTravel(s,action){
    burst(l,pos,'heal')
    ring(l,pos)
    time=493
-  }else time=workbench(l,s,action,action.type!=='forge')
+  }else time=eraseCard(l,s,action)
   // Во время сворачивания WebView Web Animations могут не прислать finish.
   if(time)await new Promise(resolve=>setTimeout(resolve,time))
  }finally{

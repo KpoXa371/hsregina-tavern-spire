@@ -115,6 +115,12 @@ async function run(){
    await page.screenshot({path:out+'/'+name+'.png'})
   }
   const only=process.argv.slice(2).find(arg=>arg.endsWith('-only'))
+  if(!only||only==='--forge-only')await require('./forge.cjs')(open,snap)
+  if(only==='--forge-only'){
+   assert.deepEqual(failures,[])
+   console.log('Campfire forging, reduced motion, skip and dictionary tags passed')
+   return
+  }
   if(!only||only==='--defense-only')await require('./defense.cjs')(open,snap)
   if(only==='--defense-only'){
    assert.deepEqual(failures,[])
