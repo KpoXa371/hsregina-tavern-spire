@@ -26,7 +26,7 @@ const foe=s=>s.battle.enemies[0]
 const end=s=>act(s,{type:'end'})
 
 test('У каждого архетипа есть свои карты. Все новые версии ★ меняют эффект или цену и разыгрываются',()=>{
-  assert.equal(Object.keys(builds).length,15)
+  assert.equal(Object.keys(builds).length,20)
   assert(Object.keys(CARDS).length>=130)
   assert(Object.values(arsenal).filter(c=>c.hero==='mech').length>=24)
   for(const key of Object.keys(builds))assert(Object.values(arsenal).filter(c=>c.build===key).length>=4,key)
@@ -282,4 +282,155 @@ test('Зелья усиливают руку до конца боя, умнож�
     drink(state,id)
     assert.equal(state.potions.length,0,id)
   }
+})
+
+import {buildEffects} from '../docs/js/builds.mjs'
+import {cardOptions} from '../docs/js/engine.mjs'
+import {forecast} from '../docs/js/forecast.mjs'
+import {cardTerms,terms} from '../docs/js/glossary.mjs'
+import {cardLore} from '../docs/js/lore.mjs'
+import {cardArt} from '../docs/js/art.mjs'
+
+const deal=(s,...ids)=>{
+ const b=s.battle
+ b.energy=30;b.hand=ids.map(id=>({...drawCard(id),uid:b.nextUid++}))
+ return b
+}
+const use=(s,index=0,choice)=>act(s,{type:'play',index,target:0,choice})
+test('Сцены Шпиля · 50 новых карт с артом, описаниями, словарём и прогнозом обеих версий',()=>{
+ const ids=Object.keys(buildEffects).filter(id=>CARDS[id])
+ assert.equal(ids.length,50)
+ assert.equal(new Set(ids.map(id=>CARDS[id].build)).size,20)
+ const art=new Set()
+ for(const hero in HEROES){
+   const pool=ids.filter(id=>CARDS[id].hero===hero)
+   assert(pool.length>=9)
+   assert.equal(new Set(pool.map(id=>CARDS[id].build)).size,4)
+ }
+ for(const id of ids){
+   const def=CARDS[id]
+   assert.equal(cardLore[id],def.lore)
+   const image=cardArt(id).replaceAll(/av\d+-/g,'slug-')
+   assert(image.startsWith('<svg')&&!art.has(image));art.add(image)
+   for(const k of cardTerms({id},def.hero))assert(terms[k]?.icon&&terms[k].example,id+' '+k)
+   for(const gold of [false,true]){
+    const s=setup(def.hero),b=deal(s,id,'strike','guard','gem')
+    b.hand[0].gold=gold
+    b.status={...b.status,weak:2,str:4,dex:2,thorns:3,storm:2,overheat:3}
+    b.block=9;b.enemies[0].status={poison:5,weak:1,vuln:2};b.enemies[0].block=4
+    b.previous={id:'strike',gold:true}
+    const snapshot=structuredClone(s)
+    const v=cardInfo(b.hand[0],s,0)
+    assert(v.briefParts?.length,id)
+    assert.doesNotMatch(v.desc+v.briefParts.map(p=>p.text).join(''),/undefined|NaN|Infinity|#/,id)
+    const options=cardOptions(s,0)
+    const index=options?options.items.length-1:undefined
+    const predicted=forecast(s,0,-1,0,0,index)[0]
+    assert.deepEqual(s,snapshot,id)
+    use(s,0,index)
+    assert.equal(predicted.remaining,b.enemies[0].hp,id)
+   }
+ }
+})
+test('Таверна · выбор карты не тратит энергию до подтверждения. Уровень меняет цену, стол и редкость раскопок',()=>{
+ const s=setup(),b=deal(s,'signetMark','guard','tapUp','houseDraft')
+ b.triplets.guard=1
+ const original=structuredClone(s)
+ assert.deepEqual(cardOptions(s,0).items.map(v=>v.id),['guard','tapUp','houseDraft'])
+ assert.throws(()=>use(s,0,6))
+ assert.deepEqual(s,original)
+ use(s,0,0)
+ assert.equal(b.status.tavernLevel,2)
+ assert.equal(cardInfo(b.hand[1],s).cost,1)
+ assert(b.hand.some(c=>c.id==='guard'&&c.triplet))
+ use(s,1)
+ assert.equal(b.status.tavernLevel,4)
+ const choices=cardOptions(s,1)
+ assert.deepEqual(cardOptions(s,1),choices)
+ assert.equal(choices.items.length,3)
+ assert(choices.items.every(v=>CARDS[v.id].rarity==='legendary'))
+ use(s,1,2)
+ const reward=b.hand.find(c=>c.id===choices.items[2].id)
+ assert(reward.temp);assert.equal(cardInfo(reward,s).cost,0)
+ cast(s,'tapUp',true);assert.equal(b.status.tavernLevel,6)
+ const shield=b.status.shield
+ cast(s,'highTable');assert.equal(b.status.shield,shield+1)
+ assert.equal(b.block,16)
+})
+test('Крепость, рикошет и скидки · показанный Блок и контрудар совпадают с движком',()=>{
+ const s=setup(),b=deal(s,'doubleWall','burnish','guard')
+ b.block=9;b.status.dex=2;b.status.weak=1;foe(s).status.vuln=1
+ const v=cardInfo(b.hand[0],s)
+ assert.match(v.desc,/14 блока.*30 урона/)
+ use(s)
+ assert.equal(b.block,23);assert.equal(foe(s).hp,4970)
+ use(s)
+ assert.equal(cardInfo(b.hand[0],s).cost,0)
+ cast(s,'ricochetHalo');cast(s,'flare');cast(s,'bubble')
+ const hp=foe(s).hp
+ cast(s,'flare');assert.equal(b.broken,2);assert.equal(hp-foe(s).hp,18)
+ assert.match(cardInfo('shardCount',s).desc,/16 урона/)
+})
+test('Хрономант · прицельное сжигание, досрочный Маятник, память атаки и Цепь',()=>{
+ const s=setup('chrono'),b=deal(s,'fuelBolt','guard','scam')
+ use(s,0,1)
+ assert.deepEqual(b.exhaust.map(c=>c.id),['scam','fuelBolt'])
+ assert.equal(b.energy,31)
+ b.status.delayedBolt=2;b.status.delayedGuard=2;b.status.delayedDraw=2
+ const before=foe(s).hp,hand=b.hand.length
+ cast(s,'dueNow')
+ assert.equal(before-foe(s).hp,18)
+ assert.equal(b.block,10);assert.equal(b.hand.length,hand+2)
+ assert(!Object.keys(b.status).some(k=>k.startsWith('delayed')))
+ b.chain=0
+ cast(s,'strike',true)
+ const hp=foe(s).hp
+ assert(cardInfo('dejaVu',s).target)
+ cast(s,'dejaVu');assert.equal(hp-foe(s).hp,CARDS.strike.ops[0][2])
+ cast(s,'liveWire');cast(s,'thunderCoil')
+ b.discard.push({id:'guard',uid:b.nextUid++,playedFree:true})
+ const storm=b.status.storm
+ b.chain=1;cast(s,'circuitRun')
+ assert.equal(b.chain,0);assert.equal(b.status.storm,storm+1)
+ assert(b.hand.some(c=>c.id==='guard'&&c.freeTurn===b.turn))
+})
+test('Алхимик · микстура использует выбранный реагент, не расходует пояс и усиливает иглу',()=>{
+ const s=setup('alchemist'),b=deal(s,'nightBrew','venomSpine','gemPulse','rubySalvo','gem')
+ const belt=[...s.potions],old=foe(s).status.poison||0
+ use(s,0,1)
+ assert.equal(foe(s).status.poison,old+6)
+ assert.equal(b.status.thorns,4);assert.deepEqual(s.potions,belt)
+ assert.match(cardInfo(b.hand[0],s).desc,new RegExp((10+4+old+6+4)+' урона'))
+ use(s,1)
+ const energy=b.energy
+ use(s,1)
+ assert.equal(b.gems,2);assert.equal(b.block,8)
+ assert.equal(b.energy,energy)
+ assert.equal(b.exhaust.filter(c=>c.id==='gem').length,2)
+ s.hp=Math.floor(s.maxHp/2);foe(s).block=100
+ const hp=foe(s).hp;cast(s,'thornLash')
+ assert.equal(hp-foe(s).hp,8)
+})
+test('Инженер · суммарная мощность модуля, ЭМИ, запас, перегрев, вылет и цена плазмы',()=>{
+ const s=setup('mech'),b=deal(s,'moduleFusion','emp','reserveCell','plasmaCut')
+ b.drones=[{type:'attack',power:11},{type:'shield',power:10}]
+ use(s)
+ assert.deepEqual(b.drones,[{type:'attack',power:21,mega:true}])
+ assert.equal(b.status.shield,1)
+ foe(s).block=50
+ use(s)
+ assert.equal(foe(s).block,0);assert.equal(foe(s).status.weak,1)
+ b.status.nextEnergy=2
+ use(s)
+ assert.equal(b.status.shield,2);assert(!b.status.nextEnergy)
+ assert.equal(b.spent,3)
+ assert.match(cardInfo(b.hand[0],s).desc,/18 урона/)
+ use(s)
+ assert.equal(foe(s).hp,4982)
+ cast(s,'redTurbine');cast(s,'kilnDrone')
+ assert.equal(b.drones[1].power,4)
+ const hp=foe(s).hp;cast(s,'scrapJet')
+ assert.equal(hp-foe(s).hp,6+42+1+4)
+ assert.equal(b.status.overheat,3)
+ assert.equal(b.drones.length,1)
 })

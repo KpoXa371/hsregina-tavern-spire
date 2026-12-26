@@ -1,0 +1,103 @@
+const assert=require('node:assert/strict')
+module.exports=async function checkScenes(open,snap){
+ const {createRun,act,available,CARDS,EVENTS}=await import('../docs/js/engine.mjs')
+ const {buildEffects}=await import('../docs/js/builds.mjs')
+ const {builds}=await import('../docs/js/arsenal.mjs')
+ const p=await open(390,844)
+ const tap=cmd=>p.locator('[data-a="'+cmd+'"]').first().tap()
+ const shot=name=>snap('v36-'+name,p)
+ const read=()=>p.evaluate(()=>JSON.parse(localStorage['spire.game.v2.guest']).run)
+ const load=async(run,selector='.battle')=>{
+  await p.evaluate(run=>{
+    const key='spire.game.v2.guest',profile=JSON.parse(localStorage[key])
+    profile.run=run;profile.story.current=null;localStorage[key]=JSON.stringify(profile)
+  },run)
+  await p.reload();await p.waitForSelector(selector)
+  await p.evaluate(()=>document.fonts.ready)
+ }
+ await tap('codex');await tap('codextab:builds')
+ assert.equal(await p.locator('.build-link').count(),20)
+ await shot('builds')
+ await tap('build:foundry')
+ assert.equal(await p.locator('#branch option').count(),21)
+ await shot('foundry')
+ for(const build in builds){
+   await p.selectOption('#branch',build)
+   assert.equal(await p.locator('.listcard').count(),Object.values(CARDS).filter(c=>c.build===build).length)
+ }
+ await tap('info:twinSpirit');await shot('upgrade')
+ await tap('back');await tap('back');await tap('back')
+ const start=hero=>createRun({hero,seed:'scene-36',runId:'03'.repeat(16),date:'2026-07-12'})
+ const event=start('keeper');event.phase='event';event.event={id:'auction',outcome:null}
+ await load(event,'.comic-event')
+ assert.equal(await p.locator('.comic-event :is(image,.comic-counter,.comic-mascot,.balloon,.counter-wood,.counter-item)').count(),0)
+ await shot('auction')
+ await tap('choose:0');await p.waitForSelector('.event-loot');await p.waitForTimeout(500);await shot('loot')
+ assert((await read()).event.loot.length>0)
+ for(const id of ['frog','mirrorHall','snowglobe','firebird']){
+   const s=start('keeper');s.phase='event';s.act=EVENTS[id].act;s.event={id,outcome:null}
+   await load(s,'.comic-event');await shot(id)
+ }
+ await p.emulateMedia({reducedMotion:'reduce'})
+ const cards=Object.keys(buildEffects).filter(id=>CARDS[id])
+ assert.equal(cards.length,50)
+ function fight(hero,ids){
+   const s=start(hero)
+   act(s,{type:'node',id:available(s)[0].id})
+   const b=s.battle
+   Object.assign(b,{energy:12,hand:ids.map((id,i)=>({id,uid:45+i,gold:false})),nextUid:60})
+   b.enemies[0].hp=b.enemies[0].maxHp=500
+   Object.assign(b.status,{str:3,dex:2})
+   return s
+ }
+ const overflow=[]
+ for(const width of [390,340]){
+   await p.setViewportSize({width,height:width===390?844:690})
+   for(const hero of ['keeper','chrono','mech','alchemist','pack']){
+     const group=cards.filter(id=>CARDS[id].hero===hero)
+     for(let i=0;i<group.length;i+=5){
+       const ids=group.slice(i,i+5)
+       const run=fight(hero,ids)
+       if(width===340)run.battle.hand.forEach(c=>c.gold=true)
+       await load(run)
+       const layout=await p.locator('.inhand').evaluateAll(all=>all.map(card=>{
+         const t=card.querySelector('.card-desc')
+         return {width:t.clientWidth,height:t.clientHeight,need:t.scrollHeight,name:card.querySelector('.card-title').textContent,text:t.textContent}
+       }))
+       assert.equal(layout.length,ids.length)
+       overflow.push(...layout.filter(x=>x.need>x.height+1).map(x=>({...x,screen:width})))
+       if(width===390&&i===0)await shot('hand-'+hero)
+     }
+   }
+ }
+ assert.deepEqual(overflow,[],'Переполнение эффектов '+JSON.stringify(overflow))
+ await p.setViewportSize({width:390,height:844})
+ const cast=async(i,choice)=>{
+   await tap('select:'+i);await tap('cast')
+   if(choice!=null)await tap('chooseCard:'+choice+':')
+   await p.waitForFunction(()=>!document.querySelector('#game').inert)
+ }
+ await load(fight('keeper',['signetMark','tapUp','guard','houseDraft','doubleWall']))
+ await tap('select:0');await tap('cast');await shot('stamp');await tap('chooseCard:1:')
+ assert.equal((await read()).battle.triplets.guard,2)
+ await cast(0)
+ await tap('select:1');await tap('cast');await shot('house');await tap('chooseCard:1:')
+ assert((await read()).battle.hand.some(c=>c.temp&&c.freeTurn===1))
+ await load(fight('chrono',['fuelBolt','scam','circuitRun','thunderCoil','dueNow']))
+ await cast(0,0);assert((await read()).battle.exhaust.some(c=>c.id==='scam'))
+ await load(fight('alchemist',['retort','nightBrew','venomSpine','thornLash','rubySalvo']))
+ await tap('select:0');await tap('cast');await shot('mixture');await tap('chooseCard:1:')
+ assert((await read()).battle.enemies[0].status.poison>=4)
+ await load(fight('mech',['kilnDrone','moduleFusion','gearTracks','scrapJet','flagCarrier']))
+ await cast(0);await cast(0)
+ assert((await read()).battle.drones[0].mega)
+ await tap('dictionary');await shot('dictionary')
+ assert((await p.locator('.sheet').textContent()).includes('Перегрев'))
+ await tap('back')
+ await load(fight('pack',['leapSpirit','twinSpirit','stampede','sunriseFang','secondSpring']))
+ await cast(0);await cast(0)
+ assert((await read()).battle.pack[0].fused)
+ await shot('gold-beast')
+ await tap('spirit:0');await shot('spirit-info')
+ await p.close()
+}

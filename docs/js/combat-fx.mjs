@@ -516,7 +516,7 @@ function spiritCue(ctx,e){
  if(k==='summon'){
   node.disabled=false
   node.dataset.spirit=String(e.sid)
-  node.innerHTML=spiritArt(e.id)+'<span class="beast-hp"><span class="ico">'+icon('hp')+'</span>'+e.hp+'</span>'+
+  node.innerHTML=spiritArt(e.id,e.gold)+'<span class="beast-hp"><span class="ico">'+icon('hp')+'</span>'+e.hp+'</span>'+
    (e.reborn?badge:'')+(e.gold?'<b>★</b>':'')+(e.id==='frog'?'<i>↗1</i>':'')
  }else if(k==='depart'){
   delete node.dataset.spirit

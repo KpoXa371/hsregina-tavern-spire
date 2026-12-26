@@ -1,3 +1,21 @@
+// Не строим оба SVG на телефоне. При смене ориентации обновляем только на границе ширины.
+export function mountScenery(){
+ const compact=matchMedia('(max-width: 520px)')
+ const room=document.getElementById('room')
+ const walls=document.getElementById('walls')
+ function sync(){
+  if(compact.matches){
+   room.replaceChildren();walls.replaceChildren()
+   return
+  }
+  const svg=tavern()
+  room.innerHTML=svg
+  walls.innerHTML=svg.replaceAll('id="','id="wide-').replaceAll('url(#','url(#wide-').replaceAll('href="#','href="#wide-')
+ }
+ compact.addEventListener('change',sync)
+ sync()
+}
+
 export function tavern(){
  function copies(n,f){return Array.from({length:n},(_,i)=>f(i)).join('')}
  let seed=5
@@ -26,10 +44,10 @@ export function tavern(){
  const trees=copies(18,i=>{let x=160+i*40,y=535-rnd()*76,n=1+rnd()*3;return`<path transform="translate(${x} ${y})scale(${n})" fill="#211935" d="M0-65-9-39-5-41-15-21-9-23-21 0H21L9-23 15-21 5-41 9-39Z"/>`})
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1000 900" preserveAspectRatio="xMidYMid slice">
  <defs>
- <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#161330"/><stop offset=".35" stop-color="#4d447c"/><stop offset=".53" stop-color="#ed906e"/><stop offset=".64" stop-color="#482846"/><stop offset="1" stop-color="#100e20"/></linearGradient>
- <radialGradient id="fire"><stop stop-color="#fff5a4" stop-opacity=".85"/><stop offset=".25" stop-color="#ff973c" stop-opacity=".42"/><stop offset="1" stop-color="#ff5d21" stop-opacity="0"/></radialGradient>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#161330"/><stop offset=".35" style="stop-color:var(--sky,#4d447c)"/><stop offset=".53" style="stop-color:var(--sunset,#ed906e)"/><stop offset=".64" stop-color="#482846"/><stop offset="1" stop-color="#100e20"/></linearGradient>
+ <radialGradient id="fire"><stop stop-color="#fff5a4" stop-opacity=".85"/><stop offset=".25" style="stop-color:var(--lamp,#ff973c)" stop-opacity=".42"/><stop offset="1" stop-color="#ff5d21" stop-opacity="0"/></radialGradient>
  <radialGradient id="haze"><stop stop-color="#f8d185" stop-opacity=".57"/><stop offset="1" stop-color="#c083bb" stop-opacity="0"/></radialGradient>
- <linearGradient id="arch" x2="1" y2=".5"><stop stop-color="#181422"/><stop offset=".7" stop-color="#3b1e33"/><stop offset="1" stop-color="#68394a"/></linearGradient>
+ <linearGradient id="arch" x2="1" y2=".5"><stop stop-color="#181422"/><stop offset=".7" stop-color="#3b1e33"/><stop offset="1" style="stop-color:var(--arch,#68394a)"/></linearGradient>
  <g id="wall">${side}</g>
  <g id="col">
  <path d="M265 562V235Q265 129 500 22V-40H145L135 566Z" fill="#180e20"/>

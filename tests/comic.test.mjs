@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {mascotArt} from '../docs/js/art.mjs'
-import {allChapters,bosses,script,eventAside,prizeAside} from '../docs/js/story.mjs'
+import {allChapters,bosses,script,prizeAside} from '../docs/js/story.mjs'
+import {eventSceneArt,eventArt} from '../docs/js/event-art.mjs'
 import {EVENTS} from '../docs/js/content.mjs'
 import {manga,counterScene,mangaPortrait} from '../docs/js/comic.mjs'
 
@@ -99,23 +100,46 @@ test('Диалоги используют оригинальные портре�
  assert(!mangaPortrait('base','<script>').includes('<script>'))
 })
 
-test('Маскот комментирует каждое событие, выбранный исход и добычу',()=>{
- const lines=new Set()
- for(const {id,name} of Object.values(EVENTS)){
-  const [pose,text]=eventAside(id,null)
-  assert(text?.length>5,id)
-  lines.add(text)
-  const scene=counterScene({phase:'event',event:{id,outcome:null}},{title:name,art:'hammer'})
-  assert(scene.includes('portrait-'+pose)&&scene.includes(name))
-  assert.notEqual(eventAside(id,'Вы продолжили путь.')[1],text)
+test('Свой сюжет в каждой из 45 виньеток и 45 миниатюр, ссылки на краски локальны',()=>{
+ const subjects=new Set(),ids=new Set()
+ for(const {id} of Object.values(EVENTS)){
+  const [scene,mini]=[eventSceneArt(id),eventArt(id)]
+  for(const image of [scene,mini]){
+   assert.match(image,/^<svg .*viewBox="0 0 360 200"/,id)
+   assert.doesNotMatch(image,/undefined|NaN|Infinity|<image\b|<foreignObject|mascot|balloon|counter/i,id)
+   const refs=new Set()
+   for(const [,name] of image.matchAll(/\sid="([^"]+)"/g)){
+    assert(!ids.has(name),'Повтор SVG id · '+id)
+    refs.add(name)
+    ids.add(name)
+   }
+   for(const [,ref] of image.matchAll(/url\(#([^)]+)\)/g))assert(refs.has(ref),id+' · '+ref)
+  }
+  const subject=scene.split('<g class="ev-subject">')[1].split('</g><g class="ev-'+(EVENTS[id].act===3?'snow':'ash')+'">')[0].replaceAll(/evt\d+-/g,'evt-')
+  assert(subject.length>550&&mini.replaceAll(/evt\d+-/g,'evt-').includes(subject),id)
+  subjects.add(subject)
  }
- assert.equal(lines.size,Object.keys(EVENTS).length)
- assert.equal(eventAside('coupon','Карта: Скам')[0],'rage')
- assert.equal(eventAside('wheel','−9 здоровья')[0],'sad')
+ assert.equal(subjects.size,45)
+})
+
+test('В комнате события до и после выбора есть виньетка без Маскота, Лавка и награда сохраняют портрет',()=>{
+ const code=readFileSync(new URL('../docs/js/game.mjs',import.meta.url),'utf8')
+ const body=name=>code.split('function '+name+'(){')[1].split('\n}')[0]
+ const room=body('eventRoom')
+ assert.match(room,/eventSceneArt\(id\)/)
+ assert.doesNotMatch(room,/mascot|mangaPortrait|counterScene|counter-wood|tavernShelf|balloon|eventAside/i)
+ assert.equal(room.match(/\$\{head\}/g)?.length,2)
+ assert.match(room,/event-loot/)
+ assert.match(body('shop'),/counterScene\(s,/)
+ assert.match(body('reward'),/counterScene\(s,/)
  const s={phase:'reward',totalFloor:2,hp:18,maxHp:71,reward:{cards:[]}}
  assert.equal(prizeAside({...s,hp:2})[0],'sad')
  s.reward.shard='elite'
  assert.equal(prizeAside(s)[0],'victory-wheel')
+ const reward=counterScene(s,{title:'Победа!'})
+ checkSprite(reward,'victory-wheel')
+ assert.match(reward,/counter-wood/)
  const shop=counterScene({phase:'shop'},{title:'Лавка',pose:'follow',phrase:'Я здесь!'})
+ checkSprite(shop,'follow')
  assert(shop.includes('portrait-follow')&&shop.includes('counter-wood'))
 })

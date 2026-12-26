@@ -1,8 +1,7 @@
-import {heroArt, enemyArt, relicArt, cardArt, mascotArt, counterArt, mascotPose, tavernShelf} from './art.mjs'
+import {heroArt, enemyArt, relicArt, mascotArt, counterArt, mascotPose, tavernShelf} from './art.mjs'
 import {prologueArt, sceneArt} from './lore.mjs'
-import {eventArt} from './event-art.mjs'
-import {HEROES, ENEMIES, EVENTS} from './content.mjs'
-import {eventAside, prizeAside} from './story.mjs'
+import {HEROES, ENEMIES} from './content.mjs'
+import {prizeAside} from './story.mjs'
 
 const txt=s=>String(s??'').replace(/[<>"'&]/g,c=>`&#${c.charCodeAt(0)};`)
 const emote=mark=>mark?`<span class="comic-mark" aria-hidden="true">${txt(mark)}</span>`:''
@@ -53,14 +52,13 @@ export function manga({v,who,boss,prologue,key,reply}){
  ${prologue?propPanel(v):''}${v.lines.map((line,i)=>linePanel(line,i,props)).join('')}
  </div>${reply!=null?`<div class="comic-choice"><b>${txt(v.options[reply])}</b>${txt(v.outcomes[reply])}</div>`:''}`
 }
-export function counterScene(s,{pose,phrase,art,title,detail=''}){
+export function counterScene(s,{pose,phrase,title,detail=''}){
  const kind=s.phase
  if(kind==='shop'&&pose==='base')pose='shop'
  if(kind==='reward')[pose,phrase]=prizeAside(s)
- if(kind==='event')[pose,phrase]=eventAside(s.event.id,s.event.outcome)
- const header=kind==='event'?(EVENTS[s.event.id].rare?'Редкая встреча':'Событие')+' · '+s.act:kind==='reward'?`Этаж ${s.totalFloor} пройден`:'HSRegina'
+ const header=kind==='reward'?`Этаж ${s.totalFloor} пройден`:'HSRegina'
  return `<div class="comic-counter counter-${kind}" data-comic>
- <div class="counter-heading"><div><small>${header}</small><h2>${txt(title)}</h2></div>${art?`<span class="counter-item">${kind==='event'?eventArt(s.event.id):cardArt(art)}</span>`:detail}</div>
+ <div class="counter-heading"><div><small>${header}</small><h2>${txt(title)}</h2></div>${detail}</div>
  <div class="comic-panel comic-mascot${pose==='positive-finish'?' reclined':''}">
  <div class="comic-window"><div class="comic-scenery">${tavernShelf()}</div>
  <div class="comic-actor">${mangaPortrait(pose)}</div>${balloon('Маскот HSRegina',phrase,pose==='rage')}

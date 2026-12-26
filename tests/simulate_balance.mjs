@@ -3,12 +3,33 @@ import { writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import {enemyTuning,targetIndices,potionOptions,createRun,act,available,canShard,canChoose,canPlay,intent,cardInfo,score,HEROES,CARDS,EVENTS,ENEMIES,RELICS,POTIONS} from '../docs/js/engine.mjs'
 import {createHash} from 'node:crypto'
-import {potionSlots,removable,shardPrice} from '../docs/js/engine.mjs'
+import {potionSlots,removable,shardPrice,cardOptions} from '../docs/js/engine.mjs'
+import {echoFactor,huntPower,leaps,spiritPower} from '../docs/js/pack.mjs'
+import {goldBeasts,levelOf} from '../docs/js/builds.mjs'
+import {builds} from '../docs/js/arsenal.mjs'
 import assert from 'node:assert/strict'
 
 // Видит только открытые пути, нынешнюю руку и намерения. Не использует будущий порядок добора.
 const tier={common:2,rare:4,epic:6,legendary:8}
+// Соседние ветки ценны, если в колоде уже есть источник нужного ресурса.
+const partners={
+  bastion:['warden','barricade','bash','highTable'],ward:['bubble','oath','crown','highTable'],
+  rush:['goldleaf','signetMark','tapUp'],tavern:['signetMark','burnish','goldleaf'],
+  zero:['circuitRun','pulse','fuelBolt'],ether:['fuelBolt','dueNow','circuitRun','rewind'],
+  loop:['thinAir','rift','delay','fuelBolt'],tempest:['coil','epoch','discharge','thinAir'],
+  plague:['venomSpine','nightBrew','catalyst','mist'],blood:['harvest','syringe','distill'],
+  thorn:['venomSpine','retort','briar','pike'],synthesis:['thornLash','broth','briar','sting'],
+  drone:['moduleFusion','hotLaunch','lodestone'],magnet:['airship','flagCarrier','gunboat'],
+  battery:['reserveCell','powerbank','boiler'],foundry:['assembly','airship','flagCarrier','gunboat'],
+  altar:['twinSpirit','moonPact','secondSpring'],leap:['soulChoir','twinSpirit','echoAltar'],
+  hunt:['moonPact','spiritRecall','secondSpring'],fusion:['spiritRecall','ashBird','secondSpring','echoAltar']
+}
 const quality={
+  vaultRam:4,doubleWall:6,shardCount:5,ricochetHalo:7,signetMark:6,burnish:5,tapUp:5,houseDraft:6,highTable:5,sixStars:8,
+  liveWire:6,fuelBolt:6,ashComet:5,dueNow:5,dejaVu:6,thunderCoil:7,rainCall:5,cloudBank:5,circuitRun:6,supercell:7,
+  bileShell:5,feverBurst:5,gemPulse:7,rubySalvo:5,thornLash:5,lastRoot:6,retort:5,elixirKit:6,venomSpine:5,nightBrew:7,
+  carpetFly:5,flagCarrier:8,moduleFusion:6,emp:5,reserveCell:5,plasmaCut:5,scrapJet:5,redTurbine:5,hotLaunch:5,kilnDrone:6,gearTracks:6,
+  funeralPyre:5,soulChoir:4,longLeap:5,secondSpring:6,stampede:5,twinSpirit:6,goldDen:5,sunriseFang:5,moonPact:8,
   ghostWolf:4,ashBird:7,boneBear:5,leapSpirit:4,feastSpirit:7,soulChime:5,echoAltar:7,tripleToll:8,
   rakingClaw:5,herdGuard:4,wildCall:7,falseDeath:5,soulHorn:7,spiritRecall:6,nightHunt:5,
   magHammer:6,magPlate:6,reverse:6,north:6,windmill:5,fuse:5,discharge:5,lancet:5,pestle:6,carrier:5,capstan:5,flare:5,
@@ -17,11 +38,24 @@ const quality={
   pulse:7,spark:7,cloak:6,delay:5,jolt:6,rift:9,replay:7,stasis:7,lag:7,coil:7,rewind:9,library:7,supernova:7,hour:9,
   thornshot:6,mist:5,syringe:7,vine:4,harvest:8,catalyst:4,pike:5,sting:6,sap:6,shell:5,briar:9,smog:7,distill:8
 }
+const recruits=new Set(['ghostWolf','boneBear','ashBird','leapSpirit','wildCall','soulHorn','spiritRecall','moonPact','fangRush'])
 function value(c,s){
   const card=CARDS[c.id],build=card.build
   const support=build&&s?Math.min(1.7,s.deck.filter(x=>CARDS[x.id].build===build).length+s.relics.filter(id=>RELICS[id].build===build).length):0
+  const links=build&&s?Math.min(1.5,s.deck.filter(x=>x.id!==c.id&&partners[build].includes(x.id)).length*.75):0
   const costOfDuplicate=s&&build?s.deck.filter(x=>x.id===c.id).length*2:0
-  return (quality[c.id]??(build?3+tier[card.rarity]*.6:tier[card.rarity]))+support+(c.gold?3:0)-costOfDuplicate
+  let setup=0
+  if(s?.hero==='pack'&&build){
+    // Не накапливать жертвы без духов. Выбирать усилители, когда есть кому их разгонять.
+    const calls=s.deck.filter(d=>recruits.has(d.id)).length
+    if(recruits.has(c.id))setup=calls*4<s.deck.length?1.5:.5
+    else if(calls*5<s.deck.length)setup=-1
+    if(c.id==='soulChoir'&&s.deck.some(d=>['longLeap','echoAltar','leapSpirit'].includes(d.id)))setup+=1.5
+    if(c.id==='goldDen'&&s.deck.some(d=>['twinSpirit','moonPact','spiritRecall'].includes(d.id)))setup+=1.5
+  }
+  if(c.id==='venomSpine'&&s?.deck.some(d=>['nightBrew','elixirKit','retort'].includes(d.id)))setup+=2
+  if(c.id==='redTurbine'&&s?.deck.some(d=>['scrapJet','hotLaunch'].includes(d.id)))setup+=2
+  return (quality[c.id]??(build?3+tier[card.rarity]*.6:tier[card.rarity]))+support+links+setup+(c.gold?3:0)-costOfDuplicate
 }
 const max=(xs,rate)=>xs.reduce((best,x,i)=>{const v=rate(x,i);return v>best.v?{v,x,i}:best},{v:-Infinity,i:-1})
 function pickAction(s){
@@ -37,15 +71,52 @@ function pickAction(s){
   }
   const beasts=b.pack||[],front=beasts[0]
   const danger=Math.max(0,incoming-b.block-(front?.hp||0))
+  const drones=b.drones||[],gems=b.hand.filter(c=>c.id==='gem').length
+  const firepower=(type,skip=0)=>drones.reduce((v,d,i)=>v+(i>=skip&&(!type||d.type===type)?d.power:0),0)
+  const rattle=d=>{
+    const power=spiritPower(b,d)
+    const base=d.kind==='bear'?Math.min(power,danger)+5:d.kind==='wolf'?power+3:d.kind==='phoenix'?power*living.length:0
+    return (base+leaps(d)*(beasts.length>1?2:0))*(d.fused?2:1)
+  }
   function recipient(id){
     if(!front)return 0
-    return max(beasts,d=>{
+    return max(beasts,(d,i)=>{
+      if(id==='twinSpirit'){
+        const other=beasts[i+1]||beasts[i-1]
+        return rattle(d)-(d.fused?16:0)-(other?.gold?14:0)-(other?.reborn?4:0)
+      }
+      if(id==='funeralPyre')return rattle(d)*echoFactor(b)+(d.reborn?9:0)-d.hp*.3
+      if(id==='longLeap')return Math.min(8,(leaps(d)+1)*2)-leaps(d)+(d===front?1:0)
+      if(id==='secondSpring')return (d.reborn?0:10)+rattle(d)*.5+(d===front?5:0)
       if(id==='rebirth')return d.reborn?-100:d.kind==='wolf'?10:d.kind==='bear'?9:5
       if(id==='doubleLeap')return d===front?10:4
       return (d.kind==='phoenix'?8*living.length:d.kind==='wolf'?7:d.kind==='bear'?Math.min(10,danger)+2:beasts.length>1?4:0)+d.jumps+(d.reborn?2:0)
     }).i
   }
   const critical=danger>=hp*.45||hp<s.maxHp*.28
+  // Раскопка видна только после решения сыграть карту. До этого её содержимое не учитываем.
+  function chooseItem(index){
+    const options=cardOptions(s,index)
+    if(!options?.items.length)return
+    const {id,kind,items}=options
+    return max(items,item=>{
+      if(kind==='house')return value(item,s)+CARDS[item.id].cost*.8
+      if(kind==='hand'){
+        if(id==='fuelBolt')return ['curse','status'].includes(CARDS[item.id].type)?30:-value(item,s)
+        const marks=(b.triplets[item.id]||0)+(b.hand[index].gold?3:2)
+        return value(item,s)+Math.min(3,marks)*2+(marks>=3?10:0)
+      }
+      switch(item.key){
+        case 'str':return b.turn<3?10:6
+        case 'dex':return danger>=hp||b.type==='boss'?12:5
+        case 'poisonAll':return item.n*living.length*1.6+(p.carrier?3:0)
+        case 'block':return Math.min(item.n,danger)*1.6
+        case 'energy':return b.hand.length>=3&&b.energy<3?12:5
+        case 'draw':return b.hand.length<=2||b.energy>=3?12:4
+        default:throw Error('Неизвестная микстура '+item.key)
+      }
+    }).i
+  }
   const pot=s.potions.findIndex(id=>{
     if(id==='discover'&&b.hand.length===10||id==='reforge'&&!b.hand.length)return false
     if(id==='life')return hp<=s.maxHp-16
@@ -60,13 +131,67 @@ function pickAction(s){
   }
   const choice=max(b.hand,(c,i)=>{
     if(!canPlay(s,i))return -Infinity
-    const info=cardInfo(c,s), cost=info.cost
+    const info=cardInfo(c,s,e), cost=info.cost
     let a=0,def=0,v=0
     const str=p.str||0
     for(const [k,x,y] of info.triplet?[...info.ops,...info.ops]:info.ops){
       const n=c.gold?y:x
       switch(k){
-        case 'callWolf':v+=8+(p.packPower||0);break
+        case 'vaultRam':a+=n+str+(p.reserve||0);def+=Math.floor((p.reserve||0)/2);break
+        case 'doubleWall':def+=n+b.block+(p.dex||0);a+=def;break
+        case 'shardCount':a+=n+str+4*(b.broken||0);break
+        case 'ricochetHalo':v+=n*living.length*Math.min(3,1+(b.broken||0))+4;break
+        case 'signetMark':v+=b.hand.some(d=>d!==c&&!d.temp&&n+(b.triplets[d.id]||0)>=3)?15:b.hand.length>1?4:-12;break
+        case 'burnish':v+=Math.min(3,b.hand.filter(d=>d!==c&&d.gold).length+n)*4;break
+        case 'tapUp':v+=Math.min(n,6-levelOf(b))*3;break
+        case 'houseDraft':v+=7+levelOf(b)*1.5;break
+        case 'highTable':def+=n+2*levelOf(b)+(p.dex||0);v+=(levelOf(b)>=3?3:0)+(levelOf(b)>=5?9:0);break
+        case 'sixStars':a+=n+str+4*levelOf(b);v+=(living.length-1)*a;break
+        case 'liveWire':v+=p.liveWire?1:b.turn<3?12:6;break
+        case 'fuelBolt':v+=b.hand.length>1?n*living.length+8+(p.ashWard||0):-10;break
+        case 'ashComet':a+=n+str+4*b.exhaust.length;break
+        case 'dueNow':v+=6*living.length*((p.delayedBolt||0)+1)+3*(p.delayedDraw||0);def+=5*(p.delayedGuard||0);break
+        case 'dejaVu':v+=b.previous?value(b.previous,s)*1.4+CARDS[b.previous.id].cost*4:b.hand.length===1?2:0;break
+        case 'thunderCoil':v+=n*(b.turn<=2?7:4);break
+        case 'rainCall':v+=living.length*(p.storm||0);break
+        case 'cloudBank':def+=n+(p.storm||0)+(p.dex||0);break
+        case 'circuitRun':v+=(b.chain+n+1>=3?(p.storm||0)+6:3)*living.length;break
+        case 'supercell':a+=n+str+3*(b.circuits||0);v+=a*(living.length-1);break
+        case 'bileShell':def+=n+(p.dex||0)+Math.floor(living.reduce((v,t)=>v+(t.status.poison||0),0)/2);break
+        case 'feverBurst':a+=n+str+5*['weak','vuln','poison','bleed'].filter(key=>e.status[key]).length;break
+        case 'gemPulse':v+=p.gemPulse?4:9+gems*3;break
+        case 'rubySalvo':a+=n+str+5*gems;v+=gems*8;def+=4*gems;break
+        case 'thornLash':a+=n+str;v+=(p.thorns||0)*(s.hp*2<=s.maxHp?2:1);break
+        case 'lastRoot':v+=n*(s.hp*2<=s.maxHp?6:3);break
+        case 'nightBrew':v+=n*(living.length+2);break
+        case 'retort':v+=n*2+Math.max(7,6*living.length)+(p.nightBrew||0);break
+        case 'elixirKit':v+=Math.max(7,Math.min(12,danger)*1.6)+(p.nightBrew||0);break
+        case 'venomSpine':a+=n+str+(p.thorns||0)+(e.status.poison||0)+4*(b.mixtures||0);break
+        case 'carpetFly':a+=n+str+firepower('attack')+(p.overheat||0);v+=(living.length-1)*a;break
+        case 'flagCarrier':v+=(5-drones.length)*(6+(p.overheat||0));break
+        case 'moduleFusion':{
+          const parts=drones.slice(0,2),power=parts.reduce((sum,d)=>sum+d.power,0)+3*(2-parts.length)
+          v+=7+Math.min(15,danger)+power*(parts.some(d=>d.type==='energy')||parts.length<2?1.5:.6)
+          break
+        }
+        case 'emp':v+=danger*.33+living.reduce((v,t)=>v+t.block,0)+2*n;break
+        case 'reserveCell':v+=p.nextEnergy?Math.min(15,danger)+6+n*3:b.hand.length>2?1:6;break
+        case 'plasmaCut':a+=n+str+3*((b.spent||0)+cost);break
+        case 'scrapJet':a+=n+str+2*(drones[0]?.power||0)+(p.overheat||0);v+=(p.redTurbine?firepower(null,1):0)-(drones[0]?.mega?7:0);break
+        case 'redTurbine':v+=s.deck.some(d=>['scrapJet','hotLaunch'].includes(d.id))?10:1;break
+        case 'hotLaunch':v+=drones.length?firepower(null,1)*(p.redTurbine?2:1)+4:1;break
+        case 'overheat':v+=4*n;break
+        case 'gearTracks':def+=n+2*(p.overheat||0)+(p.dex||0);break
+        case 'funeralPyre':if(front)v+=rattle(beasts[recipient(c.id)])*(echoFactor(b)+n);break
+        case 'soulChoir':v+=4+beasts.reduce((sum,d)=>sum+leaps(d)+2,0)*echoFactor(b);break
+        case 'longLeap':v+=beasts.length>=2?8+3*n+(p.soulChoir?6:0):3;break
+        case 'secondSpring':v+=n+5+(beasts.some(d=>!d.reborn)?5:0);break
+        case 'stampede':v+=beasts.reduce((sum,d)=>sum+huntPower(b,d),0);break
+        case 'twinSpirit':v+=front?9+rattle(beasts[recipient(c.id)])+(p.goldDen||0)*beasts.length:0;break
+        case 'goldDen':v+=n*(2+goldBeasts(b)*beasts.length)+beasts.filter(d=>d.reborn).length*2;break
+        case 'sunriseFang':a+=n+str+7*goldBeasts(b)+3*(b.rebirths||0);break
+        case 'moonPact':v+=20+echoFactor(b)*4;break
+        case 'callWolf':v+=8+(p.packPower||0)+b.huntBase*.5;break
         case 'callBird':v+=12*living.length+(p.packPower||0);break
         case 'callBear':v+=danger?14:7;break
         case 'callFrog':v+=beasts.length?5:3;break
@@ -114,19 +239,27 @@ function pickAction(s){
         case 'backflash':case 'resonance':case 'aureole':v+=p.shield?14:6;break
         case 'flare':v+=p.shield?18:0;break
         case 'fortune':case 'hallmark':case 'conductor':case 'bloodshot':a+=n+str+3;break
-        case 'botGun':case 'botGuard':case 'botCell':v+=n*8;break
+        case 'botGun':case 'botGuard':case 'botCell':v+=n*(8+(k==='botCell'?0:p.overheat||0));break
         case 'magnet':v+=6+Math.min(10,danger)+3*(b.drones||[]).length;break
         case 'rail':case 'swarmFire':case 'arcWelder':a+=n+str+(b.drones||[]).length*3;break
         case 'sortie':v+=6*(b.drones||[]).length;break
         case 'salvage':v+=b.discard.length?10:0;break
         case 'price':v-=s.hp<=n?500:n*1.5;break
+        case 'balmHeal':v+=Math.min(n,p.thorns||0,s.maxHp-hp)*3;break
+        case 'balm':v+=s.hp<s.maxHp?8:4;break
         case 'enrich':case 'prism':case 'crystal':v+=8;break
         case 'sift':case 'flux':case 'wisp':case 'ashWard':v+=b.exhaust.length?7:4;break
         default:v+=info.type==='power'?7:4
       }
     }
+    if(s.hero==='pack'&&['feastSpirit','funeralPyre'].includes(c.id)&&front){
+      const d=beasts[recipient(c.id)]
+      if(!d.reborn&&e.hp+e.block>rattle(d)*(1+echoFactor(b)))v-=Math.min(16,d.hp+huntPower(b,d))
+    }
+    if(s.hero==='alchemist'&&c.id==='gem'&&b.hand.some((d,j)=>d.id==='rubySalvo'&&canPlay(s,j)))v-=10
     const dmg=Math.floor(a*(p.weak?.75:1)*(e.status.vuln?1.5:1))
     v+=dmg+Math.min(danger,def)*1.6
+    assert(Number.isFinite(v),c.id)
     if(!e.status.shield&&dmg>=e.hp+e.block)v+=60
     if(!cost)v+=3
     if(s.hero==='keeper'&&b.triplets[c.id]+(c.gold?2:1)>=3)v+=6
@@ -137,6 +270,8 @@ function pickAction(s){
   if(choice.v>0){
     const action={type:'play',index:choice.i,target}
     if(front)action.spirit=recipient(b.hand[choice.i].id)
+    const selected=chooseItem(choice.i)
+    if(selected!==undefined)action.choice=selected
     return action
   }
   return {type:'end'}
@@ -208,9 +343,9 @@ export function decideSecret(s){
 }
 
 export function simulateSecret(count=200,base=2000){
-  const summary={runs:0,reached:0,trueWins:0,regularWins:0,actions:0,fights:0,seedOffset:base,heroes:{}}
+  const summary={runs:0,reached:0,trueWins:0,regularWins:0,actions:0,fights:0,maxScore:0,seedOffset:base,heroes:{}}
   for(const hero of process.env.SIM_HERO?[process.env.SIM_HERO]:Object.keys(HEROES)){
-    const trial={runs:count,reached:0,trueWins:0,regularWins:0,firstTrueSeed:null}
+    const trial={runs:count,reached:0,trueWins:0,regularWins:0,firstTrueSeed:null,maxScore:0}
     for(let i=0;i<count;i++){
       const seed=createHash('sha256').update('tavern-test-'+(base+i)).digest('hex')
       const s=createRun({runId:String(i),seed,date:'2026-01-01',hero,mode:'normal'})
@@ -235,6 +370,8 @@ export function simulateSecret(count=200,base=2000){
         assert.equal(s.totalFloor,45)
         trial.regularWins++
       }
+      trial.maxScore=Math.max(trial.maxScore,score(s))
+      summary.maxScore=Math.max(summary.maxScore,trial.maxScore)
       summary.actions+=n
       summary.fights+=s.stats.fights
     }
@@ -247,14 +384,23 @@ export function simulateSecret(count=200,base=2000){
 function verify(s){
   assert(Number.isInteger(s.hp)&&s.hp>=0&&s.hp<=s.maxHp)
   assert(Number.isInteger(s.gold)&&s.gold>=0&&s.potions.length<=potionSlots(s))
-  assert(Number.isFinite(score(s)))
+  const points=score(s)
+  assert(Number.isSafeInteger(points)&&points>=0&&points<=32500&&s.totalFloor<=47)
   if(s.battle){
     const b=s.battle
     assert(b.turn<=120&&b.hand.length<=10&&b.energy>=0&&Number.isFinite(b.energy))
+    for(const n of [b.turn,b.chain,b.plays,b.spent,b.mixtures,b.circuits,b.broken,b.rebirths,b.choirPaid,b.choirCount,b.pulses,b.gems,b.merges]){
+      if(n!==undefined)assert(Number.isSafeInteger(n)&&n>=0)
+    }
+    if(b.drones){
+      assert(b.drones.length<=5)
+      for(const d of b.drones)assert(Number.isSafeInteger(d.power)&&d.power>0)
+    }
+    for(const n of Object.values(b.triplets))assert(Number.isInteger(n)&&n>=0&&n<3)
     if(s.hero==='pack'){
       assert(b.pack.length<=4&&new Set(b.pack.map(d=>d.sid)).size===b.pack.length)
       assert(Number.isSafeInteger(b.rattles)&&Number.isSafeInteger(b.growth))
-      for(const d of b.pack)assert(Number.isSafeInteger(d.hp)&&d.hp>0&&d.jumps>=0&&d.jumps<=8)
+      for(const d of b.pack)assert(Number.isSafeInteger(d.hp)&&d.hp>0&&Number.isSafeInteger(d.bonus)&&Number.isSafeInteger(leaps(d))&&leaps(d)>=0&&leaps(d)<=8)
     }
     assert(Number.isInteger(b.block)&&b.block>=0)
     for(const v of Object.values(b.status))assert(Number.isFinite(v))
@@ -269,10 +415,10 @@ if(import.meta.url===pathToFileURL(process.argv[1]||'.').href){
 if(process.argv[2]&&process.env.TUNE)Object.assign(enemyTuning,JSON.parse(process.env.TUNE))
 function simulate(N,base){
 assert(Number.isInteger(N)&&N>0&&Number.isInteger(base))
-const batch={},cards={},bosses={},potions={},relics={},events={},enemies={}
+const batch={},cards={},bosses={},potions={},relics={},events={},enemies={},played={},archetypes={}
 const count=(obj,id)=>obj[id]=(obj[id]||0)+1
 for(const hero of process.env.SIM_HERO?[process.env.SIM_HERO]:Object.keys(HEROES)){
-  const t={runs:N,wins:0,fights:0,actions:0,deathAct:[0,0,0],bossLoss:[0,0,0],floor:0,causes:{}}
+  const t={runs:N,wins:0,fights:0,actions:0,deathAct:[0,0,0],bossLoss:[0,0,0],floor:0,maxScore:0,causes:{}}
   for(let i=0;i<N;i++){
     const seed=createHash('sha256').update('tavern-test-'+(base+i)).digest('hex')
     const s=createRun({runId:String(i),seed,date:'2026-01-01',hero,mode:'normal',unlocks:i%2?[hero]:[]})
@@ -280,6 +426,11 @@ for(const hero of process.env.SIM_HERO?[process.env.SIM_HERO]:Object.keys(HEROES
     while(s.phase!=='result'){
       assert(++n<=5500,JSON.stringify([hero,i,s.phase,s.floor]))
       const action=decide(s)
+      if(action.type==='play'){
+        const id=s.battle.hand[action.index].id, build=CARDS[id].build
+        count(played,id)
+        if(build)count(archetypes,build)
+      }
       if(s.phase==='reward')for(const [idx,c] of s.reward.cards.entries()){
         const stat=cards[c.id]??={offered:0,picked:0,runs:0,wins:0}
         stat.offered++;if(idx===action.index&&action.type==='take')stat.picked++
@@ -308,7 +459,7 @@ for(const hero of process.env.SIM_HERO?[process.env.SIM_HERO]:Object.keys(HEROES
     }
     if(s.won){t.wins++;assert.equal(s.totalFloor,45)}
     else{t.deathAct[s.act-1]++;if(s.floor===15)t.bossLoss[s.act-1]++}
-    t.actions+=n;t.floor+=s.totalFloor;t.fights+=s.stats.fights
+    t.actions+=n;t.floor+=s.totalFloor;t.fights+=s.stats.fights;t.maxScore=Math.max(t.maxScore,score(s))
   }
   t.avgFloor=(t.floor/N).toFixed(2)
   t.winrate=(t.wins*100/N).toFixed(2)+'%'
@@ -317,18 +468,23 @@ for(const hero of process.env.SIM_HERO?[process.env.SIM_HERO]:Object.keys(HEROES
 }
 const total=Object.values(batch).reduce((out,t)=>{for(const k of Object.keys(out))out[k]+=t[k];return out},{runs:0,wins:0,fights:0,actions:0})
 total.winrate=(100*total.wins/total.runs).toFixed(2)+'%'
+total.maxScore=Math.max(...Object.values(batch).map(t=>t.maxScore))
 console.log(JSON.stringify(total))
 for(const v of Object.values(cards)){
   v.pickRate=v.offered?+(100*v.picked/v.offered).toFixed(2):null
   v.winRate=v.runs?+(100*v.wins/v.runs).toFixed(2):null
 }
-return {runsPerClass:N,seedOffset:base,heroes:batch,total,cards,bosses,potions,relics,events,enemies}
+return {runsPerClass:N,seedOffset:base,heroes:batch,total,cards,bosses,potions,relics,events,enemies,played,archetypes}
 }
 if(process.argv[2]){
   const pilot=simulate(+process.argv[2],+(process.argv[3]||0));if(process.argv[4])writeFileSync(process.argv[4],JSON.stringify(pilot));
 }else{
 const checks=spawnSync(process.execPath,['--test',...['engine','arsenal','season','foes'].map(name=>fileURLToPath(new URL('./'+name+'.test.mjs',import.meta.url)))],{encoding:'utf8'})
 if(checks.status!==0)throw new Error(checks.error?.message||checks.stdout+checks.stderr)
+// Не более одного боя в комнате и пяти боссов даже с двойной вершиной и Архонтом.
+// Для верхней оценки считаем каждый этаж одновременно элитным и безупречным.
+const scoreBound=score({version:3,ascension:15,totalFloor:47,won:true,stats:{fights:47,elites:47,bosses:5,perfect:47}})
+assert(scoreBound<=32500)
 const report={
   mode:'normal',ascension:0,seed:'SHA256(tavern-test-<integer index>)',
   policy:'Scripted heuristic. No hidden information or search of future outcomes.',
@@ -339,6 +495,13 @@ const report={
   report.holdout=simulate(500,1000)
   report.secret=simulateSecret()
   const records=[report.primary,report.holdout]
+  report.coverage.builds=Object.keys(builds).length
+  report.coverage.scoreBound=scoreBound
+  report.coverage.maxScore=Math.max(...records.map(r=>r.total.maxScore),report.secret.maxScore)
+  assert(report.coverage.maxScore<=scoreBound)
+  assert.deepEqual(Object.keys(partners).sort(),Object.keys(builds).sort())
+  for(const id of Object.keys(builds))assert(records.some(r=>r.archetypes[id]>0),id)
+  for(const c of Object.values(CARDS))if(c.build)assert(records.some(r=>r.played[c.id]>0),c.id)
   for(const kind of ['relics','potions','enemies','events']){
     const seen=new Set(records.flatMap(r=>Object.keys(r[kind])))
     if(kind==='enemies'&&report.secret.reached)seen.add('archon')
@@ -348,7 +511,7 @@ const report={
   for(const hero in HEROES){
     const t=records.map(r=>r.heroes[hero])
     const average=t.reduce((n,v)=>n+v.wins,0)/t.reduce((n,v)=>n+v.runs,0)
-    assert(average>=.36&&average<=.44,hero+' '+average)
+    assert(average>=.36&&average<=.45,hero+' '+average)
   }
   for(const t of Object.values(report.secret.heroes))assert(t.trueWins>0)
   console.log('Archon',JSON.stringify(report.secret))

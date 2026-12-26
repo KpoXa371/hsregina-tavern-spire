@@ -22,7 +22,7 @@
  background:radial-gradient(closest-side,#86fff63d,#0efad30e 85%,transparent)}
 .spirit-slot:before{content:'';position:absolute;inset:auto 2% 5%;height:24%;border:1.5px solid #6be4c4;box-shadow:0 1px 5px #1fe9b579,inset 0 0 6px #3cf3e7ad;border-radius:50%;background:#10222f;z-index:-1}
 .spirit-slot[data-slot="0"]:before{border-color:#ffda70;box-shadow:0 0 8px #ffc3429e,inset 0 0 7px #daa43796}
-.spirit-slot>svg{position:absolute;inset:-1% 0 auto;height:89%;width:100%;filter:drop-shadow(0 1px 3px #50ebd453);animation:spirit-float 2.8s ease-in-out infinite alternate}
+.spirit-slot>svg{position:absolute;inset:-1% 0 auto;height:89%;width:100%;will-change:transform;animation:spirit-float 2.8s ease-in-out infinite alternate}
 .spirit-slot:nth-child(odd)>svg{animation-delay:-1.6s}
 .spirit-slot.choose{box-shadow:0 0 0 1px #98faed80 inset}
 .spirit-slot.picked{background:#bd8a2c46;box-shadow:0 0 0 2px #ffda61 inset,0 0 11px #ffcb586b}
@@ -51,4 +51,4 @@
  .with-pack .rowplay{height:45px}
  .spirit-row{margin-block:1px}
 }
-@media(prefers-reduced-motion:reduce){.spirit-slot>svg{animation:none}}
+@media(prefers-reduced-motion:reduce){.spirit-slot>svg{animation:none;will-change:auto}}

@@ -7,22 +7,22 @@ export const spirits={
 }
 export const spiritNames={wolf:'Волк',frog:'Прыгун',phoenix:'Феникс',bear:'Медведь'}
 export const calls={callWolf:'wolf',callBear:'bear',callFrog:'frog',callBird:'phoenix'}
-export const needsSpirit=c=>c.ops.some(([k])=>['feign','reborn','leapGift','devour'].includes(k))
+export const needsSpirit=c=>c.ops.some(([k])=>['feign','reborn','leapGift','devour','funeralPyre','longLeap','secondSpring','twinSpirit'].includes(k))
 export const echoFactor=b=>1+Math.min(2,b.status.rattleEcho||0)+(b.status.spiritBrew||0)
 export const leaps=d=>(d.kind==='frog'?1:0)+d.jumps
-export const spiritPower=(b,d)=>spirits[d.kind].power*(d.gold?2:1)+
+export const spiritPower=(b,d)=>spirits[d.kind].power*(d.gold&&!d.fused?2:1)+
   (['wolf','phoenix'].includes(d.kind)?(b.status.packPower||0)+d.bonus:0)
 export const spiritHp=(b,kind,n=1,gold=false)=>spirits[kind].hp*(gold?2:1)+n-1+(b?.status.packWard||0)+(b?.growth||0)
-export const huntPower=(b,d)=>b.huntBase+(b.status.packPower||0)+d.bonus+(d.gold?5:0)
+export const huntPower=(b,d)=>b.huntBase+(b.status.packPower||0)+d.bonus+(d.gold?5:0)+(b.status.goldDen||0)*(b.pack?.filter(x=>x.gold).length||0)
 export function spiritInfo(b,d){
   const n=spiritPower(b,d), times=leaps(d)
   const base={
     wolf:'Бьёт первую доступную цель на '+n+', затем +1 к Силе Стаи.',
     phoenix:'Наносит всем врагам '+n+' урона.',
-    bear:'Даёт '+n+' Блока и '+(d.gold?4:2)+' Шипа.',
+    bear:'Даёт '+n+' Блока и '+(d.gold&&!d.fused?4:2)+' Шипа.',
     frog:''
   }
-  return [base[d.kind],times?'Прыжки ×'+times+'. Каждый даёт соседу +'+(d.kind==='frog'?n:2)+' ХП и передаёт прыгающий Хрип (до 8).':''].filter(Boolean).join(' ')
+  return [d.fused?'Хрип ×2 до Эха.':'',d.spring?'При возврате +'+d.spring+' ХП и атаки.':'',base[d.kind],times?'Прыжки ×'+times+'. Каждый даёт соседу +'+(d.kind==='frog'?n:2)+' ХП и передаёт прыгающий Хрип (до 8).':''].filter(Boolean).join(' ')
 }
 export function packText(k,n,b){
   if(calls[k])return spirits[calls[k]].name+' · '+spiritHp(b,calls[k],n)+' ХП'+(k==='callBird'?' и Перерождение':'')
@@ -58,8 +58,8 @@ export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){
     next.jumps=Math.min(next.kind==='frog'?7:8,next.jumps+times)
     Object.assign(flash(b,'jump',d,hp*times),{to:next.sid,end:b.pack.indexOf(next),after:next.hp})
   }
-  function rattle(s,d){
-    const b=s.battle,p=b.status,repeat=echoFactor(b)
+  function rattle(s,d,extra=0){
+    const b=s.battle,p=b.status,repeat=echoFactor(b)*(d.fused?2:1)+extra
     // Наследуемые прыжки считаем пачкой. Сосед сработает лишь в свой черёд.
     const hops=leaps(d)
     const mark=flash(b,'rattle',d,repeat)
@@ -69,7 +69,7 @@ export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){
         hit(s,b.enemies[targetIndices(s)[0]],n)
         add(p,'packPower',1)
       }else if(d.kind==='phoenix')aoe(s,n)
-      else if(d.kind==='bear'){block(s,n);add(p,'thorns',d.gold?4:2)}
+      else if(d.kind==='bear'){block(s,n);add(p,'thorns',d.gold&&!d.fused?4:2)}
       const count=(d.kind==='frog'?0:1)+hops
       b.rattles+=count
       if(b.firstCry!==b.turn){
@@ -77,20 +77,34 @@ export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){
         if(trigger(s,'soulLantern')){block(s,4);add(p,'packPower',1)}
       }
       if(p.soulNet)block(s,p.soulNet*count)
+      if(p.soulChoir){
+        b.choirCount=(b.choirCount||0)+count
+        const pulses=Math.min(2-(b.choirPaid||0),Math.floor(b.choirCount/4))
+        b.choirCount%=4
+        if(pulses){
+          b.choirPaid=(b.choirPaid||0)+pulses
+          if(b.responding){add(p,'nextEnergy',pulses);add(p,'delayedDraw',pulses*p.soulChoir)}
+          else {b.energy+=pulses;draw(s,pulses*p.soulChoir)}
+        }
+      }
       if(p.packLeader)b.growth+=count*p.packLeader
     }
     mark.count=b.rattles
     if(hops)jump(b,d,repeat*hops,d.kind==='frog'?spiritPower(b,d):2)
   }
-  function die(s,d){
+  function die(s,d,extra=0){
     const b=s.battle
     d.hp=0
-    rattle(s,d)
+    rattle(s,d,extra)
     b.lastSpirit=d.kind
     if(d.reborn){
       d.reborn=false
-      d.hp=1
-      flash(b,'rebirth',d,1)
+      d.hp=1+(d.spring||0)
+      d.bonus+=d.spring||0
+      delete d.spring
+      b.rebirths=(b.rebirths||0)+1
+      if(b.status.goldDen)block(s,b.status.goldDen)
+      flash(b,'rebirth',d,d.hp)
     }else{
       flash(b,'depart',d)
       b.pack.splice(b.pack.indexOf(d),1)
@@ -111,7 +125,7 @@ export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){
   }
   function init(s){
     const b=s.battle
-    Object.assign(b,{pack:[],rattles:0,growth:0,nextSpirit:1,huntBase:3+3*(s.act-1)})
+    Object.assign(b,{pack:[],rattles:0,growth:0,nextSpirit:1,huntBase:3+5*(s.act-1)})
     if(trigger(s,'greenCollar'))add(b.status,'packWard',2)
     if(trigger(s,'howlStone'))add(b.status,'packPower',2)
     if(trigger(s,'moonTotem'))add(b.status,'rattleEcho',1)
@@ -121,6 +135,7 @@ export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){
   function turn(s){
     const b=s.battle,p=b.status
     delete p.spiritBrew
+    b.choirPaid=0
     if(b.turn%2===1&&trigger(s,'forestCrown'))summon(s,'wolf')
     if(b.turn>1){
       if(p.packFury)add(p,'packPower',p.packFury)
@@ -134,10 +149,39 @@ export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){
     if(!d.hp)die(s,d)
     return n-taken
   }
+  function merge(s,d){
+    const b=s.battle
+    if(!b.pack.includes(d))return
+    if(b.pack.length===1)summon(s,'frog')
+    const i=b.pack.indexOf(d),other=b.pack[i+1]||b.pack[i-1]
+    d.hp+=other.hp
+    d.jumps=Math.min(8,leaps(d)+leaps(other))-Number(d.kind==='frog')
+    d.bonus+=other.bonus
+    if(other.spring)d.spring=(d.spring||0)+other.spring
+    d.gold=d.fused=d.reborn=true
+    flash(b,'depart',other)
+    b.pack.splice(b.pack.indexOf(other),1)
+    flash(b,'bless',d,other.hp)
+    fx('triplet','hero',1,'twinSpirit')
+  }
   function apply(s,k,n,d){
     const b=s.battle
     if(calls[k]){summon(s,calls[k],n);return true}
     switch(k){
+      case 'stampede':hunt(s);break
+      case 'moonPact':merge(s,b.pack.at(-2));break
+      case 'twinSpirit':merge(s,d);break
+      case 'funeralPyre':if(b.pack.includes(d))die(s,d,n);break
+      case 'longLeap':
+        if(d){
+          const hops=Math.min(8,(leaps(d)+n)*2)
+          d.jumps=hops-Number(d.kind==='frog')
+          jump(b,d,hops,2);flash(b,'bless',d)
+        }
+        break
+      case 'secondSpring':
+        if(d){d.reborn=true;d.spring=(d.spring||0)+n;flash(b,'bless',d,n)}
+        break
       case 'rattleEcho':b.status[k]=Math.min(2,(b.status[k]||0)+n);break
       case 'toll':if(b.pack[0])rattle(s,b.pack[0]);break
       case 'feign':if(d)for(let i=0;i<n;i++)rattle(s,d);break

@@ -32,7 +32,7 @@ jobs:
         run: |
           from pathlib import Path
           site = Path("docs")
-          for item in ("index.html", "js/config.js", "js/pack.mjs", "css/pack.css", "assets/fonts.css"):
+          for item in ("index.html", "js/config.js", "js/pack.mjs", "css/pack.css", "js/builds.mjs", "css/builds.css", "js/event-art.mjs", "css/events.css", "assets/fonts.css"):
               if not (site / item).is_file():
                   raise SystemExit(f"Отсутствует docs/{item}")
           for p in (site, *site.rglob("*")):

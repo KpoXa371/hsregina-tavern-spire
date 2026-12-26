@@ -1,0 +1,19 @@
+/* Каталог и выбор эффекта в бою */
+.build-index h3 {display:flex;align-items:center;gap:8px;margin:17px 0 7px;font:16px/1.18 "Russo One",sans-serif;color:#fee4a3}
+.build-index h3 svg {width:48px;height:53px;flex-shrink:0}
+.sheet-body .build-link {padding:8px;gap:6px;border-color:#c094ff42}
+.build-link>small {flex:none;font-variant-numeric:tabular-nums;color:#facc79}
+.build-link .line,.build-choice .line {flex:1;min-width:0}
+.build-link .line svg {width:50px;height:45px}
+.build-link .line small {line-height:1.32}
+.build-picker {display:flex;align-items:center;gap:8px;background:linear-gradient(120deg,#382250,#221735);border:1px solid #aa73e9;border-radius:12px;padding:0 12px;color:#edceff;position:relative}
+.build-picker select {display:block;flex:1;min-width:0;color:#fff4d3;font-weight:700;font-size:14px;height:44px;background:transparent;border:0;appearance:none;padding-right:25px}
+.build-picker option,.build-picker optgroup {background:#241a36;color:white}
+.build-picker .ico:last-child {position:absolute;right:9px;pointer-events:none}
+.build-choice .mixture {min-height:64px;background:linear-gradient(125deg,#194443,#241b36 70%);border-color:#5deac564}
+.build-choice .mixture svg {color:#81ffcd}
+.build-choice .listcard small {line-height:1.35}
+.battle .inhand .card-desc {width:100%;text-wrap:balance;overflow-wrap:break-word;padding-bottom:2px}
+.battle .inhand .live-num {font-size:1.04em;line-height:1}
+.sheet .card.full {height:auto}
+@media (max-height:700px){.battle .inhand .card-desc{font-size:9px;line-height:1.08}}

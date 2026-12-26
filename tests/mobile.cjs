@@ -7,7 +7,7 @@ const url=process.env.APP_URL||'http://localhost:8790'
 const mascotScreens={
  prologue:'.comic-mascot',prologue2:'.comic-mascot',prologue3:'.comic-mascot',
  map:'.mapfoot',shop:'.counter-shop',shop340:'.counter-shop','shop-after':'.counter-shop','mini-mascot':'.bfx-face',
- reward:'.counter-reward',event:'.counter-event',rest:'.camp-lines',
+ reward:'.counter-reward',rest:'.camp-lines',
  result:'.outcome-pose',crowned:'.outcome-pose','summit-win':'.outcome-pose'
 }
 async function checkMascot(page,name){
@@ -83,6 +83,12 @@ async function run(){
    if(check.clipped.length)failures.push(name+' horizontal overflow')
    await page.screenshot({path:out+'/'+name+'.png'})
   }
+  await require('./builds.cjs')(open,snap)
+  if(process.argv.includes('--builds-only')){
+    assert.deepEqual(failures,[])
+    console.log('Scenes, build filters, choices and mobile cards passed')
+    return
+  }
   await require('./pack.cjs')(open,snap)
   if(process.argv.includes('--pack-only')){
    assert.deepEqual(failures,[])
@@ -93,6 +99,7 @@ async function run(){
   const get=cmd=>p.locator('[data-a="'+cmd+'"]').first()
   const click=async cmd=>{await get(cmd).tap()}
   await require('./v3.cjs')(open,snap)
+  await require('./power.cjs')(open,snap)
   await require('./travel.cjs')(open,snap)
   await require('./relic-belt.cjs')(open,snap)
   await require('./event-loot.cjs')(open,snap)
@@ -199,6 +206,8 @@ async function run(){
   await click('forge');await click('smith:deck:0');await snap('forge');await click('improve:0');await p.waitForSelector('.node.live')
   assert((await read()).run.deck[0].gold)
   await node('a1f4x0');await snap('event')
+  assert.equal(await p.locator('.comic-event .event-scene').count(),1)
+  assert.equal(await p.locator('.comic-event :is(.comic-counter,.comic-mascot,image)').count(),0)
   await p.locator('[data-a^="choose:"]:enabled').first().tap()
   assert.equal(await p.locator('.event-drop').count(),(await read()).run.event.loot.length)
   await click('continue');await saved()
@@ -329,6 +338,7 @@ async function checkFinale(p,snap,click,read){
   if(a.type==='play'){
    await fast('select:'+a.index)
    await fast(cardInfo(current.battle.hand[a.index],current).target?'target:'+a.target:'cast')
+   if(await p.locator('.build-choice').count())await fast('chooseCard:'+(a.choice??0)+':')
   }
  }
  assert.equal((await read()).run.trueEnding,true)

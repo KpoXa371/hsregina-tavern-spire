@@ -25,7 +25,7 @@ const challenges={
 const account={
  version:2,revision:0,updatedAt:0,playerKey:randomHex(32),guest:!user,
  run:null,history:[],queue:[],unlocked:[],profile:{
-  name:nickname,runs:0,wins:0,best:0,ascension:0,unlocks:[],cards:[],achievements:[],badges,challenges
+  name:nickname,powerSaving:false,runs:0,wins:0,best:0,ascension:0,unlocks:[],cards:[],achievements:[],badges,challenges
  }
 }
 let message=()=>{},refresh=()=>{},cloudTimer,retryTimer,writing=false,sending=false,readyForCloud=false,blocked=false,localOK=true,synced=-1
@@ -38,6 +38,7 @@ function adopt(v){
  account.profile.badges=badges;account.profile.challenges=challenges
  account.guest=!user
  account.profile.name=nickname
+ account.profile.powerSaving=account.profile.powerSaving===true
 }
 function newer(a,b){return a.revision>b.revision||a.revision===b.revision&&a.updatedAt>b.updatedAt}
 function cache(){

@@ -1,3 +1,4 @@
+import {buildEffects} from './builds.mjs'
 import {spirits,spiritInfo} from './pack.mjs'
 import {STATUS,cardInfo,ENEMIES} from './engine.mjs'
 import {planFor} from './forecast.mjs'
@@ -78,6 +79,7 @@ for(const [kind,d] of Object.entries(spirits)){
  })[kind],icon:({wolf:'packPower',frog:'rattle',phoenix:'reborn',bear:'thorns'})[kind]}
 }
 const refs={
+  ...Object.fromEntries(Object.entries(buildEffects).map(([k,v])=>[k,[k,...v.refs]])),
   callWolf:['wolf','pack','rattle','packPower'],callBear:['bear','pack','rattle','block','thorns'],callFrog:['frog','pack','rattle','leaps'],
   callBird:['phoenix','pack','rattle','reborn'],feign:['rattle','rattleEcho'],chorus:['rattle','rattleEcho'],toll:['rattle'],
   release:['pack','rattle','reborn'],leapGift:['leaps','rattle'],recall:['pack','gold'],mendPack:['pack'],

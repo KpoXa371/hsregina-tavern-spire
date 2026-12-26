@@ -36,8 +36,8 @@
 .comic-portrait{display:block;position:absolute;inset:0;container-type:size;pointer-events:none}
 .comic-portrait>svg{display:block;position:absolute;left:50%;top:-5%;width:auto;max-width:none;
  height:min(305cqh,385cqw);transform-origin:49% 31%;translate:-50% 0;
- filter:drop-shadow(2px 1px #fff3ad) drop-shadow(-2px 1px #ffc472) drop-shadow(0 1px 6px #fcb833a6);
  animation:comic-breath 3.2s ease-in-out infinite}
+.portrait-boss{filter:drop-shadow(2px 1px #fff3ad) drop-shadow(-2px 1px #ffc472) drop-shadow(0 1px 6px #fcb833a6)}
 .mascot-crop-portrait>svg,.mascot-crop-face>svg{
  top:auto;bottom:0;left:48%;height:min(100cqh,147cqw);filter:none;animation:none}
 .mascot-crop-face>svg{top:0;left:50%;height:100%}
@@ -46,13 +46,11 @@
 .comic-mascot .comic-balloon{width:55%}
 .comic-mascot:not(.reclined) .comic-balloon:not(.shout) .comic-balloon-body:before{top:64%;left:-14px}
 .comic-mascot .comic-actor{width:44%}
-/* Вложенный SVG повторно растрируется с текущим масштабом, сохраняя чёткость глаз. */
-@property --sprite-rise{syntax:"<number>";inherits:false;initial-value:0}
-@property --sprite-lean{syntax:"<angle>";inherits:false;initial-value:0deg}
+/* Внутри фильтр обводит неизменный спрайт. Трансформируем его обёртку целиком. */
 @media(prefers-reduced-motion:no-preference){
+ .portrait-hero>svg,.portrait-boss>svg,.tavern-sprite{will-change:transform}
  .tavern-sprite{
   transform-box:view-box;transform-origin:50% 88%;
-  transform:translateY(calc(-.52% * var(--sprite-rise,0))) rotate(var(--sprite-lean,0deg)) scale(calc(1 + .011 * var(--sprite-rise,0)));
   animation:sprite-breathe 3.9s ease-in-out infinite}
  .comic-mascot .tavern-sprite{animation:sprite-breathe 3.9s ease-in-out infinite,sprite-arrive .54s ease-in-out backwards}
  .counter-flame,.tavern-emotion{transform-box:fill-box;transform-origin:50% 100%}
@@ -60,22 +58,24 @@
  .tavern-sparks{animation:glint-fade 2.6s ease-in-out infinite}
  .counter-flame{animation:candle-sway 1.55s ease-in-out infinite}
 }
-@keyframes sprite-breathe{0%,100%{--sprite-rise:0}47%{--sprite-rise:1}}
-@keyframes sprite-arrive{0%{--sprite-lean:-1.6deg}60%{--sprite-lean:.55deg}100%{--sprite-lean:0deg}}
+@keyframes sprite-breathe{0%,100%{transform:none}47%{transform:translateY(-.52%) scale(1.011)}}
+@keyframes sprite-arrive{0%{rotate:-1.6deg}60%{rotate:.55deg}100%{rotate:0deg}}
 @keyframes candle-sway{0%,100%{transform:rotate(-5deg)}39%{transform:rotate(8deg) scale(.93)}77%{transform:rotate(2deg)}}
 @keyframes glint-fade{0%,100%{opacity:.55}46%{opacity:1}}
-.portrait-hero svg{width:min(176cqh,241cqw);height:auto;top:-2%;left:60%;filter:drop-shadow(2px 1px #ffdb91) drop-shadow(-2px 1px #d5faff) drop-shadow(0 0 7px #3dd5ffe6)}
+.portrait-hero svg{width:min(176cqh,241cqw);height:auto;top:-2%;left:60%}
+.portrait-hero{filter:drop-shadow(2px 1px #ffdb91) drop-shadow(-2px 1px #d5faff) drop-shadow(0 0 7px #3dd5ffe6)}
 .portrait-boss svg{height:min(150cqh,187cqw);top:-5%;left:46%}
 .comic-mark{position:absolute;top:11%;left:6%;font-size:clamp(15px,22cqw,32px);line-height:1;
- transform:rotate(-18deg);filter:drop-shadow(0 0 2px #251133) drop-shadow(1px 2px 0 #30163b);
+ transform:rotate(-18deg);text-shadow:0 0 2px #251133,1px 2px 0 #30163b;
  animation:comic-emote 2.4s ease-in-out infinite}
 .portrait-hero .comic-mark{left:auto;right:10%}
 .comic-panel.comic-pack{--burn:#c8fff1;--base:#128477;--deep:#112d3c}
 /* В кадре остаются и егерь, и Уголёк у него на плече. */
-.comic-pack .portrait-hero svg{width:min(146cqh,164cqw);top:12%;left:63%;filter:drop-shadow(2px 1px #ffdb91) drop-shadow(-2px 1px #baffef) drop-shadow(0 0 7px #27ebcb)}
+.comic-pack .portrait-hero svg{width:min(146cqh,164cqw);top:12%;left:63%}
+.comic-pack .portrait-hero{filter:drop-shadow(2px 1px #ffdb91) drop-shadow(-2px 1px #baffef) drop-shadow(0 0 7px #27ebcb)}
 .shot-close .comic-pack .portrait-hero svg{width:min(161cqh,176cqw);top:4%}
 .comic-pack .comic-balloon{width:54%;--paper:#effff5;--name:#076854}
-.comic-pack .comic-mark{top:5%;right:3%;font-size:clamp(15px,15cqw,22px);filter:drop-shadow(0 0 2px #c8fff1) drop-shadow(1px 2px 0 #91fadb)}
+.comic-pack .comic-mark{top:5%;right:3%;font-size:clamp(15px,15cqw,22px);text-shadow:0 0 2px #c8fff1,1px 2px 0 #91fadb}
 .comic-token{position:absolute;height:34%;bottom:4%;right:2%;width:46%;transform:rotate(12deg);
  filter:drop-shadow(1px 3px 1px #211332) drop-shadow(0 0 6px #ffedac)}
 .comic-fx{position:absolute;left:3%;bottom:7%;display:block;color:#ffda4b;line-height:1;
@@ -89,7 +89,7 @@
 .comic-splash .comic-fx{left:auto;right:4%;bottom:14%;font-size:clamp(28px,9cqw,38px)}
 .comic-splash .comic-window:before{background:repeating-conic-gradient(from 28deg at var(--origin),#ffecbeaa 0deg .6deg,transparent 1deg 9deg,#fff7 9.5deg 10deg,transparent 10deg 16deg)}
 .comic-gifts,.comic-prop{position:absolute;inset:0 8% 0 2%;align-items:center;display:flex;justify-content:center;
- filter:drop-shadow(0 5px 2px #280c31) drop-shadow(0 0 14px #ffd663);
+ background:radial-gradient(closest-side,#ffd663b8,transparent);
  animation:comic-treasure 3.7s ease-in-out infinite}
 .comic-gifts{inset:0 5% 10%;transform:rotate(-6deg)}
 .comic-gifts svg{min-width:0;flex:1}

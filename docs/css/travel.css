@@ -23,7 +23,7 @@
  [data-page=rest] .encounter .sceneicon>svg>g>g,.node.rest>svg>g>g{
   transform-box:fill-box;transform-origin:center bottom;animation:way-fire .8s ease-in-out infinite
  }
- [data-page=rest] .encounter .sceneicon{animation:way-crackle 1.58s ease-in-out infinite}
+ [data-page=rest] .encounter .sceneicon:before{content:"";position:absolute;inset:-22%;background:radial-gradient(closest-side,#ffb26cd9,transparent);animation:way-crackle 1.58s ease-in-out infinite}
 }
 @keyframes way-smoke{
  0%{opacity:0;transform:translate(1px,8px) scale(.6)}
@@ -38,9 +38,9 @@
  83%{scale:.92 1.05;rotate:2deg}
 }
 @keyframes way-crackle{
- 0%,100%{filter:drop-shadow(0 0 14px #ff69298a)}
- 24%,64%{filter:drop-shadow(0 -7px 23px #ffbf5b95)}
- 50%{filter:drop-shadow(0 -3px 19px #ff946288)}
+ 0%,100%{opacity:.5;transform:scale(.88)}
+ 24%,64%{opacity:.94;transform:translateY(-3%) scale(1.08)}
+ 50%{opacity:.73;transform:scale(.96)}
 }
 @keyframes way-pulse{
  0%{opacity:.96;transform:scale(.91);box-shadow:0 0 5px #ffc844}

@@ -22,11 +22,11 @@ const play=(s,id,spirit=0,gold=false)=>{
 const end=s=>act(s,{type:'end'})
 const drink=s=>{s.potions=['rivender'];return act(s,{type:'potion',index:0})}
 const roundTrip=s=>JSON.parse(JSON.stringify(s))
-test('Пятая школа. 27 карт, 3 ветви, персональные предметы и открываемые записи',()=>{
+test('Пятая школа. 36 карт, 4 ветви, персональные предметы и открываемые записи',()=>{
  assert.equal(HEROES.pack.deck.length,10)
  const cards=Object.values(CARDS).filter(c=>c.hero==='pack')
- assert.equal(cards.length,27)
- assert.equal(new Set(cards.map(c=>c.build)).size,3)
+ assert.equal(cards.length,36)
+ assert.equal(new Set(cards.map(c=>c.build)).size,4)
  for(const c of cards){
   assert(cardLore[c.id]?.length>16)
   for(const key of cardTerms(c,'pack'))assert(terms[key]?.example)
@@ -188,4 +188,59 @@ test('Большая серия Хрипов и перезагрузка сох�
   assert.deepEqual(op(s),op(copy))
   assert.deepEqual(s,copy)
  }
+})
+
+test('Звериный Триплет · слияние сохраняет ХП и прыжки, удваивает Хрип до Эха, не убивает донора',()=>{
+ const s=enter(),b=s.battle
+ play(s,'leapSpirit')
+ play(s,'echoAltar')
+ play(s,'twinSpirit')
+ assert.equal(b.pack.length,1)
+ const d=b.pack[0]
+ assert(d.gold&&d.fused&&d.reborn)
+ assert.equal(d.hp,12);assert.equal(leaps(d),1)
+ assert.equal(b.rattles,0)
+ const fx=play(s,'funeralPyre')
+ assert.equal(fx.find(e=>e.type==='rattle').value,5)
+ assert.equal(b.rattles,10)
+ assert.equal(d.hp,1);assert(!d.reborn)
+ assert.equal(b.rebirths,1)
+ assert.equal(b.pack[0],d)
+ assert.match(cardInfo('sunriseFang',s).desc,/18 урона/)
+})
+test('Усиленное Перерождение, мгновенный Натиск и выбор духа после восстановления сохранения',()=>{
+ const s=enter()
+ play(s,'boneBear')
+ play(s,'secondSpring',1,true)
+ const copy=roundTrip(s)
+ const b=copy.battle
+ play(copy,'funeralPyre',1)
+ assert.equal(b.pack[1].hp,8)
+ assert.equal(b.pack[1].bonus,7)
+ assert.equal(b.pack[0].kind,'wolf')
+ play(copy,'moonPact')
+ assert.equal(b.pack.length,3)
+ assert(b.pack[2].gold&&b.pack[2].fused&&b.pack[2].reborn)
+ play(copy,'goldDen')
+ const total=b.pack.reduce((n,d)=>n+huntPower(b,d),0),hp=b.enemies[0].hp
+ assert.match(cardInfo('stampede',copy).desc,/Атака всей Стаи/)
+ play(copy,'stampede')
+ assert.equal(hp-b.enemies[0].hp,total)
+ assert.equal(b.turn,1)
+})
+test('Хор фонарей · прыжки размножаются, бонусы выдаются максимум дважды за ход',()=>{
+ const s=enter(),b=s.battle
+ play(s,'soulChoir');play(s,'leapSpirit')
+ play(s,'longLeap',1)
+ assert.deepEqual(b.pack.map(leaps),[4,4])
+ const before=b.energy,hand=b.hand.length
+ play(s,'falseDeath',1,true)
+ assert.equal(b.energy,before+1)
+ assert.equal(b.hand.length,hand+2)
+ assert.equal(leaps(b.pack[0]),8)
+ play(s,'falseDeath',0,true)
+ assert.equal(b.hand.length,hand+2)
+ assert.equal(b.choirPaid,2)
+ end(s)
+ assert.equal(b.choirPaid,0)
 })

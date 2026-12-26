@@ -3,22 +3,37 @@ import {planFor} from './forecast.mjs'
 const floating=new Set(['drone','wisp','ghost','lich','raven','icicle','dragon','witch','beetle','imp','saw','magnet','midnight','queenBee','oracle','archon','keeperVoid'])
 const palette=['#ffaf59','#ffae52','#f8be74','#9edfff','#db91ff']
 const tau=2*Math.PI
-let scene=-1,frame=0,last=0,canvas,ctx,w,h
-const still=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
+// Подложка живёт независимо от кадров ударов, раздачи и жестов.
+const small=matchMedia('(max-width: 520px)')
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const interval=1000/22, napAfter=15000
+let scene=-1,frame=0,timer=0,nextTick=0,activeUntil=0,canvas,ctx,w,h,saving=false
+const glows=new Map()
 function resize(){
  if(!canvas)return
  const b=canvas.getBoundingClientRect()
  w=Math.round(b.width);h=Math.round(b.height)
- const scale=Math.min(1.6,window.devicePixelRatio||1)
- canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)
+ const scale=small.matches?1:Math.min(1.6,window.devicePixelRatio||1)
+ const width=Math.round(w*scale),height=Math.round(h*scale)
+ if(canvas.width===width&&canvas.height===height)return
+ canvas.width=width;canvas.height=height
  ctx.setTransform(scale,0,0,scale,0,0)
- if(still())draw(1)
+ if(!saving)draw(reduced.matches?1:performance.now()*.001)
 }
+// Один маленький прозрачный холст на оттенок, общий для пылинок и больших ореолов.
 function light(x,y,r,c,a){
- const glow=ctx.createRadialGradient(x,y,0,x,y,r)
- glow.addColorStop(0,c);glow.addColorStop(1,c+'00')
- ctx.globalAlpha=Math.min(1,Math.max(0,a));ctx.fillStyle=glow
- ctx.fillRect(x-r,y-r,r*2,r*2)
+ let dot=glows.get(c)
+ if(!dot){
+  dot=document.createElement('canvas')
+  dot.width=dot.height=96
+  const brush=dot.getContext('2d')
+  const glow=brush.createRadialGradient(48,48,0,48,48,48)
+  glow.addColorStop(0,c);glow.addColorStop(1,c+'00')
+  brush.fillStyle=glow;brush.fillRect(0,0,96,96)
+  glows.set(c,dot)
+ }
+ ctx.globalAlpha=Math.min(1,Math.max(0,a))
+ ctx.drawImage(dot,x-r,y-r,r*2,r*2)
 }
 function torch(x,y,t,k){
  ctx.save()
@@ -109,16 +124,42 @@ function draw(t){
   ctx.ellipse(x,y,r,scene===0?r*1.7:r,0,0,tau);ctx.fill()
  }
 }
+function stop(){
+ clearTimeout(timer);cancelAnimationFrame(frame)
+ timer=frame=0
+}
 function tick(now){
- frame=requestAnimationFrame(tick)
- if(now-last<33)return
- last=now;draw(now*.001)
+ frame=0
+ if(now>=activeUntil||document.hidden||saving||reduced.matches)return
+ draw(now*.001)
+ // Выравниваем частоту и на 60 Гц, и на 120 Гц. Между кадрами WebView не будим.
+ nextTick=Math.max(nextTick+interval,now+interval/2)
+ timer=setTimeout(()=>{
+  timer=0
+  if(performance.now()<activeUntil)frame=requestAnimationFrame(tick)
+ },Math.max(0,nextTick-performance.now()-5))
+}
+function wake(){
+ activeUntil=performance.now()+napAfter
+ if(!frame&&!timer&&!document.hidden&&!saving&&!reduced.matches){
+  nextTick=performance.now()
+  frame=requestAnimationFrame(tick)
+ }
 }
 function refresh(){
- cancelAnimationFrame(frame)
+ stop()
  if(!canvas||document.hidden)return
- if(still())draw(1)
- else frame=requestAnimationFrame(tick)
+ if(saving){ctx.clearRect(0,0,w,h);return}
+ if(reduced.matches){draw(1);return}
+ nextTick=performance.now()
+ if(nextTick<activeUntil)frame=requestAnimationFrame(tick)
+ else draw(nextTick*.001)
+}
+export function setPowerSaving(enabled){
+ saving=enabled===true
+ document.documentElement.toggleAttribute('data-power-saving',saving)
+ resize()
+ refresh()
 }
 export function ambient(page,s){
  if(!canvas){
@@ -129,13 +170,18 @@ export function ambient(page,s){
   resize()
   if(typeof ResizeObserver==='function')new ResizeObserver(resize).observe(canvas)
   else window.addEventListener('resize',resize)
-  matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change',refresh)
+  small.addEventListener('change',resize)
+  reduced.addEventListener('change',refresh)
   document.addEventListener('visibilitychange',refresh)
+  for(const name of ['pointerdown','keydown','wheel','touchstart'])
+   document.addEventListener(name,wake,{passive:true,capture:true})
+  activeUntil=performance.now()+napAfter
  }
  const next=['home','shop','rest','result','accessory'].includes(page)?0:s?.act||0
  if(scene!==next){
   scene=next
   document.getElementById('stage').dataset.climate=String(scene)
+  document.getElementById('walls').dataset.climate=String(scene)
   refresh()
  }
  if(page!=='battle'||!s?.battle)return
