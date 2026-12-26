@@ -36,7 +36,7 @@ except ModuleNotFoundError as exc:
 
 ROOT = Path(__file__).resolve().parent
 MSK = timezone(timedelta(hours=3))
-HEROES = ('keeper', 'chrono', 'alchemist', 'mech', 'pack')
+HEROES = ('keeper', 'chrono', 'alchemist', 'mech', 'pack', 'pirate')
 PHASES = ('map', 'battle', 'reward', 'shop', 'rest', 'event', 'accessory', 'result')
 TITLES = {
     'first': ('Первый тост', 'Завершить первый поход'),
@@ -154,7 +154,7 @@ def migrate_profile(profile):
     profile.setdefault('peak', 'peak' in profile['achievements'])
     levels = profile.get('heroAscension')
     if not isinstance(levels, dict):
-        levels = {hero: max(1, min(5, profile['ascension'])) for hero in profile['unlocks'] if hero != 'pack'}
+        levels = {hero: max(1, min(5, profile['ascension'])) for hero in profile['unlocks'] if hero not in ('pack', 'pirate')}
     profile['heroAscension'] = {hero: min(15, max(0, levels.get(hero, 0))) for hero in HEROES}
     profile['ascension'] = max(profile['heroAscension'].values())
     return profile
@@ -189,7 +189,7 @@ def record(profile, run, score):
         'first': True, 'elite': stats['elites'] > 0, 'clean': stats['perfect'] >= 3,
         'boss': stats['bosses'] > 0, 'gold': sum(c.get('gold', False) for c in run['deck']) >= 5,
         'collector': len(run['relics']) >= 10, 'daily': run['mode'] == 'daily', 'win': win,
-        'trio': winners >= 3, 'squad': winners >= 4, 'fellowship': winners == 5,
+        'trio': winners >= 3, 'squad': winners >= 4, 'fellowship': winners >= 5,
         'summit': win and run['ascension'] >= 5,
         'trueEnd': profile['crown'], 'peak': profile['peak'],
     }
@@ -241,7 +241,7 @@ def floor_at(position, ascension):
     return act + 1, level + 1
 
 
-def validate_history(run, previous):
+def validate_history(run, previous, layout=4):
     history = run.get('history')
     check(isinstance(history, list) and len(history) == run['totalFloor'], 'Неполная история этажей.', 422)
     if previous:
@@ -264,7 +264,7 @@ def validate_history(run, previous):
         check(isinstance(entry, dict) and isinstance(entry.get('id'), str)
               and re.fullmatch(fr'a{act}f{level}x[0-4]', entry['id']),
               'Неверный номер узла карты.', 422)
-        node = tower(run['seed'], act, level_of_difficulty).get(entry['id'])
+        node = tower(run['seed'], act, level_of_difficulty, layout).get(entry['id'])
         kind = entry.get('type')
         check(node is not None and node['type'] == kind and
               (level == 1 or entry['id'] in last['next']), 'Маршрут не соответствует сиду.', 422)
@@ -320,7 +320,7 @@ def validate(run, ticket, previous):
         check(run['totalFloor'] >= previous['totalFloor'], 'Нельзя вернуться на предыдущий этаж.', 409)
         check(previous['phase'] != 'result' or previous == run, 'Итог похода уже определён.', 409)
     computed = score_for(run)
-    validate_history(run, previous)
+    validate_history(run, previous, ticket.get('layout', 3))
     check('score' not in run or run['score'] == computed, 'Неверное количество очков.', 422)
     return computed
 
@@ -413,7 +413,7 @@ class Store:
                     hero = daily_hero(today)
                 check(mode in ('normal', 'daily') and hero in HEROES, 'Неизвестный режим или герой.')
                 level = as_int(payload, 'ascension', 0, profile['heroAscension'][hero] if mode == 'normal' else 0)
-                ticket = dict(version=3, runId=uuid4().hex, seed=daily_seed(today) if mode == 'daily' else secrets.token_hex(32),
+                ticket = dict(version=3, layout=4, runId=uuid4().hex, seed=daily_seed(today) if mode == 'daily' else secrets.token_hex(32),
                               date=today, mode=mode, hero=hero, ascension=level)
                 self.db.execute('UPDATE players SET revision=?, ticket=?, state=NULL WHERE player=?',
                                 (revision, pack(ticket), player))

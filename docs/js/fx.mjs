@@ -57,7 +57,7 @@ export function wake(){
  if(!ctx){
   const Audio=window.AudioContext||window.webkitAudioContext
   if(!Audio)return
-  ctx=new Audio()
+  ctx=new Audio({latencyHint:'playback'})
   const master=ctx.createDynamicsCompressor()
   master.threshold.value=-10;master.knee.value=12;master.ratio.value=5
   master.attack.value=.005;master.release.value=.24;master.connect(ctx.destination)
@@ -81,6 +81,7 @@ function env(src,duration,volume,delay,output=src){
  v.gain.exponentialRampToValueAtTime(volume,at+.008)
  v.gain.exponentialRampToValueAtTime(.0001,at+duration)
  output.connect(v).connect(bus)
+ src.onended=()=>{src.disconnect();if(output!==src)output.disconnect();v.disconnect();src.onended=null}
  src.start(at);src.stop(at+duration+.01)
 }
 function note(freq,dur,volume,type='sine',delay=0,end=freq){

@@ -237,14 +237,14 @@ test('В забеге дня обе ветви каждой главы равн�
   assert(!tale.current.prize)
  }
 })
-test('Пятнадцать разных бесед у огня и защита финала до победы над вторым боссом на XV',()=>{
+test('Восемнадцать разных бесед у огня и защита финала до победы над вторым боссом на XV',()=>{
  const talks=new Set()
  for(const hero of Object.keys(HEROES))for(const part of [1,2,3]){
   const [m,h]=fireside(hero,part)
   assert(m.length>12&&h.length>35)
   talks.add(h)
  }
- assert.equal(talks.size,15)
+ assert.equal(talks.size,18)
  const {tale,run}=dialogue('normal',3)
  tale.current=null;tale.encounteredBoss='oracle'
  run.floor=15;run.stats.bosses=3;run.ascension=15
@@ -264,7 +264,7 @@ test('Пятнадцать разных бесед у огня и защита �
 
 test('Стая · все реплики, развилки, Летопись и личные заметки егеря',async()=>{
  const {spiritLore,cardLore,relicLore}=await import('../docs/js/lore.mjs')
- assert.equal(script('prologue','pack')[2].title,'Пять карт на столе')
+ assert.equal(script('prologue','pack')[2].title,'Шесть карт на столе')
  const lines=new Set()
  for(const key of Object.keys(chapters)){
   if(key==='prologue')continue
@@ -291,7 +291,7 @@ test('Стая · все реплики, развилки, Летопись и �
    assert.equal(script(key,'pack').at(-1).outcomes[saved],text)
   }
  }
- assert.equal(lines.size,44)
+ assert.equal(lines.size,57)
  assert.deepEqual(Object.keys(spiritLore).sort(),['bear','frog','phoenix','wolf'])
  assert(Object.values(spiritLore).every(text=>text.length>35))
  assert.match(spiritLore.wolf,/Уголёк/)

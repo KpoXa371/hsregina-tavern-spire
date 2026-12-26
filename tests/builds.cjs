@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict')
 module.exports=async function checkScenes(open,snap){
- const {createRun,act,available,CARDS,EVENTS}=await import('../docs/js/engine.mjs')
+ const {createRun,act,available,cardInfo,CARDS,EVENTS}=await import('../docs/js/engine.mjs')
  const {buildEffects}=await import('../docs/js/builds.mjs')
  const {builds}=await import('../docs/js/arsenal.mjs')
  const p=await open(390,844)
@@ -16,15 +16,16 @@ module.exports=async function checkScenes(open,snap){
   await p.evaluate(()=>document.fonts.ready)
  }
  await tap('codex');await tap('codextab:builds')
- assert.equal(await p.locator('.build-link').count(),20)
+ assert.equal(await p.locator('.build-link').count(),24)
  await shot('builds')
  await tap('build:foundry')
- assert.equal(await p.locator('#branch option').count(),21)
+ assert.equal(await p.locator('#branch option').count(),25)
  await shot('foundry')
  for(const build in builds){
    await p.selectOption('#branch',build)
    assert.equal(await p.locator('.listcard').count(),Object.values(CARDS).filter(c=>c.build===build).length)
  }
+ await p.selectOption('#branch',Object.keys(builds).find(k=>CARDS.twinSpirit.build===k))
  await tap('info:twinSpirit');await shot('upgrade')
  await tap('back');await tap('back');await tap('back')
  const start=hero=>createRun({hero,seed:'scene-36',runId:'03'.repeat(16),date:'2026-07-12'})
@@ -99,5 +100,54 @@ module.exports=async function checkScenes(open,snap){
  assert((await read()).battle.pack[0].fused)
  await shot('gold-beast')
  await tap('spirit:0');await shot('spirit-info')
+ // Проверяем обе подписи на настоящем экране боя, затем держим палец на поле дольше долгого тапа.
+ await p.emulateMedia({reducedMotion:'no-preference'})
+ const den=fight('pack',['goldDen','leapSpirit','twinSpirit','stampede','secondSpring'])
+ const full=cardInfo(den.battle.hand[0],den).desc
+ const checkDenText=async name=>{
+   await snap('v4-gold-den-'+name,p)
+   const layout=await p.locator('.actionbar .action-text').evaluate(el=>{
+     const bar=el.closest('.actionbar').getBoundingClientRect(), r=el.getBoundingClientRect()
+     return {text:el.textContent,height:el.clientHeight,need:el.scrollHeight,
+       visible:Math.max(0,Math.min(innerHeight,bar.bottom,r.bottom)-Math.max(0,bar.top,r.top)),
+       width:el.clientWidth,needWidth:el.scrollWidth}
+   })
+   assert.equal(layout.text,full)
+   assert(layout.height>0&&layout.visible>=layout.need-1&&layout.width>=layout.needWidth-1,name+' '+JSON.stringify(layout))
+ }
+ await load(den)
+ await p.waitForFunction(()=>!document.querySelector('#game').inert&&!document.querySelector('.dealt-back'))
+ await tap('select:0')
+ await checkDenText('selected')
+ const touch=await p.context().newCDPSession(p)
+ const point=(type,x,y)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]})
+ const box=await p.locator('[data-hand="0"]').boundingBox()
+ const x=box.x+box.width/2,y=box.y+box.height/2
+ await point('touchStart',x,y)
+ await point('touchMove',x,y-32)
+ await point('touchMove',195,380)
+ await p.waitForSelector('.aim-message[data-tip="Отпустите, чтобы сыграть"]')
+ await p.waitForTimeout(170)
+ await checkDenText('drag')
+ assert.equal((await read()).battle.block,den.battle.block)
+ await p.evaluate(()=>{
+   window.denFlash=new Promise(resolve=>{
+     document.addEventListener('animationstart',e=>{
+       if(e.target.matches('.spirit-row.den-flash'))resolve(e.animationName)
+     })
+   })
+ })
+ await point('touchEnd')
+ await touch.detach()
+ assert.equal((await read()).battle.block,den.battle.block+8) // 6 Блока и 2 Укрепления в этой руке
+ assert.equal(await p.evaluate(()=>Promise.race([window.denFlash,new Promise(r=>setTimeout(()=>r(null),1000))])),'denBloom')
+ await p.waitForTimeout(115) // Снимаем пик свечения, а не первый прозрачный кадр.
+ await p.screenshot({path:(process.env.SPIRE_SHOTS||'.tmp')+'/v4-gold-den-flash.png'})
+ await p.waitForSelector('.spirit-row.den-lit')
+ const after=await read()
+ assert.equal(Number(await p.locator('.self .barblock').textContent()),after.battle.block)
+ assert.equal(after.battle.status.goldDen,2)
+ assert.equal(after.stats.cardsPlayed,den.stats.cardsPlayed+1)
+ await snap('v4-gold-den-played',p)
  await p.close()
 }

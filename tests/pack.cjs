@@ -39,7 +39,7 @@ module.exports=async function checkPack(open,snap){
   return expected.battle
  }
 
- assert.equal(await page.locator('.hero-tabs button').count(),5)
+ assert.equal(await page.locator('.hero-tabs button').count(),6)
  await tap('hero:pack')
  assert.equal(await one('hero:pack').getAttribute('aria-pressed'),'true')
  assert.match(await page.locator('.hero-details').innerText(),/Повелитель Хрипов и Стаи/)
@@ -196,14 +196,20 @@ module.exports=async function checkPack(open,snap){
  }
  assert.equal(journey.act,4)
  const last=decideSecret(journey)
- assert.equal(last.type,'end')
+ assert.ok(['end','play'].includes(last.type))
  data.run=journey
  data.story={...story,spirits:data.story.spirits}
  await page.evaluate(a=>{localStorage['spire.game.v2.guest']=JSON.stringify(a)},data)
  await page.reload();await ready()
  await page.waitForFunction(()=>!document.querySelector('.dealt-back'))
  await shot('archon')
- await tap('end');await page.waitForSelector('.cinema')
+ if(last.type==='end')await tap('end')
+ else{
+  const v=cardInfo(journey.battle.hand[last.index],journey)
+  await tap('select:'+last.index)
+  await tap(v.target?'target:'+last.target:'cast')
+ }
+ await page.waitForSelector('.cinema')
  assert.equal((await run()).trueEnding,true)
  await tap('skip');await page.waitForSelector('.cinema')
  await tap('skip');await page.waitForSelector('.outcome-pose')

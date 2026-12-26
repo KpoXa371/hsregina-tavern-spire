@@ -69,6 +69,11 @@
  transform:rotate(-18deg);text-shadow:0 0 2px #251133,1px 2px 0 #30163b;
  animation:comic-emote 2.4s ease-in-out infinite}
 .portrait-hero .comic-mark{left:auto;right:10%}
+.comic-panel.comic-pirate{--burn:#ffe993;--base:#186988;--deep:#17163e}
+.comic-pirate .comic-balloon{--paper:#fff7d9;--name:#723306}
+.comic-pirate .portrait-hero svg{width:min(158cqh,188cqw);top:6%;left:55%}
+.comic-pirate .portrait-hero{filter:drop-shadow(2px 1px #ffdb91) drop-shadow(-2px 1px #83e3ff)}
+.comic-tip .comic-balloon-body{--paper:#fff6ca;--name:#633a00;box-shadow:0 0 0 2px #221333,0 0 0 5px #ffce48}
 .comic-panel.comic-pack{--burn:#c8fff1;--base:#128477;--deep:#112d3c}
 /* В кадре остаются и егерь, и Уголёк у него на плече. */
 .comic-pack .portrait-hero svg{width:min(146cqh,164cqw);top:12%;left:63%}
@@ -93,7 +98,7 @@
  animation:comic-treasure 3.7s ease-in-out infinite}
 .comic-gifts{inset:0 5% 10%;transform:rotate(-6deg)}
 .comic-gifts svg{min-width:0;flex:1}
-.comic-gifts svg:nth-child(2){position:relative;top:-8%}
+.comic-gifts svg:nth-child(even){position:relative;top:-8%}
 .comic-intro .comic-splash{flex-basis:44%}
 .comic-intro .comic-mascot .comic-actor{width:45%}
 .comic-intro .comic-mascot .comic-balloon{font-size:clamp(14px,3.98cqw,17px)}

@@ -36,6 +36,11 @@ export function planFor(s,e){
  if(e.status.poison>=e.hp&&!e.status.revive&&!(e.phase===1&&ENEMIES[e.id].second))
   return {type:'poison',label:'Смерть от яда',symbol:'poison',desc:'Яд пройдёт сквозь блок и убьёт врага до действия.'}
  const plan=intent(s,e)
- const symbol=plan.status||({attack:'sword',block:'block',curse:'skull',escape:'gold',aid:plan.gift==='heal'?'hp':'sword'})[plan.type]||'up'
+ const st=e.status
+ if(st.wager)plan.desc+=' Карта за 2 или больше энергии даст противнику '+st.wager+' блока.'
+ if(st.pressDie)plan.desc+=' Следующую '+(st.pressDie===1?'атаку':'карту навыка')+' лучше сыграть после карты другого типа.'
+ if(st.storedHeat)plan.desc+=' Заряд пресса сейчас '+st.storedHeat+'.'
+ if(st.shortFuse&&st.timer>1)plan.desc+=' До залпа осталось действий с учётом этого — '+st.timer+'.'
+ const symbol=plan.status||({attack:'sword',block:'block',curse:'skull',escape:'gold',aid:plan.gift==='shield'?'shield':plan.gift==='heal'?'hp':'sword'})[plan.type]||'up'
  return {...plan,symbol}
 }

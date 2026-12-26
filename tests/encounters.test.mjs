@@ -149,6 +149,7 @@ test('Арена занимает один этаж и даёт двойное �
  assert(s.history[0].gladiator&&s.battle.gladiator)
  const restored=structuredClone(s)
  for(const target of [s,restored]){
+  delete target.battle.enemies[0].status.shield
   target.battle.enemies[0].hp=1
   target.potions=['fire']
   act(target,{type:'potion',index:0,target:0})

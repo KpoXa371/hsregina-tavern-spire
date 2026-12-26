@@ -1,5 +1,5 @@
 import {enemyStatuses,newcomers} from './foes.mjs'
-import {ranger,engineer,basics,startingDeck,arsenal,equipment,newEffects,brews} from './arsenal.mjs'
+import {captain,ranger,engineer,basics,startingDeck,arsenal,equipment,newEffects,brews} from './arsenal.mjs'
 export {builds} from './arsenal.mjs'
 // Шпиль Таверны · HSRegina
 const index = rows => Object.fromEntries(rows.map(row=>[row.id,row]))
@@ -9,7 +9,7 @@ export const STATUS = index([
   ['dex','Ловкость','Усиливает каждый набор блока с карты.'],
   ['weak','Слабость','Атаки наносят на 25% меньше урона. Число обозначает оставшиеся ходы.'],
   ['vuln','Уязвимость','Получаемый урон от атак увеличен в 1,5 раза. Убывает каждый раунд.'],
-  ['poison','Яд','В начале своего хода теряете столько здоровья сквозь блок. Затем убывает на 1.'],
+  ['poison','Яд','В начале своего хода теряете столько здоровья сквозь блок. Затем убывает на 1. У врагов с Возвышения VII убывает на 3.'],
   ['shield','Божественный щит','Каждый заряд полностью отменяет один удар, сохраняя блок.'],
   ['regen','Регенерация','В начале хода восстанавливает столько здоровья и убывает на 1.'],
   ['thorns','Шипы','За каждый удар противник получает ответный урон сквозь блок.'],
@@ -32,11 +32,11 @@ export const STATUS = index([
 ].map(([id,name,desc])=>({id,name,desc})))
 
 export const HEROES = index([
-  {id:'keeper',name:'Хранительница Таверны',hp:65,relic:'goblet',potion:'foamAle',desc:'3 метки дают копию ★ с двойным эффектом за +1 энергию (до 3). ★ даёт 2 метки. Первый триплет в бою даёт Божественный щит.',
+  {id:'keeper',name:'Хранительница Таверны',hp:62,relic:'goblet',potion:'foamAle',desc:'3 метки дают копию ★ с двойным эффектом за +1 энергию (до 3). ★ даёт 2 метки. Первый триплет в бою даёт Божественный щит.',
     deck:startingDeck('keeper','toast','hammer')},
-  {id:'chrono',name:'Хрономант Полей',hp:64,relic:'hourglass',potion:'liquidSecond',desc:'Каждая третья карта вызывает молнию на 4 по всем врагам и обнуляет до конца хода цену следующей платной карты, кроме атак.',
+  {id:'chrono',name:'Хрономант Полей',hp:62,relic:'hourglass',potion:'liquidSecond',desc:'Каждая третья карта вызывает молнию на 4 по всем врагам и обнуляет до конца хода цену следующей платной карты, кроме атак.',
     deck:startingDeck('chrono','arc','tick')},
-  {id:'alchemist',name:'Алхимик Шипов и Яда',hp:72,relic:'mortar',potion:'caustic',desc:'Каждая третья карта, кроме самоцветов, создаёт бесплатный Кровавый самоцвет. Самоцвет даёт 4 блока и усиливает урон и блок.',
+  {id:'alchemist',name:'Алхимик Шипов и Яда',hp:68,relic:'mortar',potion:'caustic',desc:'Каждая третья карта, кроме самоцветов, проклятий и статусов, создаёт бесплатный Кровавый самоцвет. Самоцвет даёт 4 блока и усиливает урон и блок.',
     deck:startingDeck('alchemist','flask','hedge')}
 ])
 
@@ -195,6 +195,7 @@ export const POTIONS=index([
 
 HEROES.mech=engineer
 HEROES.pack=ranger
+HEROES.pirate=captain
 Object.assign(STATUS,newEffects)
 Object.assign(CARDS,arsenal)
 Object.assign(RELICS,equipment)
@@ -228,7 +229,7 @@ export const ENEMIES=index([
   ['dragon','Дракон чёрного льда',154,'a22 cfrostbite r3 a8x3'],
   ['yeti','Горный великан',168,'s4 a23 b26 a10x2'],
   ['lich','Архилич Зимнего Покрова',306,'cfrostbite a8x2 v2 a22','a7x3 p5 cscam a28','При потере половины здоровья вызывает метель, замораживает колоду двумя картами Инея и получает 2 щита и 3 Ритуала.'],
-  ['archon','Архонт Слойного Рандома (1.6%)',880,'cblank a13x3 b38 a56 w1 a21x2','a12x3 cscam a53 b56 a14x3','Каждая четвёртая карта даёт Архонту слой блока в 1,6% его максимума здоровья. Молния сжигает весь блок Архонта перед ударом. На половине здоровья он получает щит и 2 Ритуала. Во второй фазе слой возникает на каждой третьей карте и подмешивает случайную помеху в сброс.']
+  ['archon','Архонт Слойного Рандома (1.6%)',880,'a14x3 cblank a32x2 a56 w1 a21x2','a16x3 cscam a53 a27x2 a14x3','Каждая четвёртая карта даёт Архонту слой блока в 1,6% его максимума здоровья. Молния сжигает весь блок Архонта перед ударом. На половине здоровья он получает щит и 2 Ритуала. Во второй фазе слой возникает на каждой третьей карте и подмешивает случайную помеху в сброс.']
 ].map(([id,name,hp,seq,second,desc],i)=>({id,name,hp,seq:seq.split(' '),second:second?.split(' '),desc,act:1+Math.floor(i/9),type:second?'boss':i%9>=6?'elite':'fight'})))
 
 Object.assign(ENEMIES,index(newcomers))

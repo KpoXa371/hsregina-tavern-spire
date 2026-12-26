@@ -20,7 +20,7 @@ function drink(s,id=s.potions[0]){
  assert.equal(s.potions.length,0)
  assert.equal(hp-s.battle.enemies[0].hp,expected[0].damage)
 }
-test('Пять стартовых бутылок, три редкости каждого класса и уникальные силуэты',()=>{
+test('Шесть стартовых бутылок, три редкости каждого класса и уникальные силуэты',()=>{
  const art=new Set()
  for(const hero of heroes){
   const first=HEROES[hero].potion
@@ -37,7 +37,7 @@ test('Пять стартовых бутылок, три редкости каж
   }
   assert(allowed.includes('fire'))
  }
- assert.equal(art.size,15)
+ assert.equal(art.size,18)
 })
 test('Эль пропускает мусор и ★, сохраняет постоянную колоду. Роса даёт щиты',()=>{
  const s=fight('keeper'),b=s.battle,deck=structuredClone(s.deck)

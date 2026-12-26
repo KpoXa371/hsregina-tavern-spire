@@ -259,7 +259,7 @@ test('Убийство Шипами прерывает серию после р�
 
 test('Базовые атаки и заслоны сохраняют темп героя и выдают свой эффект',()=>{
  const strikes=new Set(),wards=new Set()
- for(const hero of ['keeper','chrono','alchemist','mech','pack']){
+ for(const hero of ['keeper','chrono','alchemist','mech','pack','pirate']){
   const strike=play(enterAs(hero),hero==='keeper'?'strike':hero+'Strike').segments[0]
   assert.equal(strike.duration,320)
   strikes.add(strike.arrows[0].style)
@@ -269,6 +269,6 @@ test('Базовые атаки и заслоны сохраняют темп г
   assert.equal(guard.duration,230)
   wards.add(guard.timed.find(e=>e.type==='block').wardStyle||'shield')
  }
- assert.deepEqual([...strikes],['slash','clockblade','sickle','wrench','hunter'])
- assert.deepEqual([...wards],['shield','clock','thorns','plate','paw'])
+ assert.deepEqual([...strikes],['slash','clockblade','sickle','wrench','hunter','sabre'])
+ assert.deepEqual([...wards],['shield','clock','thorns','plate','paw','bulwark'])
 })

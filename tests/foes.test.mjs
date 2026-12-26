@@ -178,3 +178,154 @@ test('Божественный щит и счётчики брони актив�
   else assert.equal(enemy.block,def.plating)
  }
 })
+
+const districts=[
+ ['corkKnight','flagTotem','bottleImp','fuseGoblin','tavernBailiff','cellarOgre','dealer'],
+ ['slagHound','coilPilot','reagentGolem','sparkLeech','manaDiver','rackWarden','smelter'],
+ ['iceHerald','frostMage','bellBat','sleetCat','winterDame','avalanche','bellringer']
+]
+test('В каждом акте четыре босса и новые тактические пары. Старая вершина остаётся на карте',()=>{
+ assert.equal(Object.keys(ENEMIES).length,73)
+ assert.equal(Object.values(ENEMIES).filter(e=>e.type==='boss').length,13)
+ for(const [actIx,row] of districts.entries()){
+  const chapter=actIx+1
+  assert.equal(bossPools[chapter].length,4)
+  for(const [i,id] of row.entries()){
+   assert.equal(ENEMIES[id].act,chapter)
+   assert.equal(ENEMIES[id].type,i<4?'fight':i<6?'elite':'boss')
+  }
+  const s=find(row[6])
+  s.map.at(-1).bossId=bossPools[chapter][1]
+  assert.equal(bossFor(structuredClone(s)),s.map.at(-1).bossId)
+ }
+ const prev=find('bellringer')
+ prev.ascension=15
+ prev.map.at(-1).bossId='oracle'
+ prev.phase='map';prev.floor=15
+ makeMap(prev)
+ assert.notEqual(bossFor(prev),'oracle')
+ assert.equal(prev.map[0].bossId,bossFor(prev))
+})
+test('Щит союзнику. Смена цели после гибели провокатора, пропуск хода и отсутствие лишней Силы',()=>{
+ for(const [id,partner] of districts){
+  const s=find(id),b=s.battle,[guard,ally]=b.enemies
+  assert.equal(ally.id,partner)
+  assert.deepEqual(targetIndices(s),[0])
+  ally.step=ENEMIES[ally.id].seq.indexOf('g1')
+  const shown=planFor(s,ally)
+  assert.equal(shown.gift,'shield')
+  assert.equal(shown.symbol,'shield')
+  assert.equal(shown.ally,0)
+  const solo=structuredClone(s)
+  solo.battle.enemies[0].hp=0
+  assert.equal(planFor(solo,solo.battle.enemies[1]).ally,1)
+  pass(solo)
+  assert.equal(solo.battle.enemies[1].status.shield,1)
+  const shields=guard.status.shield||0
+  b.skip=1
+  pass(s)
+  assert.equal(guard.status.shield||0,shields)
+  const fx=pass(s)
+  assert.equal(guard.status.shield,shields+1)
+  assert(!guard.status.str)
+  assert(fx.some(f=>f.type==='divine'&&f.target===0))
+ }
+})
+test('Крупье учитывает только потраченную энергию. Перетасовка сохраняет каждую карту и добавляет один Скам',()=>{
+ const s=find('dealer'),b=s.battle,e=b.enemies[0]
+ card(s,'haymaker')
+ assert.equal(e.block,6)
+ b.status.nextFree=1
+ card(s,'fervor')
+ assert.equal(e.block,6)
+ assert.equal(b.energy,8)
+ const before=[...b.draw,...b.discard].map(c=>c.uid)
+ e.hp=Math.floor(e.maxHp/2)+1
+ e.block=0
+ b.hand.unshift({id:'dagger',uid:b.nextUid++})
+ const pred=forecast(s,0)[0],copy=structuredClone(s)
+ assert.equal(pred.phase,2)
+ assert.equal(e.phase,1)
+ for(const state of [s,copy])act(state,{type:'play',index:0,target:0})
+ assert.deepEqual(copy,s)
+ assert.equal(e.hp,pred.remaining)
+ assert.deepEqual(b.draw.filter(c=>c.id!=='scam').map(c=>c.uid).sort(),before.sort())
+ assert.equal(b.draw.filter(c=>c.id==='scam').length,1)
+ assert.equal(b.discard.length,1)
+})
+test('Пресс реагирует на повторы типа, ограничен девятью зарядами и сбрасывает жар только после удара',()=>{
+ const s=find('smelter'),b=s.battle,e=b.enemies[0]
+ e.phase=2
+ e.step=1
+ card(s,'guard')
+ card(s,'strike')
+ assert.equal(e.status.storedHeat,undefined)
+ card(s,'strike')
+ assert.equal(e.status.storedHeat,3)
+ assert.equal(e.block,8)
+ card(s,'mantle')
+ card(s,'strike')
+ assert.equal(e.status.storedHeat,3)
+ for(let i=0;i<5;i++)card(s,'guard')
+ assert.equal(e.status.storedHeat,9)
+ pass(s)
+ assert.equal(e.status.storedHeat,9)
+ assert.equal(e.status.pressDie,undefined)
+ e.scale=1
+ assert.equal(planFor(s,e).damage,28)
+ const events=pass(s)
+ assert.equal(events.find(x=>x.type==='enemy').plan.damage,28)
+ assert.equal(e.status.storedHeat,undefined)
+})
+test('Для тишины нужны навык и атака. Вторая фаза от Яда даёт щит, если звон не остановили',()=>{
+ const s=find('bellringer'),e=s.battle.enemies[0]
+ e.hp=Math.ceil(e.maxHp/2)+1
+ e.status.poison=3
+ e.scale=1
+ Object.assign(s,{hp:600,maxHp:600})
+ const active=structuredClone(s)
+ const plan=planFor(s,e)
+ assert.equal(plan.damage,14)
+ assert.equal(plan.bellShield,1)
+ pass(s)
+ assert.equal(s.hp,600-28)
+ assert.equal(e.phase,2)
+ assert.equal(e.status.shield,1)
+ const boss=active.battle.enemies[0]
+ card(active,'guard');card(active,'strike')
+ assert.equal(planFor(active,boss).damage,8)
+ assert.equal(planFor(active,boss).bellShield,undefined)
+ pass(active)
+ assert.equal(boss.status.shield,undefined)
+})
+test('Урон новых элит, колокола, подрывника и охотников меняется в плане до нажатия «Конец хода»',()=>{
+ for(const id of ['bottleImp','cellarOgre','sparkLeech','manaDiver','bellBat','sleetCat','winterDame','avalanche','rackWarden','fuseGoblin']){
+  const s=find(id),b=s.battle,e=b.enemies.find(t=>t.id===id),st=e.status
+  b.enemies=[e]
+  Object.assign(e,{step:ENEMIES[id].seq.findIndex(x=>x.startsWith(st.shortFuse?'q':'a')),scale:1,hp:500,maxHp:500,attackLimit:99})
+  s.hp=s.maxHp=999
+  b.energy=3
+  const p=planFor(s,e)
+  if(st.bottleTax)act(s,{type:'potion',index:0})
+  if(st.drainCell){b.energy=1;act(s,{type:'play',index:(b.hand.push({id:'strike',uid:b.nextUid++})-1),target:0})}
+  if(st.bellTone||st.unguarded)card(s,'guard')
+  if(st.shortFuse||st.bellTone)card(s,'strike')
+  const latest=planFor(s,e)
+  assert.ok(latest.damage<p.damage,id)
+  const fx=pass(s)
+  assert.equal(fx.find(f=>f.type==='enemy').plan.damage,latest.damage,id)
+ }
+})
+test('Все новые боевые правила есть в словаре, активные статусы имеют примеры и иконки',async()=>{
+ const {terms,battleTerms}=await import('../docs/js/glossary.mjs')
+ for(const id of districts.flat()){
+  const s=find(id),enemy=s.battle.enemies.find(e=>e.id===id)
+  if(id==='smelter'){card(s,'guard');card(s,'guard')}
+  const notes=battleTerms(s)
+  for(const key in enemy.status){
+   const t=terms[key]
+   assert.ok(t.name&&t.desc&&t.example&&t.icon,key)
+   assert(notes.statuses.some(row=>row.values.some(([v])=>v===key)),key)
+  }
+ }
+})

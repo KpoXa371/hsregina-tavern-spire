@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {createRun,act,available,canChoose,EVENTS,RELICS,CARDS,canPlay,cardInfo} from '../docs/js/engine.mjs'
 
 function encounter(id,n=0,special){
-  const hero=special||['keeper','chrono','alchemist','mech','pack'][n%5]
+  const hero=special||['keeper','chrono','alchemist','mech','pack','pirate'][n%6]
   const s=createRun({runId:'event-'+n,date:'2026-12-26',seed:'event-loot-'+n,hero})
   const node=available(s)[0]
   node.type='event'

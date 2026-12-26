@@ -22,7 +22,7 @@ def _random(seed):
 
 
 @lru_cache(maxsize=384)
-def tower(seed, act, ascension=0):
+def tower(seed, act, ascension=0, layout=4):
     if act == 4:
         return {'a4f1x2': dict(id='a4f1x2', x=2, y=1, type='boss', next=[])}
     draw = _random(f'{seed}/map/{act}')
@@ -85,6 +85,8 @@ def tower(seed, act, ascension=0):
             row = [n for n in nodes.values() if n['y'] == y]
             regular = next((n for n in row if n['type'] == 'fight'), None)
             candidate = next((n for n in row if n is not regular and n['type'] != 'elite'), None)
+            if layout >= 4 and y != 10:
+                candidate = next((n for n in row if n is not regular and n['type'] == 'fight'), candidate)
             if candidate:
                 candidate['type'] = 'elite'
     if ascension == 15 and act == 3:

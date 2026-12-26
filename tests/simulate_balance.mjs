@@ -9,12 +9,14 @@ import {potionSlots,removable,shardPrice,cardOptions} from '../docs/js/engine.mj
 import {echoFactor,huntPower,leaps,spiritPower} from '../docs/js/pack.mjs'
 import {goldBeasts,levelOf} from '../docs/js/builds.mjs'
 import {builds} from '../docs/js/arsenal.mjs'
+import {piratePartners,pirateDraft,pirateRating} from './pirate-bot.mjs'
 import assert from 'node:assert/strict'
 
 // Видит только открытые пути, нынешнюю руку и намерения. Не использует будущий порядок добора.
 const tier={common:2,rare:4,epic:6,legendary:8}
 // Соседние ветки ценны, если в колоде уже есть источник нужного ресурса.
 const partners={
+  ...piratePartners,
   bastion:['warden','barricade','bash','highTable'],ward:['bubble','oath','crown','highTable'],
   rush:['goldleaf','signetMark','tapUp'],tavern:['signetMark','burnish','goldleaf'],
   zero:['circuitRun','pulse','fuelBolt'],ether:['fuelBolt','dueNow','circuitRun','rewind'],
@@ -57,7 +59,7 @@ function value(c,s){
   }
   if(c.id==='venomSpine'&&s?.deck.some(d=>['nightBrew','elixirKit','retort'].includes(d.id)))setup+=2
   if(c.id==='redTurbine'&&s?.deck.some(d=>['scrapJet','hotLaunch'].includes(d.id)))setup+=2
-  return (quality[c.id]??(build?3+tier[card.rarity]*.6:tier[card.rarity]))+support+links+setup+(c.gold?3:0)-costOfDuplicate
+  return (quality[c.id]??pirateDraft(s,c.id)??(build?3+tier[card.rarity]*.6:tier[card.rarity]))+support+links+setup+(c.gold?3:0)-costOfDuplicate
 }
 const max=(xs,rate)=>xs.reduce((best,x,i)=>{const v=rate(x,i);return v>best.v?{v,x,i}:best},{v:-Infinity,i:-1})
 function pickAction(s){
@@ -123,6 +125,9 @@ function pickAction(s){
     if(id==='discover'&&b.hand.length===10||id==='reforge'&&!b.hand.length)return false
     const pressure=b.type!=='fight'||critical||s.potions.length===potionSlots(s)
     const crowded=living.length>1
+    if(id==='seaRum')return pressure||danger>=10
+    if(id==='blackPowder')return critical||crowded||b.kegs>=2||pressure
+    if(id==='liquidGold')return b.hand.length<=7&&(pressure||!b.energy)
     if(id==='foamAle')return danger>=Math.min(hp,11)||danger>=7&&pressure
     if(id==='liquidSecond')return b.hand.length<10&&(crowded||critical||pressure&&(b.chain===2||b.hand.length<=2))
     if(id==='caustic')return b.hand.length<10&&(crowded||pressure||danger>=13)
@@ -271,6 +276,10 @@ function pickAction(s){
         default:v+=info.type==='power'?7:4
       }
     }
+    if(s.hero==='pirate')v+=pirateRating(s,c,e,danger)
+    if(e.status.wager&&cost>=2)v-=Math.min(6,a)
+    if(e.status.pressDie===(info.type==='attack'?1:info.type==='skill'?2:-1))v-=e.phase===2?9:4
+    if(['bellringer','bellBat'].includes(e.id)&&((b.attacks&&!b.skills&&info.type==='skill')||(b.skills&&!b.attacks&&info.type==='attack')))v+=7
     if(s.hero==='pack'&&['feastSpirit','funeralPyre'].includes(c.id)&&front){
       const d=beasts[recipient(c.id)]
       if(!d.reborn&&e.hp+e.block>rattle(d)*(1+echoFactor(b)))v-=Math.min(16,d.hp+huntPower(b,d))
@@ -450,6 +459,7 @@ function verify(s){
       for(const d of b.drones)assert(Number.isSafeInteger(d.power)&&d.power>0)
     }
     for(const n of Object.values(b.triplets))assert(Number.isInteger(n)&&n>=0&&n<3)
+    if(s.hero==='pirate')for(const v of [b.doubloons,b.earnedDoubloons,b.spentDoubloons,b.kegs,b.salvos])assert(Number.isSafeInteger(v)&&v>=0)
     if(s.hero==='pack'){
       assert(b.pack.length<=4&&new Set(b.pack.map(d=>d.sid)).size===b.pack.length)
       assert(Number.isSafeInteger(b.rattles)&&Number.isSafeInteger(b.growth))
@@ -485,6 +495,7 @@ for(const hero of process.env.SIM_HERO?[process.env.SIM_HERO]:Object.keys(HEROES
         if(b.drones?.some(d=>d.mega))tools.add('mega')
         if(b.status.storm&&b.circuits)tools.add('storm')
         if(b.mixtures)tools.add('mixture')
+        if(b.salvos)tools.add('salvo')
       }
       if(action.type==='play'){
         const id=s.battle.hand[action.index].id, build=CARDS[id].build
@@ -624,9 +635,9 @@ const report={
   for(const hero in HEROES){
     const t=records.map(r=>r.heroes[hero])
     const average=t.reduce((n,v)=>n+v.wins,0)/t.reduce((n,v)=>n+v.runs,0)
-    assert(average>=.48&&average<=.52,hero+' '+average)
+    assert(average>=.44&&average<=.47,hero+' '+average)
     for(const row of ladder)assert(row.heroes[hero].wins>0,hero)
-    for(const [level,min,max] of [[5,38,43],[10,28,34],[15,20,28]]){
+    for(const [level,min,max] of [[5,34,38],[10,25,29],[15,17,22]]){
       const row=report.ladder[level].heroes[hero],rate=row.wins*100/row.runs
       assert(rate>=min&&rate<=max,hero+' '+level+' '+rate)
     }
@@ -637,6 +648,7 @@ const report={
 
   }
   for(const t of Object.values(report.secret.heroes))assert(t.trueWins>0)
+  assert(report.secret.trueWins/report.secret.reached>=.75&&report.secret.trueWins/report.secret.reached<=.85)
   console.log('Archon',JSON.stringify(report.secret))
   writeFileSync(new URL('./balance.json',import.meta.url),JSON.stringify(report,null,2)+'\n')
 }

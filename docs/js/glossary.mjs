@@ -4,6 +4,15 @@ import {STATUS,cardInfo,ENEMIES} from './engine.mjs'
 import {planFor} from './forecast.mjs'
 
 const examples={
+ wager:'Карта за 2 со скидкой до 1 не даст Крупье блока.',
+ pressDie:'Сыграли два навыка подряд? Пресс нагреется. Между ними можно сыграть атаку.',
+ dieHeat:'Две атаки подряд дают 3 заряда, три — 6.',
+ storedHeat:'При заряде 3 двойной удар 7 × 2 вырастет до 10 × 2 до защиты.',
+ bellTone:'Сыграйте атаку и навык в любом порядке. Две атаки звон не остановят.',
+ bottleTax:'При Запахе 2 и двух зельях враг прибавляет 4 урона за удар.',
+ drainCell:'Утечка 2 и три единицы энергии дадут врагу ещё 6 урона за удар.',
+ shortFuse:'При запале 5 снизьте урон залпа на 10 двумя атаками. Двойной удар — одна карта.',
+ unguarded:'Даже навык добора помешает рыси провести усиленный удар.',
  taunt:'Одиночный удар достанется защитнику, а массовый заденет и шамана.',
  stolen:'Если пропало 12 монет, добейте беглеца и верните 20 с премией.',
  timer:'При отсчёте 1 враг исполнит намерение в этот ход.',
@@ -17,7 +26,7 @@ const examples={
  dex:'При Ловкости 2 «Крышка бочонка» даст 7 блока вместо 5.',
  weak:'Удар на 12 превратится в 9. Урон округляется вниз.',
  vuln:'Под Уязвимостью удар на 8 снимет 12 здоровья до учёта блока.',
- poison:'Яд 4 снимет 4 здоровья, а на следующем ходу ещё 3, даже если есть блок.',
+ poison:'До Возвышения VII Яд 4 снимет 4 здоровья, а на следующем ходу ещё 3, даже если есть блок.',
  shield:'При двух ударах по 9 один щит погасит первый, а второй примет блок.',
  regen:'Регенерация 3 восстановит сначала 3, затем 2 и 1 здоровье.',
  thorns:'При Шипах 3 за два удара враг получит 6 урона, даже если их поглотил блок.',
@@ -47,7 +56,7 @@ const extra={
  curse:['Проклятие','Мешает добору полезных карт. Условия штрафа указаны на самой карте.','Если оставить обычный «Скам» в руке до конца хода, он отнимет 3 здоровья.','skull'],
  status:['Карта статуса','Особая карта помехи. Её можно разыграть, чтобы расчистить колоду в бою.','«Иней» при доборе накладывает Слабость. Золотой «Иней» её не накладывает.','cards'],
  seal:['Осколки Печати Таверны','Соберите все три в одном забеге, чтобы открыть тайный акт за троном Архилича.','Отдайте 60 монет в лавке, выберите осколок на привале и победите усиленную элиту.','relic'],
- alchemy:['Алхимия','Каждая третья карта Алхимика, кроме самих самоцветов, создаёт бесплатный Кровавый самоцвет.','Атака, навык и ещё атака дадут самоцвет. Его можно разыграть сразу.','potion'],
+ alchemy:['Алхимия','Каждая третья карта Алхимика, кроме самоцветов, статусов и проклятий, создаёт бесплатный Кровавый самоцвет.','Атака, навык и ещё атака дадут самоцвет. Его можно разыграть сразу.','potion'],
  power:['Талант','Даёт постоянный эффект до конца боя и уходит в стопку талантов.','После «На кураже» Ритуал будет добавлять Силу каждый ход.','star'],
  draw:['Добор','Берите карты из стопки добора. Когда она опустеет, сброс перемешается. В руке максимум 10 карт.','При 9 картах в руке из добора 2 поместится одна.','deck'],
  discard:['Сброс','Сюда попадают сыгранные обычные карты и остаток руки в конце хода.','После пяти ударов их можно снова добрать, когда сброс перемешается.','discard'],
@@ -91,7 +100,7 @@ const refs={
  poisonAll:['poison'],multiply:['poison'],pike:['hit','thorns'],sting:['hit','poison'],prime:['gold','gem'],
  polish:['polish','gold'],copy:['copy','exhaust'],rewind:['rewind','energy'],extra:['extra']
 }
-export const mechanics={keeper:'triplet',chrono:'chain',alchemist:'alchemy',mech:'fleet',pack:'pack'}
+export const mechanics={keeper:'triplet',chrono:'chain',alchemist:'alchemy',mech:'fleet',pack:'pack',pirate:'doubloons'}
 export function cardTerms(c,hero){
  const v=cardInfo(c)
  const keys=new Set(v.ops.flatMap(([k])=>refs[k]||[k]))
@@ -103,6 +112,7 @@ export function cardTerms(c,hero){
  if(hero==='chrono')keys.add('chain')
  if(hero==='alchemist')keys.add('alchemy')
  if(hero==='pack')keys.add('pack')
+ if(hero==='pirate')for(const key of ['doubloons','salvo','smuggling','kegs'])keys.add(key)
  if(hero==='mech')keys.add('fleet')
  if(c.gold||!c.temp)keys.add('gold')
  return [...keys]
@@ -117,6 +127,7 @@ export function battleTerms(s){
   if(values.length)statuses.push({name,values})
  }
  collect('Вы',b)
+ if(s.hero==='pirate')statuses.push({name:'Золотой флот',values:[['doubloons',b.doubloons],['salvo',b.salvos],['kegs',b.kegs]]})
  if(b.drones?.length)statuses.push({name:'Орбита',values:b.drones.map(d=>[({energy:'botCell',shield:'botGuard',attack:'botGun'})[d.type],d.power])})
  if(b.pack)statuses.push({name:'Стая духов',values:[['pack',b.pack.length],['rattle',b.rattles],...new Set(b.pack.map(d=>d.kind)),['reborn',b.pack.filter(d=>d.reborn).length]]})
  const foes=[]

@@ -1,0 +1,36 @@
+.landing .hero-tabs{gap:1.75cqw}
+.landing .hero-tabs .portrait{width:min(13cqw,52px);height:min(13cqw,52px);flex:none}
+.landing:has([data-a="hero:pirate"].active) .hero-details h2{font-size:clamp(15px,4.7cqw,20px)}
+.level-heroes{gap:3px}
+.coach{position:absolute;inset:0;z-index:420;touch-action:none;isolation:isolate}
+.coach>svg{position:absolute;width:100%;height:100%;inset:0}
+.coach article{position:absolute;left:5%;width:90%;padding:16px;border:1px solid #e8ad61;background:radial-gradient(ellipse at 20% 5%,#452457,#191127 70%);border-radius:19px;box-shadow:0 6px 26px #0009,inset 0 0 0 4px #281937;color:#fff4ea;max-height:88%;overflow:auto;touch-action:pan-y}
+.coach small,.rise-toast b{font-weight:850;font-size:11px;letter-spacing:1.3px;color:#ffdc76}
+.coach h3{margin:5px 0;font-size:19px}
+.coach p{font-size:14px;line-height:1.46;margin:7px 0 12px}
+.coach button{width:100%;min-height:40px}
+.coach [data-a=coachSkip]{background:transparent;color:#dbbff4;font-size:13px;border:0;margin:3px 0 -7px}
+.coach-key{display:flex;justify-content:space-between;margin:9px 0 14px;gap:3px}
+.coach-key span{display:grid;place-items:center;gap:4px;font-size:11px}
+.coach-key svg{width:32px;height:32px}
+.rise-toast{width:100%;padding:11px 13px;background:linear-gradient(110deg,#5b310f,#35154f 63%,#331942);border:1.5px solid #ffdb66;border-radius:15px;box-shadow:inset 0 1px 9px #ffcd5926;display:grid;gap:5px;margin:6px auto}
+.rise-toast b{display:flex;align-items:center;justify-content:center;gap:6px;font-size:15px;letter-spacing:0}
+.rise-toast small{color:#ffebc5;line-height:1.35}
+.salvo-dial{background:#251835;padding:11px;text-align:center;border-radius:12px;color:#ffdf82}
+.salvo-dial>div{display:flex;gap:6px;padding:8px}
+.salvo-dial b{flex:1;background:#6c5363;height:9px;border-radius:9px}
+.salvo-dial b.charged{background:#ffcf56;box-shadow:0 0 9px #ff9a3999}
+.battle .spirit-row.den-lit{border-color:#ffdc65;box-shadow:0 0 12px #ffc54566,inset 0 0 18px #ffa01244;background-color:#3a2549}
+@keyframes denBloom{0%,100%{filter:none}35%{background:#a45723;box-shadow:0 0 26px 4px #ffcd54,inset 0 0 16px #fff697;color:#fff}}
+@media(prefers-reduced-motion:no-preference){.battle .spirit-row.den-flash,.rise-toast{animation:denBloom .48s ease-out}}
+.battle.with-pack .actionbar>div,.battle .actionbar .action-text{display:block;max-height:none;overflow:visible;white-space:normal;text-overflow:clip;line-clamp:none;-webkit-line-clamp:unset;overflow-wrap:anywhere;line-height:1.24}
+.battle .actionbar .action-text{margin-top:3px;font-size:clamp(11.5px,3.15cqw,13px)}
+.battle .actionbar:has(.action-text){align-items:flex-start}
+.battle .actionbar .round{flex:none}
+.battle .actionbar:has(.action-text) .round{margin-block:auto}
+.battle .inhand .card-desc{display:block;overflow:visible;-webkit-line-clamp:unset;line-height:1.09;overflow-wrap:anywhere;letter-spacing:-.1px}
+.battle .fan .inhand{height:clamp(126px,17.4dvh,152px)}
+.battle .fan .inhand .illustration{aspect-ratio:1.84}
+.battle .fan .card-kind{margin:1px 0}
+@media(max-height:730px){.battle .fan .inhand{height:124px}.battle .actionbar{padding:5px 8px}}
+@media(max-width:365px){.coach article{padding:12px}.coach p{font-size:13px}.battle .fan .card-kind{line-height:1.1}}

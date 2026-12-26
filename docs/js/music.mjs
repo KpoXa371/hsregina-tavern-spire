@@ -6,6 +6,31 @@ const modes = {
   phrygian: [0,1,3,5,7,8,10], lydian: [0,2,4,6,7,9,11]
 }
 const themes = {
+  // Качка в размере 6/8. На затакт лютни отвечает флейта.
+  tide:{
+    root:62,mode:'mix',bpm:92,beats:12,lead:'lute',reply:'flute',
+    chords:[0,3,-2,0,4,3,-1,0],bass:[0,6,9],arp:[0,2,4,6,7,10],
+    call:[[0,2],[2,4],[3,5],[5,4],[6,0],[9,2],[10,1]],
+    answer:[[0,4],[1,3],[3,1],[6,2],[7,4],[9,0]]
+  },
+  dealer:{
+    root:63,mode:'dorian',bpm:111,beats:12,lead:'keys',reply:'lute',
+    chords:[0,-1,2,-3,0,3,1,-1],bass:[0,5,8],arp:[0,3,5,6,9,11],
+    call:[[0,4],[1,5],[3,2],[5,3],[6,4],[9,1]],
+    answer:[[1,0],[3,2],[4,4],[7,3],[9,2],[10,4]]
+  },
+  smelter:{
+    root:60,mode:'phrygian',bpm:120,beats:16,lead:'lute',reply:'keys',
+    chords:[0,1,0,-2,-3,3,1,0],bass:[0,3,8,11,14],arp:[0,2,6,8,10,12,15],
+    call:[[0,0],[3,1],[4,0],[7,4],[8,3],[11,2],[14,1]],
+    answer:[[0,7],[2,4],[5,5],[7,3],[10,2],[14,4]]
+  },
+  bellringer:{
+    root:64,mode:'minor',bpm:101,beats:16,lead:'bell',reply:'flute',
+    chords:[0,2,-1,-3,1,-2,3,0],bass:[0,6,12],arp:[0,1,4,7,8,11,14],
+    call:[[0,7],[4,4],[6,3],[8,6],[12,2],[14,0]],
+    answer:[[0,0],[2,3],[4,2],[7,5],[9,4],[12,1]]
+  },
   // Две фразы по восемь тактов с ответом второго солиста и вариациями в репризе.
   // «Два свистка». Вечерняя перекличка егеря и стаи в размере 6/8.
   trail: {
@@ -122,6 +147,12 @@ const themes = {
 
 // Семейство, транспозиция в полутонах, поправка темпа и основной инструмент.
 const cast = {
+  corkKnight:['folk',2,2,'lute'],flagTotem:['folk',-1,4,'harp'],bottleImp:['folk',3,6,'bell'],
+  fuseGoblin:['folk',-2,5,'lute'],tavernBailiff:['folk',-3,1,'keys'],cellarOgre:['folk',-4,-6,'harp'],
+  slagHound:['machine',2,6,'harp'],coilPilot:['machine',1,5,'bell'],reagentGolem:['machine',-3,-4,'keys'],
+  sparkLeech:['machine',4,6,'flute'],manaDiver:['machine',-1,0,'harp'],rackWarden:['machine',-2,1,'lute'],
+  iceHerald:['frost',3,5,'harp'],frostMage:['frost',-1,5,'keys'],bellBat:['frost',2,6,'bell'],
+  sleetCat:['frost',0,5,'lute'],winterDame:['frost',1,-2,'flute'],avalanche:['frost',-4,-4,'keys'],
   bodyguard:['folk',1,1,'lute'],shaman:['folk',-1,-1,'flute'],pickpocket:['folk',1,8,'harp'],
   beetle:['folk',2,3,'bell'],brewer:['folk',-3,3,'lute'],duelist:['folk',-2,6,'keys'],
   bastion:['machine',-2,-4,'keys'],welder:['machine',3,4,'lute'],bombardier:['machine',1,6,'bell'],
@@ -138,7 +169,7 @@ const cast = {
   risen:['frost',2,2,'keys'], witch:['frost',3,-3,'keys'], icicle:['frost',4,2,'bell'],
   dragon:['frost',-2,0,'keys'], yeti:['folk',-5,-3,'lute']
 }
-const bosses = ['keeperVoid','baron','lich','archon','queenBee','corsair','conductor','midnight','oracle','winterStag']
+const bosses = ['keeperVoid','baron','lich','archon','queenBee','corsair','conductor','midnight','oracle','winterStag','dealer','smelter','bellringer']
 const maps = ['cellar','forge','snow','vault']
 const mod = (n,k)=>(n%k+k)%k
 function hash(text){
@@ -155,10 +186,15 @@ export function scoreFor({place='home',act=1,hero='',enemy='',type='fight',phase
   const family=cast[enemy]||['folk',0,0,'lute']
   const theme=boss?(bosses.includes(enemy)?enemy:bosses[act-1]||bosses[0]):
     fight?family[0]:map?maps[act-1]||maps[0]:shop?'tavern':
-    hero==='pack'?'trail':hero==='mech'?'workshop':'tavern'
+    hero==='pirate'?'tide':hero==='pack'?'trail':hero==='mech'?'workshop':'tavern'
   const key=fight?[theme,act,enemy,type,second?2:1,seed].join('/'):shop?'shop':theme
   const motif=hash(fight?[enemy,act,seed].join('/'):theme)
   const score={...themes[theme],theme,key,shop,fight,elite,boss,second,motif}
+  if(hero==='pirate'&&(map||fight)){
+    score.key+='/pirate'
+    score.sea=true
+    if(!boss)score.reply=score.lead==='lute'?'flute':'lute'
+  }
   if(hero==='mech'&&(map||fight&&!boss)){
     score.key+='/mech'
     score.reply=score.lead==='keys'?'harp':'keys'
@@ -203,8 +239,8 @@ const notes = (pattern,i,length)=>(pattern[i+1]??length)-pattern[i]
 
 export function arrangeBar(score,bar){
   const {beats,theme,elite,boss,second,fight,shop,motif,pack}=score
-  const force=elite||boss, cold=['frost','lich','archon'].includes(theme)
-  const clock=['forge','machine','baron'].includes(theme)
+  const force=elite||boss, cold=['frost','lich','archon','bellringer'].includes(theme)
+  const clock=['forge','machine','baron','smelter'].includes(theme)
   const soft=!fight&&!clock
   const harmonic=at(score.chords,bar), end=bar%8===7, middle=bar%8===3
   const section=Math.floor(bar/8)%4, variation=section%2===1
@@ -213,7 +249,13 @@ export function arrangeBar(score,bar){
   const lead=swap?score.reply:score.lead
   const events=[]
   const add=(voice,step,degree,length,level,pan=0)=>{
-    events.push({voice,step,note:pitch(score,harmonic+degree),length,level,pan})
+    let note=pitch(score,harmonic+degree)
+    if(!fight){
+      const floor=voice==='bass'?41:voice==='horn'||voice==='cello'?52:49
+      while(note<floor)note+=12
+      if(voice==='horn'||voice==='cello')level*=.65
+    }
+    events.push({voice,step,note,length,level,pan})
   }
 
   // Длинная гармоническая опора с близким расположением голосов.
@@ -222,9 +264,14 @@ export function arrangeBar(score,bar){
     const octave=harmonic+tone>2?-7:0
     add(pad,i*.055,tone+octave,beats+.3,(force ? .043:.036)*(i===1 ? .82:1)*(pack ? .74:1),[-.36,.1,.38][i])
   }
+  if(score.sea&&bar%2===0){
+    add('lute',beats/2,4,1.2,.056,-.3)
+    add('lute',beats/2+2,2,1,.045,-.1)
+    add('flute',beats-2,7,1.8,.046,.38)
+  }
   if(pack){
     // Виолончели поддерживают бас квинтой. Флейта подаёт условный сигнал
-    // издалека, в следующем такте ему отвечает рог в нижнем регистре.
+    // издалека, в следующем такте ему отвечает рог в среднем регистре.
     const pulse=beats/2
     add('cello',0,-7,pulse-.2,fight ? .066:.056,-.28)
     add('cello',pulse,end?-7:-3,pulse-.4,.047,.18)
@@ -266,7 +313,7 @@ export function arrangeBar(score,bar){
     if(fight&&!boss&&i===2&&((motif>>>21)&1))degree=d>=4?2:4
     const length=(melody[i+1]?.[0]??beats)-s
     const intensity=(i===0||s===beats/2?1:.89)*(force?1.06:1)
-    if(lead==='horn')degree-=7
+    if(lead==='horn'&&fight)degree-=7
     add(lead,s,degree,length*(end ? .83:.94),.123*intensity*(pack ? .92:1),-.06)
     if(second&&i%2===0)add('lute',s+.03,degree-7,1.5,.075,.19)
   })
@@ -301,11 +348,11 @@ export function arrangeBar(score,bar){
 
 // Гармоники от основной частоты вверх. Высокие обертоны щипка затухают раньше деки.
 const harmonics={
-  horn:[1,.62,.40,.22,.11,.08,.04,.021],cello:[1,.75,.32,.28,.16,.13,.066,.029,.012],
+  horn:[1,.32,.12,.038,.016],cello:[1,.43,.14,.053,.021,.009],
   pipe:[1,.065,.114,.019,.013],
   lute:[1,.34,.21,.115,.045,.02], harp:[1,.21,.09,.04,.021],
   pick:[.05,.35,.23,.47,.19,.1,.036], keys:[1,.46,.24,.14,.12,.08,.026],
-  bass:[1,.36,.15,.06], flute:[1,.125,.047,.013], bell:[1,.071,.036],
+  bass:[1,.16,.042], flute:[1,.125,.047,.013], bell:[1,.071,.036],
   choir:[1,.24,.19,.16,.053,.025], pad:[1,.22,.07,.032]
 }
 const hz=midi=>440*Math.pow(2,(midi-69)/12)
@@ -327,29 +374,29 @@ function bank(ctx,output){
   tone.frequency.value=4900
   tone.Q.value=-2
   const clean=ctx.createBiquadFilter()
-  clean.type='highpass';clean.frequency.value=38
-  tone.connect(clean).connect(output)
-  // Общая для всех партий комната оставляет естественный хвост при смене сцены.
-  const room=ctx.createConvolver()
-  const impulse=ctx.createBuffer(2,Math.round(1.7*ctx.sampleRate),ctx.sampleRate)
-  for(let channel=0;channel<2;channel++){
-    const side=impulse.getChannelData(channel)
-    let prev=0
-    for(let i=Math.round(.018*ctx.sampleRate);i<side.length;i++){
-      prev=.66*prev+.34*white()
-      side[i]=prev*Math.pow(1-i/side.length,3.8)
-    }
-  }
-  room.buffer=impulse
+  clean.type='highpass';clean.frequency.value=130
+  clean.Q.value=-3
+  const bass=ctx.createBiquadFilter()
+  bass.type='highpass';bass.frequency.value=62;bass.Q.value=-3
+  const dry=ctx.createGain()
+  dry.gain.value=.74
+  clean.connect(tone)
+  bass.connect(tone)
+  tone.connect(dry).connect(output)
+  // Одно короткое отражение без петли. Низкие частоты остаются в сухом канале.
+  const room=ctx.createDelay(.3)
+  room.delayTime.value=.163
+  const damp=ctx.createBiquadFilter()
+  damp.type='lowpass';damp.frequency.value=2350;damp.Q.value=-3
   const reflection=ctx.createGain()
-  reflection.gain.value=.18
-  clean.connect(room).connect(reflection).connect(output)
+  reflection.gain.value=.105
+  clean.connect(room).connect(damp).connect(reflection).connect(output)
 
   // У каждой ноты есть собственная огибающая. Осцилляторы завершаются на аудиопотоке.
   function play(out,note,time,tick){
     const {voice,note:midi,pan,level,length}=note
     const f=hz(midi),duration=length*tick
-    let dest=out
+    let active=0,dest=out
     if(pan&&ctx.createStereoPanner){
       dest=ctx.createStereoPanner();dest.pan.value=pan;dest.connect(out)
     }
@@ -361,6 +408,14 @@ function bank(ctx,output){
       const end=time+attack+hold+tail
       env.gain.exponentialRampToValueAtTime(.00003,end)
       last.connect(env).connect(dest)
+      active++
+      source.onended=()=>{
+        source.disconnect()
+        if(last!==source)last.disconnect()
+        env.disconnect()
+        if(--active===0&&dest!==out)dest.disconnect()
+        source.onended=null
+      }
       source.start(time);source.stop(end+.008)
       return source
     }
@@ -382,22 +437,12 @@ function bank(ctx,output){
 
     switch(voice){
       case 'horn': {
-        // Лёгкий подъезд от губ и мягкое раскрытие раструба.
-        const onset=Math.min(.085,duration*.38)
-        const brass=pitched(voice,f,level*.91,onset,Math.max(0,duration-onset-.032),.44)
-        brass.detune.setValueAtTime(-23,time)
-        brass.detune.linearRampToValueAtTime(2,time+onset)
-        brass.detune.linearRampToValueAtTime(-2,time+duration)
-        pitched('sine',f*2.002,level*.19,onset,.04,.30)
+        const onset=Math.min(.09,duration*.38)
+        pitched(voice,f,level*.8,onset,Math.max(0,duration-onset-.032),.32)
         break
       }
       case 'cello': {
-        const bowed=pitched(voice,f,level*.91,.12,Math.max(0,duration-.18),.58)
-        pitched(voice,f*.997,level*.38,.17,Math.max(0,duration-.2),.49)
-        for(let i=0;.22+i*.117<duration;i++){
-          bowed.detune.linearRampToValueAtTime(i%2?-6:6,time+.22+i*.117)
-        }
-        air(980,level*.078,.25)
+        pitched(voice,f,level*.73,.11,Math.max(0,duration-.18),.4)
         break
       }
       case 'pipe': {
@@ -454,7 +499,7 @@ function bank(ctx,output){
         break
     }
   }
-  return {input:tone,play}
+  return {input:clean,bass,play}
 }
 
 // Небольшой запас запланированных нот защищает ритм от задержек отрисовки.
@@ -473,7 +518,7 @@ export function createMusic(ctx,output){
     clear()
     if(!current||(!offline&&(page?.hidden||ctx.state!=='running')))return
     const t=ctx.currentTime
-    const limit=offline?ctx.length/ctx.sampleRate:t+.19
+    const limit=offline?ctx.length/ctx.sampleRate:t+.45
     const part=current
     if(part.start+part.events[part.index].step*part.tick<t-.035){
       part.start=t+.016-part.events[part.index].step*part.tick
@@ -481,22 +526,23 @@ export function createMusic(ctx,output){
     while(part.start+part.events[part.index].step*part.tick<limit){
       const note=part.events[part.index++]
       const onset=part.start+note.step*part.tick
-      synth.play(part.out,note,Math.max(t,onset),part.tick)
+      synth.play(note.voice==='bass'?part.low:part.out,note,Math.max(t,onset),part.tick)
       if(part.index===part.events.length){
         part.start+=part.tick*part.score.beats
         part.events=arrangeBar(part.score,++part.bar)
         part.index=0
       }
     }
-    if(!offline)timer=setTimeout(pump,55)
+    if(!offline)timer=setTimeout(pump,105)
   }
   function fadeOut(seconds){
     if(!current)return
     const t=ctx.currentTime
-    const out=current.out
+    for(const out of [current.out,current.low]){
     out.gain.cancelScheduledValues(t)
     out.gain.setTargetAtTime(0,t,seconds/5)
     setTimeout(()=>out.disconnect(),(seconds+.12)*1000)
+    }
     current=null
   }
   function watch(active){
@@ -515,8 +561,12 @@ export function createMusic(ctx,output){
     const out=ctx.createGain()
     out.gain.setValueAtTime(0,ctx.currentTime)
     out.gain.setTargetAtTime(1,start,transition ? .105:.185)
+    const low=ctx.createGain()
+    low.gain.setValueAtTime(0,ctx.currentTime)
+    low.gain.setTargetAtTime(1,start,transition ? .105:.185)
+    low.connect(synth.bass)
     out.connect(synth.input)
-    current={score,out,start,tick:15/score.bpm,bar:0,index:0,events:arrangeBar(score,0)}
+    current={score,out,low,start,tick:15/score.bpm,bar:0,index:0,events:arrangeBar(score,0)}
     pump()
   }
   function stop(){

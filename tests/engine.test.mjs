@@ -143,11 +143,12 @@ test('Срабатывают все реликвии, включая магаз�
   // Личные реликвии проверяем в подходящем классе с нужным ресурсом.
   for(const [hero,plays] of Object.entries({
     keeper:['tapUp','strike','strike','strike'],chrono:['sift','tick','chronoStrike'],
-    alchemist:['retort'],mech:['moduleFusion','scrapJet','powerbank'],pack:['ashBird','funeralPyre']
+    alchemist:['retort'],mech:['moduleFusion','scrapJet','powerbank'],pack:['ashBird','funeralPyre'],
+    pirate:['prizeRaid','pirateStrike','smugglersCove','pocketMarket']
   })){
     const run37=run(hero)
     run37.hp=Math.floor(run37.maxHp/2)
-    run37.relics.push(...ids.filter(id=>RELICS[id].set===hero&&RELICS[id].tier==='normal'))
+    run37.relics.push(...ids.filter(id=>RELICS[id].set===hero&&(hero==='pirate'||RELICS[id].tier==='normal')))
     go(run37)
     const b=run37.battle
     Object.assign(b.enemies[0],{hp:3000,maxHp:3000,id:'rat',status:{},step:0,scale:1})
@@ -281,6 +282,10 @@ test('Триплет, разряд, самоцветы, магнетизм, пе
       assert.equal(b.block,block+bonus)
     }else if(hero==='pack'){
       assert.equal(b.pack[0].kind,'wolf')
+    }else if(hero==='pirate'){
+      assert.equal(b.doubloons,2)
+      withCard(s,card('prizeRaid'))
+      assert.equal(b.doubloons,5)
     }else{
       assert.equal(hero,'mech')
       assert.ok(b.drones.some(d=>d.type==='attack'))
@@ -603,7 +608,7 @@ test('Слои Архонта, молния, смена фазы и помеха
   assert.deepEqual(saved,s)
 })
 
-test('Все пять героев добираются до истинной победы без правок забега',()=>{
+test('Все шесть героев добираются до истинной победы без правок забега',()=>{
   assert.deepEqual(Object.keys(secretSeeds).sort(),Object.keys(HEROES).sort())
   for(const [hero,id] of Object.entries(secretSeeds)){
     const seed=createHash('sha256').update('tavern-test-'+id).digest('hex')

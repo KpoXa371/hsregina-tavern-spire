@@ -108,7 +108,7 @@ test('У каждого врага своя партия. В новом стол
     }
   }
   const bosses=Object.values(ENEMIES).filter(e=>e.second)
-  assert.equal(bosses.length,10)
+  assert.equal(bosses.length,13)
   for(const e of bosses){
     const a=scoreFor(encounter(e)),b=scoreFor(encounter(e,2))
     assert.equal(a.theme,e.id)
@@ -133,7 +133,7 @@ function audioGraph(){
   const node=()=>{
     const audio={
       gain:param(),pan:param(),frequency:param(),detune:param(),Q:param(),
-      connect(to){assert(to);return to},disconnect(){},setPeriodicWave(){},
+      connect(to){assert(to);return to},disconnect(){audio.detached=true},setPeriodicWave(){},
       start(t){starts.push(t)},stop(t){stops.push(t)}
     }
     nodes.push(audio)
@@ -142,7 +142,7 @@ function audioGraph(){
   Object.assign(ctx,{
     currentTime:0,state:'running',sampleRate:24000,
     createGain:node,createOscillator:node,createBufferSource:node,createStereoPanner:node,
-    createBiquadFilter:node,createConvolver:node,createPeriodicWave:node,
+    createBiquadFilter:node,createDelay:()=>Object.assign(node(),{delayTime:param()}),createPeriodicWave:node,
     createBuffer(channels,size){return {getChannelData:()=>new Float32Array(size)}}
   })
   return {ctx,out:node(),nodes,starts,stops,targets}
@@ -159,8 +159,8 @@ test('Перерисовка не обрывает мелодию, соседн�
     assert.equal(starts.length,initial)
     ctx.currentTime=.5
     music.set({place:'map',act:3})
-    assert.deepEqual(targets.map(e=>e.value),[1,0,1])
-    assert(targets[1].delay>.2&&targets[2].delay>.1)
+    assert.deepEqual(targets.map(e=>e.value),[1,1,0,0,1,1])
+    assert(targets[2].delay>.2&&targets[4].delay>.1)
     ctx.state='suspended'
     ctx.dispatchEvent(new Event('statechange'))
     const before=starts.length
@@ -180,4 +180,26 @@ test('Перерисовка не обрывает мелодию, соседн�
   ctx.currentTime=90
   ctx.dispatchEvent(new Event('statechange'))
   assert.equal(starts.length,after)
+})
+
+test('Палубная тема, четыре карты без низких духовых и очистка источников',()=>{
+ const tide=scoreFor({place:'home',hero:'pirate'})
+ assert.equal(tide.theme,'tide')
+ assert.notDeepEqual(song(tide),song(scoreFor({place:'home'})))
+ for(const act of [1,2,3,4])for(const hero of ['pack','pirate','keeper','mech','alchemist','chrono']){
+  for(const n of song(scoreFor({place:'map',act,hero})).flat()){
+   assert(n.note>=(n.voice==='bass'?41:['horn','cello'].includes(n.voice)?52:49))
+  }
+ }
+ const {ctx,out,nodes,starts}=audioGraph()
+ const music=createMusic(ctx,out)
+ try{
+  music.set({place:'map',hero:'pack'})
+  assert(nodes.some(n=>n.type==='highpass'&&n.frequency.value===130))
+  assert(nodes.some(n=>n.delayTime?.value===.163))
+  const sources=nodes.filter(n=>n.onended)
+  assert.equal(starts.length,sources.length)
+  for(const n of sources)n.onended()
+  assert(sources.every(n=>n.detached))
+ }finally{music.stop()}
 })

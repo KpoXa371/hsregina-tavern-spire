@@ -56,7 +56,7 @@ async function run(){
  const browser=await chromium.launch({executablePath,headless:true})
  const failures=[]
  try{
-  const open=async(width,height,touch=true,intro=false)=>{
+  const open=async(width,height,touch=true,intro=false,tour=false)=>{
    const p=await browser.newPage({viewport:{width,height},isMobile:touch,hasTouch:touch,acceptDownloads:true})
    p.on('request',req=>{if(!req.url().startsWith(url)&&!req.url().startsWith('blob:')&&!req.url().startsWith('data:'))failures.push('Запрос вне каталога игры '+req.url())})
    p.on('pageerror',err=>failures.push(err.stack))
@@ -65,6 +65,14 @@ async function run(){
    p.setDefaultTimeout(9000)
    p.setDefaultNavigationTimeout(20000)
    await isolate(p)
+   // В остальных маршрутах посетитель сразу пропускает обучение. В том числе перед
+   // снимком карты или ожиданием разблокировки боя, где нет нажатия Playwright.
+   if(!tour)await p.addInitScript(()=>{
+    const skipTour=()=>document.querySelector('.coach [data-a="coachSkip"]')?.click()
+    new MutationObserver(records=>{
+     if(records.some(r=>[...r.addedNodes].some(n=>n.classList?.contains('coach'))))requestAnimationFrame(skipTour)
+    }).observe(document,{subtree:true,childList:true})
+   })
    if(intro)await p.addInitScript(()=>{
     const decoded=window.spriteTiming={loaded:{},first:null}
     const decode=HTMLImageElement.prototype.decode
@@ -106,7 +114,20 @@ async function run(){
    if(check.clipped.length)failures.push(name+' horizontal overflow')
    await page.screenshot({path:out+'/'+name+'.png'})
   }
-  const crossroadsOnly=process.argv.includes('--crossroads-only')
+  const only=process.argv.slice(2).find(arg=>arg.endsWith('-only'))
+  if(only==='--transfer-only'){
+   await transfer(browser,snap,failures)
+   assert.deepEqual(failures,[])
+   return
+  }
+  if(!only||only==='--guide-only')await require('./guide.cjs')(open,snap)
+  if(!only||only==='--foes-only')await require('./foes.cjs')(open,snap)
+  if(only==='--guide-only'||only==='--foes-only'){
+   assert.deepEqual(failures,[])
+   console.log(only==='--guide-only'?'Tutorial and ascension unlocks passed':'New enemies and boss dialogues passed')
+   return
+  }
+  const crossroadsOnly=only==='--crossroads-only'
   if(crossroadsOnly||!process.argv.slice(2).some(arg=>arg.endsWith('-only'))){
    await require('./crossroads.cjs')(open,snap)
    if(crossroadsOnly){
@@ -115,6 +136,7 @@ async function run(){
     return
    }
   }
+  if(!['--journey-only','--classic-only'].includes(only)){
   await require('./identity.cjs')(open,snap)
   if(process.argv.includes('--identity-only')){
    assert.deepEqual(failures,[])
@@ -133,15 +155,19 @@ async function run(){
    console.log('Pack combat, touch controls and codex passed')
    return
   }
+  }
   p=await open(390,844,true,true)
   const get=cmd=>p.locator('[data-a="'+cmd+'"]').first()
   const click=async cmd=>{await get(cmd).tap()}
+  if(only!=='--journey-only'){
   await require('./v3.cjs')(open,snap)
   await require('./power.cjs')(open,snap)
   await require('./travel.cjs')(open,snap)
   await require('./relic-belt.cjs')(open,snap)
   await require('./event-loot.cjs')(open,snap)
   await require('./gestures.cjs')(open,snap)
+  if(only==='--classic-only'){assert.deepEqual(failures,[]);return}
+  }
   const phase=async page=>page.locator('#stage').getAttribute('data-page')
   const node=async id=>{await click('node:'+id);await p.waitForTimeout(540)}
   const read=()=>p.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith('spire.game.')))))
@@ -426,7 +452,7 @@ async function transfer(browser,snap,failures){
  const a=await device({})
  const tap=name=>a.locator('[data-a="'+name+'"]').first().tap()
  await tap('skip');await tap('hero:chrono');await tap('normal')
- await toChoices(a);await tap('reply:1');await tap('advance');await tap('node:a1f1x0')
+ await toChoices(a);await tap('reply:1');await tap('advance');await tap('coachSkip');await tap('node:a1f1x0')
  await tap('select:0')
  await a.evaluate(()=>window.pressBack())
  await tap('end')
@@ -440,6 +466,7 @@ async function transfer(browser,snap,failures){
  await snap('synced',b)
  const copy=await b.evaluate(()=>JSON.parse(localStorage['spire.game.v2.tg.1103']))
  assert.equal(copy.profile.name,'@spire_guest')
+ assert.equal(copy.profile.tutorial.skipped,true)
  assert.deepEqual(copy.run,data.profile.run)
  assert.deepEqual(copy.story,data.profile.story)
  assert.equal(await b.evaluate(()=>document.documentElement.style.getPropertyValue('--inset-top')),'29px')

@@ -48,7 +48,7 @@ def state(ticket, total=3, phase='result', won=False):
     act, floor = 1, 0
     for i in range(total):
         act, floor = server.floor_at(i, ascension)
-        nodes = server.tower(ticket['seed'], act, ascension)
+        nodes = server.tower(ticket['seed'], act, ascension, ticket.get('layout', 3))
         options = [n for n in nodes.values() if n['y'] == 1] if floor == 1 else [
             nodes[key] for key in nodes[history[-1]['id']]['next']]
         choice = max(options, key=lambda n: (n['type'] == 'fight', n['x']))
@@ -173,9 +173,9 @@ class TestAPI(unittest.TestCase):
 
 
     def test_daily_seed(self):
-        assert server.HEROES == ('keeper', 'chrono', 'alchemist', 'mech', 'pack')
+        assert server.HEROES == ('keeper', 'chrono', 'alchemist', 'mech', 'pack', 'pirate')
         # Те же контрольные даты, что и у клиента и PostgreSQL.
-        for day, hero in [(1, 'pack'), (2, 'alchemist'), (4, 'keeper'), (6, 'chrono'), (8, 'mech')]:
+        for day, hero in [(1, 'pack'), (2, 'alchemist'), (3, 'keeper'), (4, 'pirate'), (6, 'chrono'), (14, 'mech')]:
             assert server.daily_hero(f'2026-01-{day:02d}') == hero
         today = server.day()
         tomorrow = (date.fromisoformat(today) + timedelta(days=1)).isoformat()
@@ -266,23 +266,23 @@ class TestAPI(unittest.TestCase):
         del p['heroAscension'], p['peak']
         p.update(unlocks=['keeper', 'chrono'], ascension=4)
         server.migrate_profile(p)
-        assert p['heroAscension'] == dict(keeper=4, chrono=4, alchemist=0, mech=0, pack=0)
+        assert p['heroAscension'] == dict(keeper=4, chrono=4, alchemist=0, mech=0, pack=0, pirate=0)
         assert not p['peak']
         ticket = dict(mode='normal', hero='chrono', ascension=4, seed='v2', runId='legacy')
         run = state(ticket, 45, won=True)
         score = server.validate(run, ticket, None)
         server.record(p, run, score)
-        assert p['heroAscension'] == dict(keeper=4, chrono=5, alchemist=0, mech=0, pack=0)
+        assert p['heroAscension'] == dict(keeper=4, chrono=5, alchemist=0, mech=0, pack=0, pirate=0)
 
     def test_v3_profile_migration(self):
         p = server.fresh_profile('Странник')
         old = dict(keeper=4, chrono=10, alchemist=15, mech=3)
         p.update(heroAscension=old.copy(), achievements=['squad', 'peak'], peak=True)
         server.migrate_profile(p)
-        assert p['heroAscension'] == dict(old, pack=0)
+        assert p['heroAscension'] == dict(old, pack=0, pirate=0)
         p['heroAscension']['pack'] = 7
         server.migrate_profile(p)
-        assert p['heroAscension'] == dict(old, pack=7)
+        assert p['heroAscension'] == dict(old, pack=7, pirate=0)
         assert p['peak'] and p['ascension'] == 15
         assert p['achievements'] == ['squad', 'peak']
 
@@ -450,6 +450,24 @@ class TestAPI(unittest.TestCase):
             expected = list(server.tower(data['seed'], data['act'], data['ascension']).values())
             self.assertEqual(expected, data['map'])
 
+    def test_previous_layout_keeps_elite_positions(self):
+        src = '''
+          import {makeMap} from './docs/js/engine.mjs'
+          for (let i=0;i<60;i++){
+            const data={version:3,seed:'legacy-'+i,ascension:6,act:i%3+1}
+            makeMap(data,3)
+            data.map.forEach(n=>delete n.bossId)
+            console.log(JSON.stringify(data))
+          }
+        '''
+        revisions = 0
+        for line in subprocess.check_output(['node', '--input-type=module', '-e', src], cwd=server.ROOT).splitlines():
+            data = json.loads(line)
+            old = server.tower(data['seed'], data['act'], 6, 3)
+            self.assertEqual(list(old.values()), data['map'])
+            revisions += old != server.tower(data['seed'], data['act'], 6)
+        self.assertGreater(revisions, 0)
+
     def test_same_level_forgery(self):
         async def flow(s):
             ticket = await s.api('start', start())
@@ -523,7 +541,7 @@ class TestAPI(unittest.TestCase):
 
         async def flow(s):
             revision = 0
-            seeds = dict(keeper=(0, 2003), chrono=(0, 2000), alchemist=(0, 2000), mech=(0, 2001), pack=(0, 2012))
+            seeds = dict(keeper=(0, 2003), chrono=(1, 2008), alchemist=(6, 2001), mech=(0, 2001), pack=(0, 2012), pirate=(0, 2005))
             for i, hero in enumerate(server.HEROES * 2):
                 variant = i // len(server.HEROES)
                 challenge = ('normal', 'shards')[variant]

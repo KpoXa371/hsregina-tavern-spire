@@ -3,7 +3,7 @@ export const spirits={
   wolf:{name:'Призрачный Волк',hp:9,power:12},
   frog:{name:'Прыгучий Дух',hp:3,power:2},
   phoenix:{name:'Пепельный Феникс',hp:3,power:10},
-  bear:{name:'Костяной Медведь',hp:11,power:9}
+  bear:{name:'Костяной Медведь',hp:11,power:10}
 }
 export const spiritNames={wolf:'Волк',frog:'Прыгун',phoenix:'Феникс',bear:'Медведь'}
 export const calls={callWolf:'wolf',callBear:'bear',callFrog:'frog',callBird:'phoenix'}
@@ -126,7 +126,7 @@ export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){
   }
   function init(s){
     const b=s.battle
-    Object.assign(b,{pack:[],rattles:0,growth:0,nextSpirit:1,huntBase:4+5*(s.act-1)})
+    Object.assign(b,{pack:[],rattles:0,growth:0,nextSpirit:1,huntBase:4+4*(s.act-1)})
     if(trigger(s,'greenCollar'))add(b.status,'packWard',2)
     if(trigger(s,'howlStone'))add(b.status,'packPower',2)
     if(trigger(s,'moonTotem'))add(b.status,'rattleEcho',1)

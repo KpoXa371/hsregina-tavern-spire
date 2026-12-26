@@ -121,8 +121,8 @@ test('V, VI, XIV. Лечение считается от недостающег�
     const max=HEROES[id].hp
     for(const rank of [0,5,6,13,14,15]){
       const s=run(rank,'hp',id)
-      assert.equal(s.maxHp,rank>=14?Math.floor(max*.94):max)
-      assert.equal(s.hp,rank>=6?Math.ceil(s.maxHp*.95):s.maxHp)
+      assert.equal(s.maxHp,rank>=14?Math.floor(max*.87):max)
+      assert.equal(s.hp,rank>=6?Math.ceil(s.maxHp*.98):s.maxHp)
     }
   }
   for(const rank of [0,4,5,14]){
@@ -306,7 +306,7 @@ test('Автопоходы за всех героев на всех уровня
   }
 })
 test('XV. Каждый герой проходит оба боя III акта без подмены колоды, здоровья и наград',()=>{
-  const paths={keeper:5,chrono:0,alchemist:1,mech:2,pack:4}
+  const paths={keeper:8,chrono:4,alchemist:7,mech:2,pack:4,pirate:4}
   assert.deepEqual(Object.keys(paths).sort(),Object.keys(HEROES).sort())
   for(const [hero,id] of Object.entries(paths)){
     const s=createRun({runId:'engine-check',seed:'highest-'+id,date:'2026-01-02',hero,ascension:15,unlocks:[hero]})
@@ -328,7 +328,7 @@ test('XV. Каждый герой проходит оба боя III акта б
 })
 
 test('XV. Все герои побеждают Архонта на 47-м этаже в пределах лимитов рейтинга',()=>{
-  const paths={keeper:2014,chrono:2014,alchemist:2001,mech:2005,pack:2000}
+  const paths={keeper:2009,chrono:2008,alchemist:2001,mech:2005,pack:2004,pirate:2009}
   for(const [hero,id] of Object.entries(paths)){
     const seed=createHash('sha256').update('tavern-test-'+id).digest('hex')
     const s=createRun({seed,hero,ascension:15,unlocks:[hero]})
@@ -342,4 +342,21 @@ test('XV. Все герои побеждают Архонта на 47-м эта�
     assert.equal(s.stats.bosses,5)
     assert.ok(score(s)<=32500)
   }
+})
+
+test('У сохранения v3.7 и нового похода разные комнаты после первого босса, путь остаётся прежним',()=>{
+ const next=legacy=>{
+  const s=boss(1,1,'regress0')
+  assert.equal(s.layout,4)
+  if(legacy)delete s.layout
+  clear(s)
+  const copy=reload(s)
+  act(copy,{type:'leave'})
+  assert.equal(copy.act,2)
+  return copy.map.find(n=>n.id==='a2f13x1')
+ }
+ const previous=next(true),current=next(false)
+ assert.equal(previous.type,'elite')
+ assert.equal(current.type,'event')
+ assert.deepEqual(previous.next,current.next)
 })

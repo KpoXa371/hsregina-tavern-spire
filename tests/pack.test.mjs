@@ -247,3 +247,19 @@ test('Хор фонарей · прыжки размножаются, бонус
  end(s)
  assert.equal(b.choirPaid,0)
 })
+
+test('Логово сразу защищает даже без духов. Описание и живые числа учитывают Ловкость',()=>{
+ for(const gold of [false,true]){
+  const s=enter(),b=s.battle
+  b.pack=[]
+  b.status.dex=2
+  const info=cardInfo({id:'goldDen',gold},s),defense=gold?11:8,boost=gold?4:2
+  const brief=info.briefParts.map(p=>p.text).join('')
+  assert.match(brief,new RegExp('Блок '+defense))
+  assert.ok(brief.endsWith('+'+boost))
+  const before=b.block
+  play(s,'goldDen',0,gold)
+  assert.equal(b.block-before,defense)
+  assert.equal(b.status.goldDen,boost)
+ }
+})

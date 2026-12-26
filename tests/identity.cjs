@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict')
 
 // Реальная стартовая колода и пояс. Меняем порядок добора и соперников,
-// чтобы на каждом кадре были видны обе карты и все пять героев прошли одну сцену.
+// чтобы на каждом кадре были видны обе карты и все шесть героев прошли одну сцену.
 module.exports=async function checkIdentity(open,snap){
  const {createRun,act,available,HEROES,POTIONS}=await import('../docs/js/engine.mjs')
  const {basics}=await import('../docs/js/arsenal.mjs')
@@ -38,6 +38,7 @@ module.exports=async function checkIdentity(open,snap){
    const brew=POTIONS[h.potion],cards=basics[hero]
    await tap('hero:'+hero)
    await checkUI('.starter button,.launch button')
+   if(hero==='pirate')await snap('v40-captain',p)
    assert((await one('startBrew').getAttribute('aria-label')).includes(brew.name))
    await tap('startBrew');await checkBrew(brew)
    await snap('v37-brew-'+hero,p)
@@ -89,6 +90,31 @@ module.exports=async function checkIdentity(open,snap){
    act(run,{type:'potion',index:0})
    assert.deepEqual(await saved(),run)
    assert.equal(await p.locator('.bottle').count(),0)
+   if(hero==='pirate'){
+    await tap('mechanic')
+    assert.match(await p.locator('.salvo-dial').textContent(),/До залпа осталось потратить 4/)
+    await snap('v40-doubloons',p)
+    await tap('back')
+    await tap('end');await ready()
+    const actions=act(run,{type:'end'})
+    assert(actions.some(e=>e.type==='detonate'))
+    assert.equal(b.spentDoubloons,2)
+    assert.deepEqual(await saved(),run)
+    b.hand=[{id:'prizeRaid',uid:b.nextUid++},{id:'pocketMarket',uid:b.nextUid++,gold:true}]
+    b.energy=3
+    await load(run)
+    await tap('select:0');await tap('target:0');await ready()
+    act(run,{type:'play',index:0,target:0})
+    await tap('select:0')
+    assert.match(await p.locator('.action-text').textContent(),/Залп/)
+    await snap('v40-contraband',p)
+    await tap('cast');await ready()
+    const volley=act(run,{type:'play',index:0})
+    assert.equal(volley.filter(e=>e.type==='salvo').length,1)
+    assert.equal(b.hand.filter(c=>c.temp).length,2)
+    assert.deepEqual(await saved(),run)
+    await snap('v40-salvo',p)
+   }
    if(hero==='pack'){
     // Вернувшийся Волк должен перехватить удар уже второго врага.
     Object.assign(b.pack[0],{hp:13,reborn:true})

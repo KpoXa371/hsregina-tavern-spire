@@ -29,7 +29,7 @@ test('Каждый день один подарок и одно испытани
    if(id==='orchid')assert(a.battle.enemies.every(e=>e.status.poison>=5))
    if(id==='bastion')assert(a.battle.enemies.every(e=>e.block>=8))
    if(id==='castle')assert(a.battle.block>=5)
-   if(id==='spring')assert.equal(a.battle.hand.length,6)
+   if(id==='spring')assert.equal(a.battle.hand.length,6+Number(a.hero==='keeper'&&a.battle.hand.slice(0,6).some(c=>CARDS[c.id].type==='curse')))
    if(id==='mercury')assert(a.battle.energy>=5)
    if(id==='cauldron')assert.equal(a.potions.length,3)
    if(id==='engrave')assert.deepEqual(a.deck.filter(c=>c.gold).map(c=>c.id),
@@ -37,13 +37,13 @@ test('Каждый день один подарок и одно испытани
   }
   heroes.add(a.hero)
  }
- assert.equal(seen.size,20);assert.deepEqual(heroes,new Set(['keeper','chrono','alchemist','mech','pack']))
+ assert.equal(seen.size,20);assert.deepEqual(heroes,new Set(['keeper','chrono','alchemist','mech','pack','pirate']))
 })
-test('Пять стартовых пар с собственными иллюстрациями, эффектами ★ и записями в Кодексе',()=>{
+test('Шесть стартовых пар с собственными иллюстрациями, эффектами ★ и записями в Кодексе',()=>{
  const basics=Object.values(CARDS).filter(c=>c.basic===true)
- assert.equal(basics.length,10)
- assert.equal(new Set(basics.map(c=>c.name)).size,10)
- assert.equal(new Set(basics.map(c=>cardArt(c.id).replaceAll(/av\d+-/g,'av-'))).size,10)
+ assert.equal(basics.length,12)
+ assert.equal(new Set(basics.map(c=>c.name)).size,12)
+ assert.equal(new Set(basics.map(c=>cardArt(c.id).replaceAll(/av\d+-/g,'av-'))).size,12)
  for(const hero in HEROES){
   const pair=basics.filter(c=>c.hero===hero)
   assert.equal(pair.length,2)
@@ -142,7 +142,7 @@ test('Выбор из четырёх аксессуаров сохраняетс
 test('Миграция профиля v2, раздельные ступени и награда за Вершину',()=>{
  const p={wins:3,runs:12,ascension:4,achievements:[],cards:[],unlocks:['keeper','chrono'],best:0}
  migrateLadder(p)
- assert.deepEqual(p.heroAscension,{keeper:4,chrono:4,alchemist:0,mech:0,pack:0})
+ assert.deepEqual(p.heroAscension,{keeper:4,chrono:4,alchemist:0,mech:0,pack:0,pirate:0})
  assert.equal(rank.length,16);assert.equal(trials.length,16)
  assert.equal(look(p,'back'),'classic')
  assert.equal(owned(p,'peak'),false)

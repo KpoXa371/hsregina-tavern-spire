@@ -26,7 +26,7 @@ const foe=s=>s.battle.enemies[0]
 const end=s=>act(s,{type:'end'})
 
 test('У каждого архетипа есть свои карты. Все новые версии ★ меняют эффект или цену и разыгрываются',()=>{
-  assert.equal(Object.keys(builds).length,20)
+  assert.equal(Object.keys(builds).length,24)
   assert(Object.keys(CARDS).length>=130)
   assert(Object.values(arsenal).filter(c=>c.hero==='mech').length>=24)
   for(const key of Object.keys(builds))assert(Object.values(arsenal).filter(c=>c.build===key).length>=4,key)
@@ -223,6 +223,7 @@ test('Все новые пассивные предметы действител
     b.draw.push(drawCard('scam'))
     b.energy=20
     if(s.hero==='pack')observe(cast(s,'ghostWolf'))
+    if(s.hero==='pirate')for(const card of ['prizeRaid','pocketMarket','roundShot','powderKeg'])observe(cast(s,card))
     if(id==='sunFur'){observe(cast(s,'rebirth'));observe(cast(s,'feastSpirit'))}
     if(id==='thornHeart')s.hp=Math.floor(s.maxHp/2)
     if(id==='viperFang')foe(s).status.poison=3
@@ -305,10 +306,14 @@ const deal=(s,...ids)=>{
  return b
 }
 const use=(s,index=0,choice)=>act(s,{type:'play',index,target:0,choice})
-test('Сцены Шпиля · 50 новых карт с артом, описаниями, словарём и прогнозом обеих версий',()=>{
- const ids=Object.keys(buildEffects).filter(id=>CARDS[id])
- assert.equal(ids.length,50)
- assert.equal(new Set(ids.map(id=>CARDS[id].build)).size,20)
+test('Сцены Шпиля и Золотой Флот · 86 карт с артом, словарём и прогнозом обеих версий',()=>{
+ const original=Object.keys(buildEffects).filter(id=>CARDS[id])
+ const fleet=Object.values(arsenal).filter(c=>c.hero==='pirate').map(c=>c.id)
+ assert.equal(original.length,50)
+ assert.equal(fleet.length,36)
+ const ids=[...original,...fleet]
+ assert.equal(new Set(ids).size,86)
+ assert.equal(new Set(ids.map(id=>CARDS[id].build)).size,24)
  const art=new Set()
  for(const hero in HEROES){
    const pool=ids.filter(id=>CARDS[id].hero===hero)
@@ -450,7 +455,7 @@ const personal={
  chrono:['stormFork','chainCoil','ashVial'],
  alchemist:['copperStill','viperFang','thornHeart'],
  mech:['slagTongs','weldMask','flywheel'],
- pack:['boneWhistle','greenCollar','sunFur']
+ pack:['boneWhistle','greenCollar','sunFur'], pirate:['silverScale','brassFuse','pirateHook']
 }
 const flashes=(events,id)=>events.filter(e=>e.type==='relic'&&e.id===id).length
 const flashed=(s,events,id)=>{

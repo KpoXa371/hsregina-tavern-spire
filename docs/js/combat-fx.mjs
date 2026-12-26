@@ -14,8 +14,8 @@ const gold='#ffce4d',sky='#62e0ff',violet='#ca8cff',red='#ff725e',green='#a4fa55
 const hasImpact=e=>e.type==='damage'||e.type==='lightning'||e.type==='shield'||e.type==='block'&&e.value<0
 const enemyPause=125
 const enemyDuration=swings=>620+110*Math.max(0,swings-1)
-const basicStrikes={chronoStrike:'clockblade',alchemistStrike:'sickle',mechStrike:'wrench',packStrike:'hunter'}
-const basicGuards={chronoGuard:'clock',alchemistGuard:'thorns',mechGuard:'plate',packGuard:'paw'}
+const basicStrikes={chronoStrike:'clockblade',alchemistStrike:'sickle',mechStrike:'wrench',packStrike:'hunter',pirateStrike:'sabre'}
+const basicGuards={chronoGuard:'clock',alchemistGuard:'thorns',mechGuard:'plate',packGuard:'paw',pirateGuard:'bulwark'}
 const needsTime=e=>!['draw','relic','gold','shard','victory'].includes(e.type)
 let active=null,guide=null,memoTimer
 
@@ -91,7 +91,7 @@ export function aim(x1,y1,x2,y2,locked=false){
  g.shadowBlur=0
  g.globalCompositeOperation='destination-out'
  g.fillStyle='rgba(0,0,0,.88)'
- for(const el of stage.querySelectorAll('.preview-note,.lifebar b,.foename,.self>b,.aim-message span')){
+ for(const el of stage.querySelectorAll('.preview-note,.lifebar b,.foename,.self>b,.actionbar')){
   const r=el.getBoundingClientRect()
   g.fillRect(r.left-left-2,r.top-top,r.width+4,r.height)
  }
@@ -209,6 +209,8 @@ export function choreography({before,action,fx}){
    const electric=own.some(e=>e.type==='lightning')
    let style='slash'
    if(basicStrikes[card?.id]&&target===(action.target??targets[0]))style=basicStrikes[card.id]
+   else if(before.hero==='pirate'&&(spell?.build==='broadside'||events.some(v=>['salvo','detonate'].includes(v.type))))style='cannon'
+   else if(spell?.hero==='pirate'&&spell.type==='attack')style='sabre'
    else if(potion==='fire')style='fire'
    else if(spell?.hero==='pack'&&spell.type==='attack')style='talons'
    else if(electric||before.hero==='chrono'&&spell?.type==='attack'||['thunder','liquidSecond','stormHeart'].includes(potion))style='bolt'
@@ -443,7 +445,7 @@ function flask(g,a,b,t,fire=false,orb=false){
  g.restore()
 }
 
-const wardTones={clock:sky,thorns:green,plate:'#ffb657',paw:jade}
+const wardTones={clock:sky,thorns:green,plate:'#ffb657',paw:jade,bulwark:gold}
 function emblem(g,style,r,t){
  g.save()
  if(style==='clock'){
@@ -472,6 +474,14 @@ function emblem(g,style,r,t){
    const y=i*7
    line(g,[{x:-11,y},{x:11,y}],i?'#85eeff':gold,3)
   }
+ }else if(style==='bulwark'){
+  glow(g,gold,6)
+  for(let i=-1;i<=1;i++){
+   g.fillStyle=i?'#9c4733':'#d18b44'
+   g.fillRect(-r*.65,r*(i*.38-.18),r*1.3,r*.34)
+   for(const side of [-1,1])star(g,side*r*.5,i*r*.38,3,gold)
+  }
+  ring(g,0,0,r*.3,gold,3)
  }else if(style==='paw'){
   g.translate(0,r*.63)
   g.beginPath();g.moveTo(-24,-17);g.lineTo(0,-23);g.lineTo(24,-17)
@@ -665,6 +675,7 @@ function spiritCue(ctx,e){
   node.replaceChildren()
   return
  }else if(k==='rebirth'){
+   document.querySelector('.spirit-row.den-lit')?.classList.add('den-flash')
   node.querySelector('.beast-reborn')?.remove()
   label(ctx,spot,'↟ '+e.hp+' ХП',gold)
  }else if(k==='intercept'){
@@ -876,6 +887,26 @@ function gesture(ctx,beat,t,now){
   p.sprite.style.transform='translate3d('+x+'px,'+y+'px,0) rotate('+rotation+'deg) scale('+scale+')'
  }
 }
+function cannon(g,a,b,t){
+ if(t<=0||t>=1)return
+ const u=clamp(t/.46),arc=k=>({x:lerp(a.x,b.x,k),y:lerp(a.y,b.y,k)-Math.sin(k*Math.PI)*42})
+ g.save()
+ const q=arc(u)
+ glow(g,gold,8)
+ if(t<.46){
+  line(g,[arc(Math.max(0,u-.22)),q],gold,6)
+  g.fillStyle='#241831';g.beginPath();g.arc(q.x,q.y,9,0,TAU);g.fill()
+  ring(g,q.x,q.y,9,'#ffec9c',2)
+  star(g,a.x,a.y,18*(1-u),gold)
+ }else{
+  const v=(t-.46)/.54
+  g.globalAlpha=1-v
+  star(g,q.x,q.y,34+v*12,'#fff8c5')
+  ring(g,q.x,q.y,49*v,'#ff823a',6)
+  scatter(g,q,v,gold,'spark')
+ }
+ g.restore()
+}
 function drawAttack(ctx,beat,t){
  const {actors,g}=ctx,hero=actors.hero
  if(beat.kind==='enemy'){
@@ -906,6 +937,11 @@ function drawAttack(ctx,beat,t){
    if(!p)continue
    if(['clockblade','sickle','wrench','hunter'].includes(arrow.style))classStrike(g,hero,p.at,(t-.20)/.62,arrow.style,arrow.gold)
    if(arrow.style==='bolt')bolt(g,hero.at,p.at,(t-.29)/.48)
+   if(arrow.style==='cannon')cannon(g,hero.at,p.at,t)
+   if(arrow.style==='sabre'){
+    blade(g,hero,p.at,(t-.15)/.56,false,true,false,gold)
+    blade(g,hero,p.at,(t-.32)/.54,false,true,false,sky)
+   }
    if(arrow.style==='slash')blade(g,hero,p.at,(t-.23)/.51,false,arrow.gold)
    if(arrow.style==='talons'){
     const hit=beat.timed.find(e=>e.target===arrow.target&&hasImpact(e))
@@ -953,6 +989,7 @@ function drawEvent(ctx,e,age){
  const k=e.type
  if(k==='block'&&e.value>0||k==='divine'||k==='phase')ward(g,p.at,(age+70)/(e.wardStyle?201:283),k!=='block',e.wardStyle)
  if(age<0)return
+ if(k==='salvo'||k==='detonate'||k==='doubloons')scatter(g,p.at,age/300,gold,'spark')
  if(k==='block'&&e.value<0)scatter(g,p,age/307,sky,e.block===0?'shard':'spark')
  else if(k==='shield')scatter(g,p,age/342,gold,'shard')
  else if(k==='poison'||k==='heal')scatter(g,p,age/290,green,'drop')
