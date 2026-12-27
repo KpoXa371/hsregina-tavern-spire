@@ -596,7 +596,45 @@ test('Событие, двойной сундук и испытание пока
   }
 })
 
-test('У всех 105 реликвий есть проверяемый игровой сценарий',()=>{
-  assert.equal(checked.size,105)
+audit('nestHeart goldStraw skyBell rubyClasp choirHorn emberCradle roarPipe coalTong','Гнездо. Голоса, Выдержка, защита и третий поворот',({start,visit,cast,end})=>{
+ const s=start('dragon')
+ visit(s)
+ const b=s.battle,e=b.enemies[0]
+ Object.assign(e,{id:'rat',status:{},hp:500,maxHp:500,block:0,phase:1,step:0})
+ assert.equal(b.status.choirDrake,1)
+ assert.equal(b.status.smolder,4)
+ assert.equal(b.status.reserve,4)
+ assert.equal(b.block,8)
+ cast(s,'drakeCall')
+ assert.equal(b.cries,2)
+ assert.equal(b.block,12)
+ cast(s,'flipWing')
+ assert.equal(b.block,22)
+ assert.equal(e.status.burn,4)
+ const energy=b.energy
+ cast(s,'flipWing')
+ cast(s,'flipWing')
+ assert.equal(b.status.shield,1)
+ assert.equal(b.energy,energy+1)
+ b.hand=[{id:'nestEgg',uid:b.nextUid++}]
+ assert.equal(activations(end(s),'goldStraw'),1)
+ assert.equal(b.hand[0].age,1)
+})
+audit('menuBell echoLens acidStopper hivePin boneChime inkMap','Профильные аксессуары пятых веток',({start,visit,cast})=>{
+ for(const [hero,id,key] of [['keeper','menuBell','inspiration'],['chrono','echoLens','paradox'],['alchemist','acidStopper','corrosion'],['mech','hivePin','microbots'],['pirate','inkMap','blackMark']]){
+  const s=start(hero,[id])
+  visit(s)
+  const b=s.battle
+  assert.equal((['alchemist','pirate'].includes(hero)?b.enemies[0]:b).status[key],hero==='pirate'?1:2,id)
+ }
+ const s=start('pack',['boneChime','soulLantern'])
+ visit(s)
+ const before=s.battle.block
+ cast(s,'feastSpirit')
+ assert.equal(s.battle.block-before,9)
+})
+
+test('У всех 119 реликвий есть проверяемый игровой сценарий',()=>{
+  assert.equal(checked.size,119)
   assert.deepEqual([...checked].sort(),Object.keys(RELICS).sort())
 })

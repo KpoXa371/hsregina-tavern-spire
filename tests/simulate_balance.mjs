@@ -17,6 +17,12 @@ const tier={common:2,rare:4,epic:6,legendary:8}
 // Соседние ветки ценны, если в колоде уже есть источник нужного ресурса.
 const partners={
   ...piratePartners,
+  regulars:['oath','ward','bubble','stamp','barricade'],paradox:['replay','pulse','rift','rewind'],
+  mutagen:['briar','mist','distill','catalyst'],micros:['airship','hotLaunch','boiler','kilnDrone'],
+  barrow:['ashBird','ghostWolf','toll','leapSpirit'],blackMark:['twinHooks','pirateStrike','grapeshot'],
+  roar:['shedScale','ironFeather','flipWing'],forms:['drakeCall','smokeRing','hushPups'],
+  cinders:['drakeCall','shedScale','peakChoir'],hoard:['scaleMail','cliffDrop','flipWing'],
+  scarletWing:['shedScale','oldCoin','tailWind'],
   bastion:['warden','barricade','bash','highTable'],ward:['bubble','oath','crown','highTable'],
   rush:['goldleaf','signetMark','tapUp'],tavern:['signetMark','burnish','goldleaf'],
   zero:['circuitRun','pulse','fuelBolt'],ether:['fuelBolt','dueNow','circuitRun','rewind'],
@@ -29,6 +35,9 @@ const partners={
   hunt:['moonPact','spiritRecall','secondSpring'],fusion:['spiritRecall','ashBird','secondSpring','echoAltar']
 }
 const quality={
+  drakeCall:5,shedScale:5,nestEgg:4,peakChoir:9,twinThroat:7,turnTail:5,auroraWing:9,
+  caldera:9,fireTongue:6,hotBellows:4,smokeRing:5,vaultFlight:8,cliffDrop:6,scaleMail:5,
+  singAlong:6,openMic:6,mirrorPage:6,echoNote:5,rustFog:6,hivePress:6,winterDen:7,deadLetter:7,
   vaultRam:4,doubleWall:6,shardCount:5,ricochetHalo:7,signetMark:6,burnish:5,tapUp:5,houseDraft:6,highTable:5,sixStars:8,
   liveWire:6,fuelBolt:6,ashComet:5,dueNow:5,dejaVu:6,thunderCoil:7,rainCall:5,cloudBank:5,circuitRun:6,supercell:7,
   bileShell:5,feverBurst:5,gemPulse:7,rubySalvo:5,thornLash:5,lastRoot:6,retort:5,elixirKit:6,venomSpine:5,nightBrew:7,
@@ -125,6 +134,10 @@ function pickAction(s){
     if(id==='discover'&&b.hand.length===10||id==='reforge'&&!b.hand.length)return false
     const pressure=b.type!=='fight'||critical||s.potions.length===potionSlots(s)
     const crowded=living.length>1
+    if(id==='fireTea')return critical||pressure&&(danger>=6||b.breathMeter===2)
+    if(id==='nestMilk')return danger>=10||pressure&&b.hand.some(c=>c.id==='vaultFlight')
+    if(id==='echoWine')return critical||pressure&&b.breathMeter>0
+    if(id==='sunFlask')return pressure||crowded
     if(id==='seaRum')return pressure||danger>=10
     if(id==='blackPowder')return critical||crowded||b.kegs>=2||pressure
     if(id==='liquidGold')return b.hand.length<=7&&(pressure||!b.energy)
@@ -161,6 +174,39 @@ function pickAction(s){
     for(const [k,x,y] of c.triplet?[...info.ops,...info.ops]:info.ops){
       const n=c.gold?y:x
       switch(k){
+        case 'roarHit':a+=n+str+2*b.cries;break
+        case 'turnHit':a+=n+str+3*b.shifts;break
+        case 'emberHit':a+=n+str+(e.status.burn||0);break
+        case 'diveHit':a+=(n+Math.floor(b.block/2))*(e.hp*2<=e.maxHp?2:1)+str;break
+        case 'breath':v+=living.reduce((sum,t)=>sum+8+2*(t.status.burn||0),0);break
+        case 'kindle':case 'scorch':case 'burn':v+=n*1.6+(k==='kindle'?(e.status.burn||0):0);break
+        case 'battlecry':case 'rallyCall':
+          v+=n*(k==='battlecry'?living.length:danger?1.4:.3)*(1+Math.min(p.choirDrake||0,2))
+          if((p.choirDrake||0)+b.breathMeter>=2)v+=10+2*(e.status.burn||0)
+          break
+        case 'shift':
+          def+=6*Math.floor((n+(b.form==='fire'?1:0))/2)
+          if(n+b.shifts%3>=3)v+=14
+          if(n+b.breathMeter>=3)v+=9+2*(e.status.burn||0)
+          if(p.slipstream&&b.shiftTurn!==b.turn)v+=9
+          break
+        case 'incubate':v+=b.hand.some(h=>['nestEgg','vaultFlight','agedGold','oldCoin'].includes(h.id))?9:0;break
+        case 'rendWing':v+=e.block+(e.status.shield?14:0)+Math.min(e.status.str||0,n)*2;break
+        case 'choirDrake':case 'smolder':case 'brooding':case 'slipstream':v+=b.turn<=2?14:5;break
+        case 'paradoxHit':case 'paradoxWave':a+=n+str+2*(p.paradox||0);break
+        case 'traceCard':v+=b.previous?12:0;break
+        case 'handMarks':case 'handCut':v+=b.hand.length*2;break
+        case 'hallHit':case 'banquet':a+=n+str+(p.inspiration||0);break
+        case 'corrosion':case 'corrodeAll':v+=3*n+Math.min(6,e.block)+(e.status.shield?8:0);break
+        case 'acidBatch':v+=gems*7;break
+        case 'microbots':v+=5+n*2;break
+        case 'overload':v+=drones.length*4;break
+        case 'microCut':case 'microWave':a+=n+str+2*(p.microbots||0);break
+        case 'barrowGuard':def+=n+2*(p.barrow||0);break
+        case 'barrowHit':case 'barrowWave':a+=n+str+2*(p.barrow||0);break
+        case 'callAncestors':case 'returnFallen':v+=10+(p.barrow?6:1);break
+        case 'blackMark':v+=e.status.blackMark?1:9;break
+        case 'markedShot':a+=n*(e.status.blackMark&&e.hp*2<=e.maxHp?3:1)+str;break
         case 'vaultRam':a+=n+str+(p.reserve||0);def+=Math.floor((p.reserve||0)/2);break
         case 'doubleWall':def+=n+b.block+(p.dex||0);a+=def;break
         case 'shardCount':a+=n+str+4*(b.broken||0);break
@@ -287,6 +333,23 @@ function pickAction(s){
     // Дирижёр защищается от серии навыков. Сначала расходуем Эхо на атаку.
     if(e.status.magnetism&&p.echo&&info.type==='attack')v+=18
     if(s.hero==='pirate')v+=pirateRating(s,c,e,danger)
+    if(s.hero==='dragon'){
+      if(c.id==='oldCoin')def+=5*(c.age||0)
+      if(c.id==='nestEgg')a+=6*(c.age||0)
+      if(c.id==='vaultFlight')a+=10*(c.age||0)
+      if(c.id==='agedGold'||c.id==='vaultFlight')v-=cost*4
+      if(b.form==='fire'&&a)a+=2
+      if(b.form==='scale'&&def)def+=2
+    }
+    if(s.hero==='keeper'&&b.orderBook&&((info.type==='skill'&&!b.skills)||(info.type==='attack'&&!b.attacks)||(info.type==='power'&&!b.talents)))v+=4
+    for(const enemy of living){
+      const st=enemy.status
+      if(!b.plays&&(st.leadAttack&&info.type==='attack'||st.leadSkill&&info.type==='skill'))v+=10
+      if(st.reserveTax&&cost&&cost===b.energy&&danger)v-=st.reserveTax
+      if(st.ventSteam&&b.plays<2)v+=4
+      if(st.diveHunt&&!b.attacks&&info.type==='attack')v+=8
+      if(st.shardStorm&&[2,3].includes(b.plays)&&danger)v-=st.shardStorm
+    }
     if(e.status.wager&&cost>=2)v-=Math.min(6,a)
     if(e.status.pressDie===(info.type==='attack'?1:info.type==='skill'?2:-1))v-=e.phase===2?9:4
     if(['bellringer','bellBat'].includes(e.id)&&((b.attacks&&!b.skills&&info.type==='skill')||(b.skills&&!b.attacks&&info.type==='attack')))v+=7
@@ -376,7 +439,7 @@ export function decide(s){
           else if(key==='max')rating+=amount*1.25
           else if(key==='heal')rating+=Math.min(amount,s.maxHp-s.hp)*(s.hp<s.maxHp*.55?1.3:.55)
           else if(key==='hurt')rating-=amount*(s.hp<s.maxHp*.5?1:.4)
-          else rating+=score[key]??0
+          else rating+=score[key]??(CARDS[key]?value({id:key},s)*.6:0)
         }
         return rating/routes.length+(o.hero?1:0)
       })
@@ -469,6 +532,11 @@ function verify(s){
       for(const d of b.drones)assert(Number.isSafeInteger(d.power)&&d.power>0)
     }
     for(const n of Object.values(b.triplets))assert(Number.isInteger(n)&&n>=0&&n<3)
+    if(s.hero==='dragon'){
+      assert.ok(['fire','scale'].includes(b.form))
+      assert.ok([0,1,2].includes(b.breathMeter))
+      for(const c of b.hand)if(c.age)assert.ok(Number.isInteger(c.age)&&c.age<=3)
+    }
     if(s.hero==='pirate')for(const v of [b.doubloons,b.earnedDoubloons,b.spentDoubloons,b.kegs,b.salvos])assert(Number.isSafeInteger(v)&&v>=0)
     if(s.hero==='pack'){
       assert(b.pack.length<=4&&new Set(b.pack.map(d=>d.sid)).size===b.pack.length)
@@ -621,7 +689,7 @@ assert(scoreBound<=32500)
 delete process.env.SIM_HERO
 const all=await series()
 const report={
-  version:'4.2',draft:'Smart Synergy Draft',
+  version:'5.0',draft:'Smart Synergy Draft',
   pace:Object.fromEntries(Object.keys(HEROES).map(hero=>[hero,[0,5,10,15].map(ascension=>encounterPace({hero,ascension,act:2,version:4}))])),
   mode:'normal',ascension:0,seed:'SHA256(tavern-test-<integer index>)',
   policy:'Scripted heuristic. No hidden information or search of future outcomes.',
@@ -634,6 +702,7 @@ const report={
   report.coverage.builds=Object.keys(builds).length
   report.coverage.scoreBound=scoreBound
   report.coverage.maxScore=Math.max(...[...records,...ladder].map(r=>r.total.maxScore),report.secret.maxScore)
+  if(process.env.SPIRE_REPORT_DIAGNOSTIC)writeFileSync(process.env.SPIRE_REPORT_DIAGNOSTIC,JSON.stringify(report))
   assert(report.coverage.maxScore<=scoreBound)
   assert.deepEqual(Object.keys(partners).sort(),Object.keys(builds).sort())
   for(const id of Object.keys(builds))assert(records.some(r=>r.archetypes[id]>0),id)
@@ -649,7 +718,7 @@ const report={
     const average=t.reduce((n,v)=>n+v.wins,0)/t.reduce((n,v)=>n+v.runs,0)
     assert(average>=.44&&average<=.47,hero+' '+average)
     for(const row of ladder)assert(row.heroes[hero].wins>0,hero)
-    for(const [level,min,max] of [[5,34,38],[10,25,29],[15,17,22]]){
+    for(const [level,min,max] of [[5,34,38],[10,25,29],[15,18,22]]){
       const row=report.ladder[level].heroes[hero],rate=row.wins*100/row.runs
       assert(rate>=min&&rate<=max,hero+' '+level+' '+rate)
     }

@@ -1,5 +1,5 @@
 import {enemyStatuses,newcomers} from './foes.mjs'
-import {captain,ranger,engineer,basics,startingDeck,arsenal,equipment,newEffects,brews} from './arsenal.mjs'
+import {drake,captain,ranger,engineer,basics,startingDeck,arsenal,equipment,newEffects,brews} from './arsenal.mjs'
 export {builds} from './arsenal.mjs'
 // Шпиль Таверны · HSRegina
 const index = rows => Object.fromEntries(rows.map(row=>[row.id,row]))
@@ -168,7 +168,7 @@ export const RELICS = index([
   ['mirror','Зеркало-повтор','Начинайте бой с 1 Эха.'],
   ['bell','Колокольчик','Если в конце хода нет блока, получите 6 блока.'],
   ['compass','Компас охотника','В бою с элитой или боссом получайте 1 дополнительную энергию в ход.'],
-  ['coin','Монета маскота','Скидка 25% на все товары и услуги в лавке.'],
+  ['coin','Монета Леди HSRegina','Скидка 25% на все товары и услуги в лавке.'],
   ['moon','Полумесяц','В конце хода сохраняйте до 8 блока на следующий ход.'],
   ['sun','Дневное светило','Если в начале хода здоровье ниже половины, получите 1 энергию.'],
   ['bone','Заговорённая кость','При смертельном уроне спасает от гибели и восстанавливает 30% максимального здоровья. Защищает от потери ХП до вашего хода или до конца события. Затем исчезает.'],
@@ -198,6 +198,7 @@ export const POTIONS=index([
 HEROES.mech=engineer
 HEROES.pack=ranger
 HEROES.pirate=captain
+HEROES.dragon=drake
 Object.assign(STATUS,newEffects)
 // Старые легендарки видны в своих ветках Коллекции. У «Лишней секунды» остаётся и связь с Эфиром.
 CARDS.oath.build='ward'

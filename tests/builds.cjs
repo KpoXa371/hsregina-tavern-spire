@@ -16,10 +16,10 @@ module.exports=async function checkScenes(open,snap){
   await p.evaluate(()=>document.fonts.ready)
  }
  await tap('codex');await tap('codextab:builds')
- assert.equal(await p.locator('.build-link').count(),24)
+ assert.equal(await p.locator('.build-link').count(),35)
  await shot('builds')
  await tap('build:foundry')
- assert.equal(await p.locator('#branch option').count(),25)
+ assert.equal(await p.locator('#branch option').count(),36)
  await shot('foundry')
  for(const build in builds){
    await p.selectOption('#branch',build)
@@ -40,8 +40,17 @@ module.exports=async function checkScenes(open,snap){
    await load(s,'.comic-event');await shot(id)
  }
  await p.emulateMedia({reducedMotion:'reduce'})
- const cards=Object.keys(buildEffects).filter(id=>CARDS[id])
- assert.equal(cards.length,50)
+ const {fifthTerms,fifthCards}=await import('../docs/js/fifth.mjs')
+ // У новых веток имена карт и их эффектов различаются. Проверяем и Словарь, и сами карты.
+ const direct=Object.keys(buildEffects).filter(id=>CARDS[id])
+ const fifth=fifthCards.flatMap(([, ,branch])=>branch.map(([id])=>id))
+ const dragons=Object.keys(CARDS).filter(id=>CARDS[id].hero==='dragon')
+ assert.equal(direct.length,54)
+ assert.equal(fifth.length,36)
+ assert.equal(dragons.length,33)
+ assert.deepEqual(Object.keys(buildEffects).filter(id=>!CARDS[id]).sort(),
+   ['mixture','overheat','tavernLevel',...fifthTerms.map(([id])=>id)].sort())
+ const cards=[...direct,...fifth,...dragons]
  function fight(hero,ids){
    const s=start(hero)
    act(s,{type:'node',id:available(s)[0].id})
@@ -54,7 +63,7 @@ module.exports=async function checkScenes(open,snap){
  const overflow=[]
  for(const width of [390,340]){
    await p.setViewportSize({width,height:width===390?844:690})
-   for(const hero of ['keeper','chrono','mech','alchemist','pack']){
+   for(const hero of new Set(cards.map(id=>CARDS[id].hero))){
      const group=cards.filter(id=>CARDS[id].hero===hero)
      for(let i=0;i<group.length;i+=5){
        const ids=group.slice(i,i+5)

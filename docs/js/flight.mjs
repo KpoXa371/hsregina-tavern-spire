@@ -37,7 +37,7 @@ export function deal(state,old,action){
  const start=freshTurn?new Set():new Set(old.hand.filter((_,i)=>!(action.type==='play'&&i===action.index)).map(c=>c.uid))
  let k=0
  for(const [i,c] of hand.entries()){
-   if(start.has(c.uid))continue
+   if(start.has(c.uid)||freshTurn&&old&&c.age&&old.hand.some(h=>h.uid===c.uid))continue
    const dest=$('[data-hand="'+i+'"] .card')
    if(!dest)continue
    const [u,v]=center(dest),dx=x-u,dy=y-v,delay=51*k++
@@ -65,7 +65,7 @@ export function clearCards(before,after,action,fx){
  let seq=0
  for(const [i,c] of before.hand.entries()){
   const el=$('[data-hand="'+i+'"]')
-  if(!el||!ending&&remain.has(c.uid))continue
+  if(!el||remain.has(c.uid)&&(!ending||next.some(h=>h.uid===c.uid&&h.age)))continue
   const [u,v]=center(el),delay=seq++*23
   const used=action.type==='play'&&action.index===i
   const burn=burned.has(c.uid)||used&&melted.includes(c.id)

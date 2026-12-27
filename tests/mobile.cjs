@@ -5,7 +5,7 @@ const fs=require('node:fs')
 const assert=require('node:assert/strict')
 const url=process.env.APP_URL||'http://localhost:8790'
 const mascotScreens={
- prologue:'.comic-mascot',prologue2:'.comic-mascot',prologue3:'.comic-mascot',
+ prologue:'.comic-mascot',prologue2:'.comic-mascot',prologue3:'.comic-mascot',prologue4:'.comic-mascot',
  map:'.mapfoot',shop:'.counter-shop',shop340:'.counter-shop','shop-after':'.counter-shop','mini-mascot':'.bfx-face',
  reward:'.counter-reward',rest:'.camp-lines',
  result:'.outcome-pose',crowned:'.outcome-pose','summit-win':'.outcome-pose'
@@ -25,7 +25,7 @@ async function checkMascot(page,name){
   const sx=Math.hypot(a,b),sy=Math.hypot(c,d)
   return {src:image.href.baseVal,ratio:sx/sy,skew:(a*c+b*d)/(sx*sy),area:a*d-b*c}
  })))
- assert.equal(data.length,1,'Спрайт Маскота · '+name)
+ assert.equal(data.length,1,'Спрайт Леди HSRegina · '+name)
  const {src,ratio,skew,area}=data[0]
  assert.match(src,/^\.\/assets\/(regina-mascot-v2|pose-[a-z-]+)\.png$/,name)
  assert(area>0&&Math.abs(ratio-1)<.001&&Math.abs(skew)<.001,'Искажён силуэт · '+name+' · '+src)
@@ -96,7 +96,7 @@ async function run(){
     const {loaded,first,requests}=await p.evaluate(()=>({...window.spriteTiming,requests:performance.getEntriesByType('resource').filter(r=>/(regina-mascot-v2|pose-[a-z-]+)\.png$/.test(r.name)).length}))
     assert(first?.text&&loaded[first.src]<=first.at,'Комикс должен появиться после декодирования нужной позы')
     assert.equal(requests,8,'Повторная загрузка PNG')
-    console.log('Маскот · холодный старт',JSON.stringify({requests,decoded:loaded[first.src],panel:first.at}))
+    console.log('Леди HSRegina · холодный старт',JSON.stringify({requests,decoded:loaded[first.src],panel:first.at}))
    }
    if(!intro)await p.locator('[data-a="skip"]').click()
    return p
@@ -115,6 +115,16 @@ async function run(){
    await page.screenshot({path:out+'/'+name+'.png'})
   }
   const only=process.argv.slice(2).find(arg=>arg.endsWith('-only'))
+  if(!only||only==='--card-types-only')await require('./card-types.cjs')(open,snap)
+  if(only==='--card-types-only'){assert.deepEqual(failures,[]);return}
+  if(!only||only==='--dragon-only')await require('./dragon.cjs')(open,snap)
+  if(only==='--dragon-only'){assert.deepEqual(failures,[]);return}
+  if(!only||only==='--intent-only')await require('./intent.cjs')(open,snap)
+  if(only==='--intent-only'){
+   assert.deepEqual(failures,[])
+   console.log('Intent icons, glossary and mobile layout passed')
+   return
+  }
   if(!only||only==='--forge-only')await require('./forge.cjs')(open,snap)
   if(only==='--forge-only'){
    assert.deepEqual(failures,[])
@@ -136,7 +146,7 @@ async function run(){
   if(!only||only==='--manual-only')await require('./manual.cjs')(open,snap)
   if(only==='--manual-only'){
    assert.deepEqual(failures,[])
-   console.log('Six hero manuals, full potion belts, shop and event passed')
+   console.log('Seven hero manuals, full potion belts, shop and event passed')
    return
   }
   if(!only||only==='--features-only')await require('./features.cjs')(open,snap)
@@ -169,6 +179,12 @@ async function run(){
    return
   }
   if(!only||only==='--guide-only')await require('./guide.cjs')(open,snap)
+  if(!only||only==='--chapters-only')await require('./chapters.cjs')(open,snap)
+  if(only==='--chapters-only'){
+   assert.deepEqual(failures,[])
+   console.log('Story, seven relics, mid-act choices and story event previews passed')
+   return
+  }
   if(!only||only==='--foes-only')await require('./foes.cjs')(open,snap)
   if(only==='--guide-only'||only==='--foes-only'){
    assert.deepEqual(failures,[])
@@ -222,7 +238,8 @@ async function run(){
   const saved=async()=>p.waitForFunction(()=>{const v=JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith('spire.game.'))));return v&&!v.dirty})
   await snap('prologue')
   await click('advance');await snap('prologue2')
-  await click('advance');await snap('prologue3');await click('advance')
+  await click('advance');await snap('prologue3')
+  await click('advance');await snap('prologue4');await click('advance')
   await snap('home')
   await click('codex');await snap('codex');await click('replay:prologue')
   await click('skip');await click('back')

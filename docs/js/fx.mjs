@@ -115,6 +115,15 @@ export function sound(type){
  if(!ctx||muted||!levels.effects||document.hidden)return
  switch(type){
   case 'forge':forge();break
+  case 'dragonBreath':
+   noise(.43,530,.17);noise(.29,1760,.067,.08)
+   note(162,.42,.16,'triangle',0,49);note(83,.36,.15,'sine',.065,39);break
+  case 'emberClaw':
+   noise(.16,1910,.09);note(235,.19,.09,'triangle',0,68);break
+  case 'toScale':case 'toFlame':
+   noise(.17,920,.055)
+   for(let i=0;i<3;i++)note((type==='toScale'?[392,587,784]:[370,277,185])[i],.22,.056,'sine',i*.047)
+   break
   case 'victory':
    ;[329.63,493.88,659.26,830.61,987.77].forEach((f,i)=>{
     note(f,.8,.147,'triangle',i*.102); note(f/2,.83,.09,'sine',i*.102)

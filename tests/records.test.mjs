@@ -12,16 +12,16 @@ const v3=()=>({
 })
 
 test('Контрольные даты ежедневного героя совпадают с API и SQL',async()=>{
- assert.deepEqual(heroIds,['keeper','chrono','alchemist','mech','pack','pirate'])
- for(const [day,id] of [[1,'pack'],[2,'alchemist'],[3,'keeper'],[4,'pirate'],[6,'chrono'],[14,'mech']]){
+ assert.deepEqual(heroIds,['keeper','chrono','alchemist','mech','pack','pirate','dragon'])
+ for(const [day,id] of [[1, 'chrono'], [2, 'mech'], [5, 'keeper'], [6, 'dragon'], [7, 'pack'], [9, 'pirate'], [11, 'alchemist']]){
   assert.equal((await daily('2026-01-'+String(day).padStart(2,'0'))).dailyHero,id)
  }
 })
 
 test('Лестница v3 и ранее выбранные уровни сохраняются, Пятый стул выдаётся один раз',()=>{
  const p=migrateLadder(v3())
- assert.deepEqual(p.heroAscension,{...v3().heroAscension,pack:0,pirate:0})
- assert.deepEqual(p.selectedAscension,{...v3().selectedAscension,pack:0,pirate:0})
+ assert.deepEqual(p.heroAscension,{...v3().heroAscension,pack:0,pirate:0,dragon:0})
+ assert.deepEqual(p.selectedAscension,{...v3().selectedAscension,pack:0,pirate:0,dragon:0})
  assert.equal(look(p,'back'),'squad')
  const run={hero:'pack',mode:'daily',ascension:0,won:true,deck:[],relics:[],
   stats:{bosses:3,elites:0,perfect:0}}
@@ -33,8 +33,8 @@ test('Лестница v3 и ранее выбранные уровни сохр
  assert.equal(styles.fellowship[2],'pack')
  assert.ok(!record(p,{...run,mode:'normal'},4300).includes('fellowship'))
  migrateLadder(p)
- assert.deepEqual(p.heroAscension,{...v3().heroAscension,pack:1,pirate:0})
- assert.deepEqual(p.selectedAscension,{...v3().selectedAscension,pack:1,pirate:0})
+ assert.deepEqual(p.heroAscension,{...v3().heroAscension,pack:1,pirate:0,dragon:0})
+ assert.deepEqual(p.selectedAscension,{...v3().selectedAscension,pack:1,pirate:0,dragon:0})
  assert.equal(p.ascension,15)
 })
 
@@ -61,8 +61,8 @@ test('Восстановление localStorage добавляет pack без �
  await restore(m=>assert.fail(m),()=>{})
  const next=JSON.parse(values.get(key))
  for(const field of ['run','history','playerKey','revision'])assert.deepEqual(next[field],old[field])
- assert.deepEqual(next.profile.heroAscension,{...old.profile.heroAscension,pack:0,pirate:0})
- assert.deepEqual(next.profile.selectedAscension,{...old.profile.selectedAscension,pack:0,pirate:0})
+ assert.deepEqual(next.profile.heroAscension,{...old.profile.heroAscension,pack:0,pirate:0,dragon:0})
+ assert.deepEqual(next.profile.selectedAscension,{...old.profile.selectedAscension,pack:0,pirate:0,dragon:0})
  assert.equal(next.profile.badges.fellowship,'Пятый стул')
  assert.equal((await start({mode:'normal',hero:'pack',ascension:0})).hero,'pack')
  await assert.rejects(start({mode:'normal',hero:'pack',ascension:1}),/закрыто/)

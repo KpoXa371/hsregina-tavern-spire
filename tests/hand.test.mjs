@@ -2,6 +2,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createRun,act,available,canPlay,CARDS,HEROES} from '../docs/js/engine.mjs'
 import {handState} from '../docs/js/hand.mjs'
+import {cardTypeArt} from '../docs/js/art.mjs'
+
+test('У каждого типа карт свой силуэт, в том числе у Статуса и Проклятия',()=>{
+ const kinds=new Set(Object.values(CARDS).map(card=>card.type))
+ assert.deepEqual(kinds,new Set(['attack','skill','power','status','curse']))
+ const glyphs=[...kinds].map(cardTypeArt)
+ assert.equal(new Set(glyphs).size,kinds.size)
+ for(const svg of glyphs){
+  assert.match(svg,/^<svg .*viewBox="0 0 24 24".*currentColor.*<path .*<\/svg>$/)
+  assert.doesNotMatch(svg,/undefined|NaN|<image|<text/)
+ }
+})
 
 function fight(hero,ids){
  const s=createRun({hero,seed:'hand-test',date:'2026-03-19',runId:'hand'})

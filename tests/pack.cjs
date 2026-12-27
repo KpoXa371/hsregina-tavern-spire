@@ -39,7 +39,7 @@ module.exports=async function checkPack(open,snap){
   return expected.battle
  }
 
- assert.equal(await page.locator('.hero-tabs button').count(),6)
+ assert.equal(await page.locator('.hero-tabs button').count(),7)
  await tap('hero:pack')
  assert.equal(await one('hero:pack').getAttribute('aria-pressed'),'true')
  assert.match(await page.locator('.hero-details').innerText(),/Повелитель Хрипов и Стаи/)
@@ -207,6 +207,12 @@ module.exports=async function checkPack(open,snap){
  else{
   const v=cardInfo(journey.battle.hand[last.index],journey)
   await tap('select:'+last.index)
+  // «Погребальный костёр» должен взорвать того же духа, что и в симуляции.
+  if(v.spirit){
+   const slot=last.spirit??0
+   await tap('spirit:'+slot)
+   assert(await one('spirit:'+slot).evaluate(el=>el.classList.contains('picked')))
+  }
   await tap(v.target?'target:'+last.target:'cast')
  }
  await page.waitForSelector('.cinema')

@@ -9,7 +9,7 @@ import {act,available,createRun} from '../docs/js/engine.mjs'
 
 const ids=items=>items.map(step=>step.id)
 const classSteps=hero=>[1,2,3].map(n=>'hero:'+hero+':'+n)
-const tip={keeper:/Триплет/i,chrono:/молни/i,alchemist:/Кровавый самоцвет/i,mech:/Магнетизм/i,pack:/Хрип/i,pirate:/Дублон/i}
+const tip={keeper:/Триплет/i,chrono:/молни/i,alchemist:/Кровавый самоцвет/i,mech:/Магнетизм/i,pack:/Хрип/i,pirate:/Дублон/i,dragon:/Дыхани/i}
 test('Уроки для карты, боя и комнат подсвечивают конкретные элементы экрана',()=>{
  for(const [page,list] of Object.entries({
   map:['map','rooms'],battle:['intent','energy','tags',...classSteps('keeper'),'finish'],reward:['reward'],shop:['shop'],rest:['rest'],
@@ -137,7 +137,7 @@ test('У каждого героя три собственных шага и п�
  }
  assert.equal(texts.size,heroIds.length*3)
 })
-test('Памятки шести героев объясняют защиту, ресурс, тактику и все 24 ветки',()=>{
+test('Памятки семи героев объясняют защиту, ресурс, тактику и все 35 ветки',()=>{
  assert.deepEqual(Object.keys(heroGuides).sort(),[...heroIds].sort())
  const covered=new Set()
  for(const hero of heroIds){
@@ -146,13 +146,13 @@ test('Памятки шести героев объясняют защиту, р
    assert.ok(guide[key].trim().length>40,hero+' '+key)
    assert.doesNotMatch(guide[key],/undefined|NaN|\.{2}/)
   }
-  assert.equal(heroBuilds[hero].length,4)
+  assert.equal(heroBuilds[hero].length,5)
   for(const key of heroBuilds[hero]){
    assert.ok(heroBuildTips[key].trim().length>20,key)
    covered.add(key)
   }
  }
- assert.equal(covered.size,24)
+ assert.equal(covered.size,35)
  assert.deepEqual([...covered].sort(),Object.keys(heroBuildTips).sort())
 })
 test('Пропуски общего курса и подсказок героя независимы, шаги сохраняются раздельно',()=>{

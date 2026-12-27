@@ -57,7 +57,7 @@ module.exports=async function checkCrossroads(open,snap){
  async function branches(hero,selected){
   const possible=[...new Set(Object.values(CARDS).filter(c=>c.hero===hero&&c.build).map(c=>c.build))]
   const names=await options.locator('b').allTextContents()
-  assert.equal(names.length,4)
+  assert.equal(names.length,5)
   assert.deepEqual(names.sort(),possible.map(id=>builds[id]).sort())
   await options.filter({hasText:builds[selected]}).tap()
   assert((await sheet.textContent()).includes('Направление · '+builds[selected]))

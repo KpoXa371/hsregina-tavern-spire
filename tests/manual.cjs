@@ -57,7 +57,7 @@ module.exports=async function checkManuals(open,snap){
    await tap('heroGuide')
    assert.equal(await p.locator('.manual-banner h3').innerText(),HEROES[hero].name)
    assert.equal(await p.locator('.manual-rule p').count(),3)
-   assert.equal(await p.locator('.guide-branch').count(),4)
+   assert.equal(await p.locator('.guide-branch').count(),5)
    assert.equal(await p.locator('.guide-repeat').count(),0)
    await fits('.manual-rule,.guide-branch,.manual-banner')
    await snap('manual-'+hero,p)
@@ -72,7 +72,7 @@ module.exports=async function checkManuals(open,snap){
    await tap('back')
   }
   await tap('help')
-  assert.equal(await p.locator('.guide-list button').count(),6)
+  assert.equal(await p.locator('.guide-list button').count(),7)
   await snap('manual-help',p)
   for(const hero of Object.keys(HEROES)){
    await p.locator('.guide-list [data-a="helpHero:'+hero+'"]').tap()

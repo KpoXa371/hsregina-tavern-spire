@@ -175,9 +175,9 @@ class TestAPI(unittest.TestCase):
 
 
     def test_daily_seed(self):
-        assert server.HEROES == ('keeper', 'chrono', 'alchemist', 'mech', 'pack', 'pirate')
+        assert server.HEROES == ('keeper', 'chrono', 'alchemist', 'mech', 'pack', 'pirate', 'dragon')
         # Те же контрольные даты, что и у клиента и PostgreSQL.
-        for day, hero in [(1, 'pack'), (2, 'alchemist'), (3, 'keeper'), (4, 'pirate'), (6, 'chrono'), (14, 'mech')]:
+        for day, hero in [(1, 'chrono'), (2, 'mech'), (5, 'keeper'), (6, 'dragon'), (7, 'pack'), (9, 'pirate'), (11, 'alchemist')]:
             assert server.daily_hero(f'2026-01-{day:02d}') == hero
         today = server.day()
         tomorrow = (date.fromisoformat(today) + timedelta(days=1)).isoformat()
@@ -205,7 +205,7 @@ class TestAPI(unittest.TestCase):
                 entry, = (await s.api('top?period=' + period))['items']
                 assert entry['hero'] == 'pack' and entry['score'] == done['score']
 
-        with patch.object(server, 'day', return_value='2026-01-01'):
+        with patch.object(server, 'day', return_value='2026-01-07'):
             exercise(flow)
 
     def test_loadout_after_migration(self):
@@ -259,7 +259,7 @@ class TestAPI(unittest.TestCase):
                 item, = (await s.api('top?period=' + period))['items']
                 assert item['loadout'] == (first if period == 'day' else best)
                 assert 'deck' not in item and 'state' not in item and 'seed' not in item
-        with patch.object(server, 'day', return_value='2026-01-03'):
+        with patch.object(server, 'day', return_value='2026-01-05'):
             exercise(flow)
 
     def test_loadout_validation(self):
@@ -353,23 +353,23 @@ class TestAPI(unittest.TestCase):
         del p['heroAscension'], p['peak']
         p.update(unlocks=['keeper', 'chrono'], ascension=4)
         server.migrate_profile(p)
-        assert p['heroAscension'] == dict(keeper=4, chrono=4, alchemist=0, mech=0, pack=0, pirate=0)
+        assert p['heroAscension'] == dict(keeper=4, chrono=4, alchemist=0, mech=0, pack=0, pirate=0, dragon=0)
         assert not p['peak']
         ticket = dict(mode='normal', hero='chrono', ascension=4, seed='v2', runId='legacy')
         run = state(ticket, 45, won=True)
         score = server.validate(run, ticket, None)
         server.record(p, run, score)
-        assert p['heroAscension'] == dict(keeper=4, chrono=5, alchemist=0, mech=0, pack=0, pirate=0)
+        assert p['heroAscension'] == dict(keeper=4, chrono=5, alchemist=0, mech=0, pack=0, pirate=0, dragon=0)
 
     def test_v3_profile_migration(self):
         p = server.fresh_profile('Странник')
         old = dict(keeper=4, chrono=10, alchemist=15, mech=3)
         p.update(heroAscension=old.copy(), achievements=['squad', 'peak'], peak=True)
         server.migrate_profile(p)
-        assert p['heroAscension'] == dict(old, pack=0, pirate=0)
+        assert p['heroAscension'] == dict(old, pack=0, pirate=0, dragon=0)
         p['heroAscension']['pack'] = 7
         server.migrate_profile(p)
-        assert p['heroAscension'] == dict(old, pack=7, pirate=0)
+        assert p['heroAscension'] == dict(old, pack=7, pirate=0, dragon=0)
         assert p['peak'] and p['ascension'] == 15
         assert p['achievements'] == ['squad', 'peak']
 
@@ -633,7 +633,7 @@ class TestAPI(unittest.TestCase):
 
         async def flow(s):
             revision = 0
-            seeds = dict(keeper=(0, 2002), chrono=(0, 2008), alchemist=(0, 2001), mech=(2, 2003), pack=(3, 2000), pirate=(0, 2000))
+            seeds = dict(keeper=(5, 2003), chrono=(1, 2010), alchemist=(0, 2004), mech=(0, 2005), pack=(0, 2004), pirate=(0, 2008), dragon=(0, 2005))
             for i, hero in enumerate(server.HEROES * 2):
                 variant = i // len(server.HEROES)
                 challenge = ('normal', 'shards')[variant]

@@ -37,13 +37,13 @@ test('Каждый день один подарок и одно испытани
   }
   heroes.add(a.hero)
  }
- assert.equal(seen.size,20);assert.deepEqual(heroes,new Set(['keeper','chrono','alchemist','mech','pack','pirate']))
+ assert.equal(seen.size,20);assert.deepEqual(heroes,new Set(['keeper','chrono','alchemist','mech','pack','pirate','dragon']))
 })
-test('Шесть стартовых пар с собственными иллюстрациями, эффектами ★ и записями в Кодексе',()=>{
+test('Семь стартовых пар с собственными иллюстрациями, эффектами ★ и записями в Кодексе',()=>{
  const basics=Object.values(CARDS).filter(c=>c.basic===true)
- assert.equal(basics.length,12)
- assert.equal(new Set(basics.map(c=>c.name)).size,12)
- assert.equal(new Set(basics.map(c=>cardArt(c.id).replaceAll(/av\d+-/g,'av-'))).size,12)
+ assert.equal(basics.length,14)
+ assert.equal(new Set(basics.map(c=>c.name)).size,14)
+ assert.equal(new Set(basics.map(c=>cardArt(c.id).replaceAll(/av\d+-/g,'av-'))).size,14)
  for(const hero in HEROES){
   const pair=basics.filter(c=>c.hero===hero)
   assert.equal(pair.length,2)
@@ -57,7 +57,7 @@ test('Шесть стартовых пар с собственными иллю�
   assert(s.deck.every(c=>CARDS[c.id].hero===hero))
   for(const c of pair){
    assert(c.token&&c.cost===1&&c.better===1)
-   assert.equal(s.deck.filter(x=>x.id===c.id).length,c===attack||hero!=='pack'?4:3)
+   assert.equal(s.deck.filter(x=>x.id===c.id).length,c===attack||!['pack','dragon'].includes(hero)?4:3)
    assert(tale.cards.includes(c.id)&&cardLore[c.id]?.length>16)
   }
  }
@@ -65,13 +65,13 @@ test('Шесть стартовых пар с собственными иллю�
  assert.equal(CARDS.guard.hero,'keeper')
 })
 
-test('Золотой час оставляет базовые карты обычными у всех пяти героев',()=>{
+test('Золотой час оставляет базовые карты обычными у всех семи героев',()=>{
  const seed=Array.from({length:256},(_,i)=>'engrave-'+i).find(x=>rulesFor(x).includes('engrave'))
  assert(seed)
  for(const hero in HEROES){
   const s=createRun({mode:'daily',hero,seed})
   for(const c of s.deck.slice(0,10))assert.equal(c.gold,!CARDS[c.id].basic,c.id)
-  assert.equal(s.deck.filter(c=>c.gold).length,hero==='pack'?3:2)
+  assert.equal(s.deck.filter(c=>c.gold).length,['pack','dragon'].includes(hero)?3:2)
  }
 })
 
@@ -106,7 +106,7 @@ test('Старая рука за любого героя разыгрывает 
   const restored=JSON.parse(JSON.stringify(s)),b=restored.battle,start=b.block
   act(restored,{type:'play',index:0,target:0})
   act(restored,{type:'play',index:0})
-  assert.equal(b.enemies[0].hp,40)
+  assert.equal(b.enemies[0].hp,hero==='dragon'?38:40)
   assert.equal(b.block,start+5)
  }
 })
@@ -142,7 +142,7 @@ test('Выбор из четырёх аксессуаров сохраняетс
 test('Миграция профиля v2, раздельные ступени и награда за Вершину',()=>{
  const p={wins:3,runs:12,ascension:4,achievements:[],cards:[],unlocks:['keeper','chrono'],best:0}
  migrateLadder(p)
- assert.deepEqual(p.heroAscension,{keeper:4,chrono:4,alchemist:0,mech:0,pack:0,pirate:0})
+ assert.deepEqual(p.heroAscension,{keeper:4,chrono:4,alchemist:0,mech:0,pack:0,pirate:0,dragon:0})
  assert.equal(rank.length,16);assert.equal(trials.length,16)
  assert.equal(look(p,'back'),'classic')
  assert.equal(owned(p,'peak'),false)

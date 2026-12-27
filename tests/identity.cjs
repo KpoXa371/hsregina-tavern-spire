@@ -45,7 +45,7 @@ module.exports=async function checkIdentity(open,snap){
    await tap('back');await tap('starter')
    const names=await p.locator('.sheet .listcard b').allTextContents()
    assert.equal(names.filter(n=>n===cards.weapon).length,4)
-   assert.equal(names.filter(n=>n===cards.armor).length,hero==='pack'?3:4)
+   assert.equal(names.filter(n=>n===cards.armor).length,['pack','dragon'].includes(hero)?3:4)
    await tap('back')
   }
   for(const [hero,h] of Object.entries(HEROES)){

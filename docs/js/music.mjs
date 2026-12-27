@@ -6,6 +6,51 @@ const modes = {
   phrygian: [0,1,3,5,7,8,10], lydian: [0,2,4,6,7,9,11]
 }
 const themes = {
+  // Шаги у входа в погреб. Пара тяжёлых акцентов, затем лёгкий перебор.
+  cooper:{
+    root:60,mode:'mix',bpm:110,beats:12,lead:'lute',reply:'keys',
+    chords:[0,-2,-1,2,-3,1,3,0],bass:[0,3,6,8],arp:[0,2,3,6,7,10],
+    call:[[0,0],[1,2],[3,4],[5,4],[6,3],[9,0]],
+    answer:[[0,4],[2,2],[3,0],[6,7],[7,4],[10,2]]
+  },
+  ledger:{
+    root:63,mode:'minor',bpm:105,beats:16,lead:'keys',reply:'bell',
+    chords:[0,4,0,-1,2,-2,3,4],bass:[0,4,7,10,12],arp:[0,2,4,7,8,11,14],
+    call:[[0,4],[2,1],[3,2],[6,4],[7,6],[9,5],[12,3]],
+    answer:[[1,0],[2,4],[4,2],[7,4],[8,3],[10,0],[13,1]]
+  },
+  // Две нити в неравных долях. Челнок обходит тяжёлую долю баса.
+  loom:{
+    root:59,mode:'lydian',bpm:112,beats:14,lead:'harp',reply:'keys',
+    chords:[0,1,-2,4,1,0,2,-2],bass:[0,4,8,11],arp:[0,3,4,7,8,10,12],
+    call:[[1,0],[2,4],[5,7],[6,3],[8,5],[10,6],[12,2]],
+    answer:[[0,7],[3,4],[4,3],[6,5],[9,2],[11,4],[12,0]]
+  },
+  crucible:{
+    root:58,mode:'phrygian',bpm:125,beats:16,lead:'keys',reply:'lute',
+    chords:[0,0,4,1,3,-2,-1,1],bass:[0,3,6,8,13],arp:[1,3,6,7,9,12,15],
+    call:[[0,0],[3,2],[6,5],[8,4],[10,1],[13,0]],
+    answer:[[0,0],[2,1],[5,4],[6,3],[9,0],[10,2],[13,4]]
+  },
+  falconer:{
+    root:62,mode:'dorian',bpm:119,beats:12,lead:'flute',reply:'harp',
+    chords:[0,-3,2,-1,0,3,1,4],bass:[0,5,6,10],arp:[0,2,4,6,9,10],
+    call:[[0,7],[1,6],[3,7],[5,4],[6,5],[8,2],[10,0]],
+    answer:[[0,0],[1,4],[3,6],[4,5],[6,3],[9,4]]
+  },
+  glassQueen:{
+    root:61,mode:'minor',bpm:98,beats:16,lead:'bell',reply:'harp',
+    chords:[0,2,4,3,0,-2,-1,-3],bass:[0,4,10,14],arp:[0,2,4,5,8,10,12,13],
+    call:[[0,2],[2,7],[4,4],[6,2],[8,5],[11,4],[13,1]],
+    answer:[[0,4],[3,7],[4,3],[7,4],[8,0],[10,2],[14,0]]
+  },
+  // Один взмах крыла занимает три доли, второй начинается на затакте валторны.
+  roost:{
+    root:61,mode:'dorian',bpm:83,beats:12,lead:'horn',reply:'harp',
+    chords:[0,2,-3,0,3,1,-1,0],bass:[0,6,10],arp:[0,3,5,6,8,11],
+    call:[[0,0],[3,2],[5,4],[6,7],[9,5],[11,4]],
+    answer:[[0,7],[1,5],[4,2],[6,3],[8,4],[10,0]]
+  },
   // Качка в размере 6/8. На затакт лютни отвечает флейта.
   tide:{
     root:62,mode:'mix',bpm:92,beats:12,lead:'lute',reply:'flute',
@@ -147,6 +192,12 @@ const themes = {
 
 // Семейство, транспозиция в полутонах, поправка темпа и основной инструмент.
 const cast = {
+  vatGuard:['folk',-1,5,'keys'],yeastMouse:['folk',2,3,'flute'],barleyMoth:['folk',2,5,'bell'],
+  cupMimic:['folk',1,3,'lute'],cloveCrow:['folk',-2,2,'flute'],taxFerret:['folk',1,4,'harp'],sodaGiant:['folk',-4,-3,'keys'],
+  riveter:['machine',-3,1,'lute'],windKey:['machine',2,5,'keys'],steamCrab:['machine',1,3,'harp'],
+  wireAsp:['machine',0,4,'bell'],opticDrone:['machine',3,4,'flute'],ironHarp:['machine',-2,4,'harp'],slagOwl:['machine',-1,5,'flute'],
+  iceSquire:['frost',-2,2,'keys'],lampKeeper:['frost',-1,2,'harp'],iceStoat:['frost',1,5,'lute'],
+  snowglass:['frost',3,0,'bell'],mistHare:['frost',2,4,'flute'],throneLynx:['frost',-3,1,'harp'],lensKnight:['frost',0,2,'bell'],
   corkKnight:['folk',2,2,'lute'],flagTotem:['folk',-1,4,'harp'],bottleImp:['folk',3,6,'bell'],
   fuseGoblin:['folk',-2,5,'lute'],tavernBailiff:['folk',-3,1,'keys'],cellarOgre:['folk',-4,-6,'harp'],
   slagHound:['machine',2,6,'harp'],coilPilot:['machine',1,5,'bell'],reagentGolem:['machine',-3,-4,'keys'],
@@ -169,7 +220,7 @@ const cast = {
   risen:['frost',2,2,'keys'], witch:['frost',3,-3,'keys'], icicle:['frost',4,2,'bell'],
   dragon:['frost',-2,0,'keys'], yeti:['folk',-5,-3,'lute']
 }
-const bosses = ['keeperVoid','baron','lich','archon','queenBee','corsair','conductor','midnight','oracle','winterStag','dealer','smelter','bellringer']
+const bosses = ['keeperVoid','baron','lich','archon','queenBee','corsair','conductor','midnight','oracle','winterStag','dealer','smelter','bellringer','cooper','ledger','loom','crucible','falconer','glassQueen']
 const maps = ['cellar','forge','snow','vault']
 const mod = (n,k)=>(n%k+k)%k
 function hash(text){
@@ -186,7 +237,7 @@ export function scoreFor({place='home',act=1,hero='',enemy='',type='fight',phase
   const family=cast[enemy]||['folk',0,0,'lute']
   const theme=boss?(bosses.includes(enemy)?enemy:bosses[act-1]||bosses[0]):
     fight?family[0]:map?maps[act-1]||maps[0]:shop?'tavern':
-    hero==='pirate'?'tide':hero==='pack'?'trail':hero==='mech'?'workshop':'tavern'
+    hero==='dragon'?'roost':hero==='pirate'?'tide':hero==='pack'?'trail':hero==='mech'?'workshop':'tavern'
   const key=fight?[theme,act,enemy,type,second?2:1,seed].join('/'):shop?'shop':theme
   const motif=hash(fight?[enemy,act,seed].join('/'):theme)
   const score={...themes[theme],theme,key,shop,fight,elite,boss,second,motif}
@@ -227,6 +278,11 @@ export function scoreFor({place='home',act=1,hero='',enemy='',type='fight',phase
       if(!boss)score.reply='pipe'
     }
   }
+  if(hero==='dragon'&&!shop){
+    score.roost=true
+    if(map||fight)score.key+='/dragon'
+    if(!boss&&theme!=='roost')score.reply='horn'
+  }
   if(second)score.bpm+=17
   return score
 }
@@ -239,8 +295,8 @@ const notes = (pattern,i,length)=>(pattern[i+1]??length)-pattern[i]
 
 export function arrangeBar(score,bar){
   const {beats,theme,elite,boss,second,fight,shop,motif,pack}=score
-  const force=elite||boss, cold=['frost','lich','archon','bellringer'].includes(theme)
-  const clock=['forge','machine','baron','smelter'].includes(theme)
+  const force=elite||boss, cold=['frost','lich','archon','bellringer','glassQueen','falconer'].includes(theme)
+  const clock=['forge','machine','baron','smelter','loom','crucible'].includes(theme)
   const soft=!fight&&!clock
   const harmonic=at(score.chords,bar), end=bar%8===7, middle=bar%8===3
   const section=Math.floor(bar/8)%4, variation=section%2===1
@@ -263,6 +319,19 @@ export function arrangeBar(score,bar){
   for(const [i,tone] of [0,2,4].entries()){
     const octave=harmonic+tone>2?-7:0
     add(pad,i*.055,tone+octave,beats+.3,(force ? .043:.036)*(i===1 ? .82:1)*(pack ? .74:1),[-.36,.1,.38][i])
+  }
+  if(score.roost){
+    // Акт и босс сохраняют свою гармонию. Рог на фоне низких струн отвечает на главную тему.
+    const half=beats/2
+    add('cello',0,-7,half-.1,.059,-.25)
+    add('cello',half,bar%2?-3:-5,half-.25,.048,.22)
+    if(bar%4===0){
+      add('horn',half-1,-7,1.35,.052,-.31)
+      add('horn',half+1,-3,half-1.3,.065,-.25)
+    }else if(bar%4===2){
+      add('bell',1,7,1.4,.046,.34)
+      add('bell',3,4,2.1,.04,.31)
+    }
   }
   if(score.sea&&bar%2===0){
     add('lute',beats/2,4,1.2,.056,-.3)

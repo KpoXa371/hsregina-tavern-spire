@@ -15,7 +15,7 @@ test('На старте видны именные карты и нулевые �
   const start=buildSummary(s)
   assert.deepEqual(start.counts,{
     bastion:{cards:1,relics:0},ward:{cards:0,relics:0},
-    rush:{cards:0,relics:0},tavern:{cards:0,relics:0}
+    rush:{cards:0,relics:0},tavern:{cards:0,relics:0},regulars:{cards:0,relics:0}
   })
   s.deck.push({id:'tapUp',gold:true})
   const summary=buildSummary(s)
@@ -93,8 +93,8 @@ test('Профильные реликвии сами поддерживают в
   assert.match(deckBuild(summary),/previewBuild:bastion/)
 })
 
-test('Для каждой из 24 веток подсказки события, аксессуара и колоды согласованы с выдачей наград',()=>{
-  assert.equal(Object.values(heroBuilds).flat().length,24)
+test('Для каждой из 35 веток подсказки события, аксессуара и колоды согласованы с выдачей наград',()=>{
+  assert.equal(Object.values(heroBuilds).flat().length,35)
   for(const [hero,keys] of Object.entries(heroBuilds)){
     const initial=buildSummary(run(hero))
     assert.deepEqual(initial.active,[],hero)

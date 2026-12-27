@@ -1,7 +1,9 @@
 import {removeDeckCard,selectOffers,offerSlots,startingSlots} from './draft.mjs'
 export {buildAffinity,draftWeights,weightedPick} from './draft.mjs'
+import {fifthRules,fifthBrief,fifthBuilds,fifthArea,fifthStrikes,fifthBonus,poisonTick} from './fifth.mjs'
 import {handBrief} from './card-brief.mjs'
 import {form} from './words.mjs'
+import {dragonRules,dragonText,dragonBrief,dragonStrike,ageBonus,ageDiscount,ageText,retained} from './dragon.mjs'
 import {buildEffects,buildText,levelOf,goldBeasts} from './builds.mjs'
 import {pirateBrief,pirateRules,pirateText,pirateStrikes,pirateDefenses,pirateArea,pirateBonus,trophyGold,quote,coin} from './pirate.mjs'
 import {packRules,needsSpirit,packText,leaps,huntPower} from './pack.mjs'
@@ -57,24 +59,30 @@ const foes=values(ENEMIES)
 // для класса на весь поход. Ни состав колоды, ни серия побед на врагов не влияют.
 // Опорные ступени 0, V, X, XV. Между ними поправка к ХП меняется плавно.
 const encounterHealth={
-  keeper:[1.18,1.39,1.34,1.32],
-  chrono:[1.22,1.19,1.16,1.19],
-  alchemist:[1.25,1.31,1.27,1.38],
-  mech:[0.90,1.04,1.08,0.98],
-  pack:[1.08,1.10,1.14,1.14],
-  pirate:[1.06,0.98,0.88,0.94]
+  keeper:[1.35,1.39,1.34,1.32],
+  chrono:[1.16,.97,.94,1.04],
+  alchemist:[1.13,1.12,1.08,1.10],
+  mech:[.89,.91,1.05,.91],
+  pack:[1.37,1.27,1.42,1.40],
+  pirate:[1.29,1.21,1.06,1.08],
+  dragon:[.80,.73,.79,.73]
 }
 export function encounterPace(s){
-  if(!(s.version>=3)||(s.act!==2&&s.act!==3))return [1,1]
+  if(!(s.version>=3))return [1,1]
+  // У Архонта каждый четвёртый розыгрыш мешает серии Боевых кличей.
+  // В IV акте сохраняем для Дракона отдельный темп, как в основных актах.
+  if(s.act===4&&s.hero==='dragon')return [.60,.80]
+  if(s.act!==2&&s.act!==3)return [1,1]
   const rank=s.ascension||0,curve=encounterHealth[s.hero]
   if(!curve)return [1,1]
   const i=Math.floor(rank/5),step=rank%5
-  const hp=step?curve[i]+(curve[i+1]-curve[i])*step/5:curve[i]
+  const interpolate=points=>step?points[i]+(points[i+1]-points[i])*step/5:points[i]
+  const hp=interpolate(curve)
   const early=Math.min(rank,5)/5
   const late=Math.max(0,rank-5)/10
   const damage={
-    keeper:1+Math.min(.21,.24*late),chrono:1+.15*early,alchemist:1+.12*late,
-    mech:1,pack:1-.04*Math.min(1,2*late),pirate:1-.02*early
+    keeper:1+Math.min(.21,.24*late),chrono:1+.15*early,alchemist:interpolate([.91,.91,.91,.97]),
+    mech:1,pack:1-.04*Math.min(1,2*late),pirate:1-.02*early,dragon:interpolate([.88,.85,.92,.89])
   }
   return [hp,damage[s.hero]]
 }
@@ -261,8 +269,8 @@ export function score(s){
   return s.version>=3?Math.floor(base*(100+10*s.ascension)/100):Math.floor(base*(10+s.ascension)/10)
 }
 
-const areaStrike=k=>pirateArea.includes(k)||['carpetFly','sixStars','supercell','goldRain','silentStorm','ironSun'].includes(k)||k==='all'||k==='surge'||k==='rampart'
-function hasTarget(k){return strikes.has(k)&&!areaStrike(k)||['weak','vuln','poison','multiply'].includes(k)}
+const areaStrike=k=>fifthArea.includes(k)||pirateArea.includes(k)||['carpetFly','sixStars','supercell','goldRain','silentStorm','ironSun'].includes(k)||k==='all'||k==='surge'||k==='rampart'
+function hasTarget(k){return strikes.has(k)&&!areaStrike(k)||['weak','vuln','poison','multiply','burn','rendWing','blackMark','corrosion'].includes(k)}
 function ops(c,s){
   const list=CARDS[c.id].ops
   const bonus=c.id==='gem'&&s?.battle?count(pp(s),'enrich'):0
@@ -275,6 +283,8 @@ const gemsInHand=(n,gold)=>'Кладёт в руку '+n+' '+form(n,'Крова�
 const nextTurn='В начале следующего хода '
 function text(k,n){
   if(buildEffects[k])return buildText(k,n)
+  const drake=dragonText(k,n)
+  if(drake)return drake
   switch(k){
     case 'hit':return n+' урона'
     case 'pair':return 'Два удара по '+n+' урона'
@@ -333,6 +343,7 @@ function text(k,n){
     case 'ritual':return 'В начале каждого хода даёт +'+n+' Силы'
     case 'hold':return n===1?'Сохраняет весь оставшийся Блок на следующий ход':'Сохраняет остаток Блока ещё '+turns(n)
     case 'regen':return 'В начале хода лечит на '+n+' ХП, затем каждый ход на 1 ХП меньше'
+    case 'duplicate':return 'Следующая карта сработает дважды'
     case 'echo':return n===1?'Следующая атака сработает дважды':'Следующие '+n+' атаки сработают дважды'
     case 'nextEnergy':return '+'+n+' энергии на следующий ход'
     case 'nextFree':return n===1?'В этот ход следующая платная карта, кроме атаки, стоит 0':'В этот ход следующие '+n+' платные карты, кроме атак, стоят 0'
@@ -368,7 +379,9 @@ function costOf(c,b,s,pay=false){
   const def=CARDS[c.id]
   let cost=c.triplet?Math.min(3,def.better+1):c.gold?def.better:def.cost
   if(!b)return cost
+  if(c.age)cost=Math.max(0,cost-ageDiscount(c))
   if(c.id==='tapUp')cost=Math.max(0,cost-(b.turn-1)-(b.merges||0))
+  if(c.cutOn===b.turn&&c.roundCut)cost=Math.max(0,cost-c.roundCut)
   if(c.gold&&c.rebate)cost=Math.max(0,cost-c.rebate)
   if(c.id==='fortune'){
     const stars=s.deck.filter(v=>v.gold).length
@@ -389,14 +402,15 @@ function costOf(c,b,s,pay=false){
   }
   return cost
 }
-const strikes=new Set([...pirateStrikes,'hit','pair','all','bash','gilded','combo','surge','pike','sting','rampart','aureole',
+const strikes=new Set(['roarHit','turnHit','emberHit','diveHit',...fifthStrikes,...pirateStrikes,'hit','pair','all','bash','gilded','combo','surge','pike','sting','rampart','aureole',
   'fortune','prospect','conductor','bloodshot','swarmFire','rail','arcWelder','packBite','leapBite','claw',
   'vaultRam','shardCount','sixStars','ashComet','supercell','feverBurst','rubySalvo','thornLash','venomSpine',
   'carpetFly','plasmaCut','scrapJet','sunriseFang','goldRain','silentStorm','ironSun'])
-const defenses=new Set([...pirateDefenses,'block','doubleWall','highTable','cloudBank','bileShell','gearTracks','arcBank'])
+const defenses=new Set(['barrowGuard',...pirateDefenses,'block','doubleWall','highTable','cloudBank','bileShell','gearTracks','arcBank'])
 function rawDefense(b,k,n){
   if(pirateDefenses.includes(k))return n+pirateBonus(b,k)
   switch(k){
+    case 'barrowGuard':return n+2*count(b.status,'barrow')
     case 'doubleWall':return n+b.block
     case 'highTable':return n+2*levelOf(b)
     case 'cloudBank':return n+count(b.status,'storm')
@@ -412,6 +426,7 @@ const fleetPower=(b,type)=>b.drones?.reduce((v,d)=>v+(!type||d.type===type?d.pow
 // после поглощения отдельно показывается на шкале цели через forecast().
 function strikeValue(s,k,n,e,energy,played,preview){
   const b=s.battle, p=b.status, st=e?.status||{}
+  if(s.hero==='dragon')n=dragonStrike(b,k,n,e)
   switch(k){
     case 'paidShot':case 'scatterShot':case 'spentShot':case 'salvoWave':case 'twinHooks':case 'kegImpact':n+=pirateBonus(b,k);break
     case 'plank':if(st.weak||st.vuln)n*=2;break
@@ -449,9 +464,9 @@ function strikeValue(s,k,n,e,energy,played,preview){
     case 'rail':n+=fleetPower(b);break
     case 'arcWelder':n+=3*(fleetPower(b,'energy')+count(p,'nextEnergy'));break
   }
-  return damage(n,p,st)
+  return damage(n+fifthBonus(p,k,n,e),p,st)+count(st,'corrosion')
 }
-const cardBlock=(s,n)=>n+count(pp(s),'dex')+(!s.battle.bastioned&&own(s,'keep')?4:0)
+const cardBlock=(s,n)=>n+(s.battle.form==='scale'?2:0)+count(pp(s),'dex')+(!s.battle.bastioned&&own(s,'keep')?4:0)
 const repeatCount=(c,echo,duplicate)=>(echo?2:1)*(c.triplet?2:1)*(duplicate?2:1)
 function focusEnemy(b,target){
   if(typeof target==='number')target=b.enemies?.[target]
@@ -465,20 +480,28 @@ function focusEnemy(b,target){
   }
   return only
 }
-function liveValues(s,c,steps,target,echo){
+function flameAfterPass(s,def,t){
+  if(s.hero!=='dragon'||s.battle.form!=='fire'||def.type!=='attack')return
+  for(const enemy of targeted(def,s.battle)?[t]:alive(s))if(enemy?.hp)add(enemy.status,'burn',1)
+}
+function liveValues(s,c,steps,target,echo,invoice){
   const b=s.battle, passes=repeatCount(c,echo,b.status.duplicate)
   let last=steps.length-1
   while(last>=0&&!measured(steps[last][0]))last--
   if(last<0)return []
   const results=[]
+  // Деньги за попадания по Метке могут оплатить следующую часть той же карты.
+  const markedBill=invoice&&['fireGuns','paidShot','scatterShot'].includes(invoice.k)&&
+    b.enemies?.some(e=>e.hp>0&&e.status.blackMark)
   const measure=(state,e,k,n,i)=>{
+    if(c.age&&i===0)n+=ageBonus(c)
     const value=defenses.has(k)?cardBlock(state,rawDefense(state.battle,k,n)):
       k==='flare'?pp(state).shield?n:0:
       k==='balmHeal'?Math.min(n,count(pp(state),'thorns')):
       strikeValue(state,k,n,e,b.energy,b.plays,c)
     ;(results[i]??=[]).push(value)
   }
-  if(last===0&&(passes===1||steps.length===1&&!defenses.has(steps[0][0])&&!['paidShot','scatterShot','flare','scrapJet','rubySalvo','feverBurst','venomSpine','sting'].includes(steps[0][0]))){
+  if(!markedBill&&last===0&&(passes===1||steps.length===1&&!defenses.has(steps[0][0])&&!['paidShot','scatterShot','flare','scrapJet','rubySalvo','feverBurst','venomSpine','sting','markedShot','paradoxHit','paradoxWave','diveHit','emberHit'].includes(steps[0][0]))){
     measure(s,target,...steps[0],0)
     return results
   }
@@ -495,12 +518,21 @@ function liveValues(s,c,steps,target,echo){
   effects=[]
   try{
     for(let pass=0;pass<passes;pass++){
+      if(pass){fifth.paradox(copy);if(c.id==='dejaVu')fifth.paradox(copy)}
       for(const [i,[k,n]] of steps.entries()){
         if(measured(k))measure(copy,enemy,k,n,i)
-        if(pass===passes-1&&i===last)return results
+        if(!markedBill&&pass===passes-1&&i===last)return results
         if(!ENEMIES[enemy.id]&&strikes.has(k)&&!areaStrike(k)&&k!=='paidShot')continue
-        apply(copy,k,n,enemy,b.energy)
+        apply(copy,k,n+(c.age&&measured(k)?ageBonus(c):0),enemy,b.energy)
       }
+      flameAfterPass(copy,CARDS[c.id],enemy)
+    }
+    if(markedBill){
+      const paid=copy.battle
+      invoice.cost=(paid.spentDoubloons||0)-(b.spentDoubloons||0)
+      invoice.shots=(paid.salvos||0)-(b.salvos||0)
+      invoice.bounty=(paid.earnedDoubloons||0)-(b.earnedDoubloons||0)
+      invoice.block=paid.block-b.block
     }
   }finally{effects=journal}
   return results
@@ -533,7 +565,7 @@ export function cardInfo(c,s,targetEnemy){
   const invoice=b&&s.hero==='pirate'?quote(s,c,steps,repeatCount(c,echo,b.status.duplicate)):null
   const repeat=b&&c.id==='dejaVu'&&b.previous
   if(repeat)steps.push(...ops(repeat,s))
-  const values=b?liveValues(s,c,repeat?steps.slice(1):steps,enemy,echo):[]
+  const values=b?liveValues(s,c,repeat?steps.slice(1):steps,enemy,echo,invoice):[]
   if(repeat)values.unshift(null)
   const brief=buildEffects[c.id]?.brief
   const colored=(v,base=0)=>({text:String(v),change:Math.sign(v-base)})
@@ -623,6 +655,7 @@ export function cardInfo(c,s,targetEnemy){
     if(k==='pair'||k==='twinHooks')append(' × 2')
     if(k==='flurry')append(' × 3')
     append(defenses.has(k)?' Блока':k==='balmHeal'?' ХП':' урона')
+    if(k==='markedShot')append(enemy?.status.blackMark?(enemy.hp*2<=enemy.maxHp?' (×3 по Метке)':' (×2 по Метке)'):' (×2 по Метке, ×3 при половине ХП или меньше)')
     if(k==='fortune')append('. Скидка на 1 за каждые две карты ★ в колоде и за каждый Триплет в этом бою')
     if(k==='prospect')append(' с учётом других карт ★ в руке и Триплетов в этом бою')
     if(k==='goldRain')append(' с учётом карт ★ и Триплетов')
@@ -634,8 +667,13 @@ export function cardInfo(c,s,targetEnemy){
     if(['sting','venomSpine'].includes(k)&&!enemy)append(' без учёта Яда цели')
     if(k==='feverBurst'&&!enemy)append(' без эффектов цели')
     if(k==='thornLash'){
-      append('. Шипы наносят ещё ');append(String(count(b.status,'thorns')),Math.sign(count(b.status,'thorns')))
-      if(s.hp*2<=s.maxHp)append(' × 2')
+      const spikes=count(b.status,'thorns'), rust=enemy?.status.corrosion||0
+      append('. Шипы наносят ещё ');append(String(spikes?spikes+rust:0),Math.sign(spikes))
+      if(s.hp*2<=s.maxHp){
+        if(spikes&&b.status.acidBristle&&enemy&&!enemy.status.evade&&rust<8){
+          append(' → ');append(String(spikes+Math.min(8,rust+b.status.acidBristle)),1)
+        }else append(' × 2')
+      }
       append(' урона')
     }
     if(k==='vaultRam'){
@@ -654,6 +692,7 @@ export function cardInfo(c,s,targetEnemy){
     const bonus=playBonuses(s,c,cost,b.plays+1)
     const extra=(n,prefix,suffix='')=>{if(n){line(prefix);append(String(n),1);append(suffix)}}
     const bonusDraw=n=>extra(n,'Возьмите ещё ',' '+form(n,'карту','карты','карт'))
+    if(invoice?.bounty)line('За Метку +'+coin(invoice.bounty))
     if(invoice?.cost){
       if(!invoice.market)line('Тратит '+coin(invoice.cost))
       if(invoice.shots){
@@ -704,6 +743,7 @@ export function cardInfo(c,s,targetEnemy){
   if(!c.gold&&['scam','debt'].includes(c.id))line('Если оставить в руке до конца хода, вы потеряете '+(c.id==='scam'?3:2)+' ХП')
   if(c.id==='crownBurden')line('Из колоды не удалить')
   if(!c.gold&&c.id==='frostbite')line('При доборе накладывает на вас Слабость на 1 ход')
+  if(retained(c.id))line(ageText(c.id)+(b?' ('+(c.age||0)+'/3)':''))
   if(def.exhaust||c.temp)line('Сжигание')
   append('.')
   const desc=parts.map(p=>p.text).join('')
@@ -740,7 +780,9 @@ export function cardInfo(c,s,targetEnemy){
     if(c.id==='rainCall')briefParts=[{text:'Гроза бьёт всех на ',change:0},{text:String(steps[0][1]+count(b.status,'storm')),change:b.status.storm?1:0}]
     if(c.id==='dejaVu')briefParts=repeat?[{text:'Повтор «'+CARDS[repeat.id].name+'»',change:0}]:[{text:'Нет повтора. +1 карта',change:0}]
   }
-  if(b&&def.hero==='pirate')briefParts=pirateBrief(c,b,steps,values,invoice,own(s,'redSash'))
+  if(b&&fifthBuilds[def.build])briefParts=fifthBrief(c.id,steps,values)
+  else if(b&&def.hero==='dragon')briefParts=dragonBrief(c,b,steps,values)
+  else if(b&&def.hero==='pirate')briefParts=pirateBrief(c,b,steps,values,invoice,own(s,'redSash'))
   else if(b&&!brief&&(desc.length>30||c.triplet))briefParts=handBrief(c,b,steps,values,s.hero)
   return {...def,briefParts,gold:!!c.gold,triplet:!!c.triplet,cost,baseCost:costOf(c),target,spirit:needsSpirit(def),desc,description:desc,parts}
 }
@@ -826,8 +868,10 @@ function block(s,n,dex=false){
 function damage(base,from,to){
   return Math.max(0,Math.floor((base+count(from,'str'))*(from.weak ? 0.75:1)*(to.vuln?1.5:1)))
 }
+const dragon=dragonRules({fx,add,block,draw,trigger,hit,aoe,alive})
 const pirate=pirateRules({fx,add,dec,block,draw,give,trigger,aoe,log,shuffle,cycleRand})
 const pack=packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices})
+const fifth=fifthRules({add,dec,trigger,draw,block,fx,aoe,give,hit,log,bad,markCard,burn,melt,alive,pack,pirate})
 // Для прогноза сохраняем причину прямой потери ХП. Удары проходят обычную защиту.
 function hurt(s,n,direct=''){
   const b=s.battle
@@ -887,6 +931,7 @@ function bossChange(s,e){
     fx('curse',b.enemies.indexOf(e),1,'scam').pile='draw'
     log(s,'Крупье замешал сброс и «Скам» в колоду')
   }
+  if(def.phaseTraits)Object.assign(e.status,def.phaseTraits)
   if(e.id==='queenBee')add(e.status,'shield',1)
   if(e.id==='winterStag')add(e.status,'ritual',2)
   if(e.id==='conductor')e.status.magnetism=chargeLimit(def,e)
@@ -903,6 +948,11 @@ function bossChange(s,e){
 }
 function hit(s,e,n,kind='damage'){
   if(!e||!e.hp||n<=0)return
+  if(kind==='salvo'){
+    if(e.status.blackMark)fifth.bounty(s)
+    kind='damage'
+  }
+  if(kind==='thorns')n+=count(e.status,'corrosion')
   const i=s.battle.enemies.indexOf(e)
   if(e.id==='archon'&&kind==='lightning'&&e.block){
     fx('block',i,-e.block).block=0
@@ -924,7 +974,10 @@ function hit(s,e,n,kind='damage'){
   }
   const impact=fx(kind==='thorns'?'damage':kind,i,n)
   impact.hp=e.hp
-  if(kind==='thorns')impact.thorns=true
+  if(kind==='thorns'){
+    impact.thorns=true
+    if(pp(s).acidBristle)fifth.corrode(s,e,pp(s).acidBristle)
+  }
   if(revived){impact.hp=0;fx('heal',i,e.hp).hp=e.hp}
   if(!e.hp){
     s.stats.kills++
@@ -994,12 +1047,23 @@ function seq(e){
 }
 // Вторая часть приёма идёт за основным действием, не сдвигая таймер залпа или побега.
 const bossTricks={
+  cooper:['Дубовый обруч','block',7],ledger:['Скрытый сбор','weak',1],
+  loom:['Запасная нить','str',1],crucible:['Едкий пар','poison',2],
+  falconer:['Когти сокола','vuln',1],glassQueen:['Ледяное стекло','block',15],
   dealer:['Двойная ставка','block',8],smelter:['Подача угля','str',1],bellringer:['Морозный гул','weak',1],
   keeperVoid:['Просроченный заказ','weak',1],queenBee:['Янтарные соты','block',7],
   corsair:['Дымовая завеса','vuln',1],baron:['Запасная обшивка','block',12],
   conductor:['Скачок напряжения','str',1],midnight:['Сонный бой часов','weak',1],
   lich:['Холод могилы','weak',1],oracle:['Печать Инея','block',16],
   winterStag:['Дикий рёв','vuln',1],archon:['Сбой вероятности','poison',2]
+}
+// Журнал и Словарь читают полную подпись. Плашка берёт основной приём
+// и его эффекты раздельно, без разбора текста и повторного расчёта чисел.
+function intentEffect(plan,effect,value,label){
+  plan.primaryLabel??=plan.label
+  plan.extras??=[]
+  plan.extras.push({effect,value,label})
+  plan.label+=' · '+label
 }
 function extraIntent(s,e,plan){
   if(plan.type==='dead'||plan.type==='escape')return plan
@@ -1013,27 +1077,27 @@ function extraIntent(s,e,plan){
   const [name,status,base]=trick
   const value=e.phase===2?Math.ceil(base*1.5):base
   const againstHero=['weak','vuln','poison'].includes(status)
-  const compact={block:'Бл',weak:'Сл',vuln:'Уяз',str:'Сил',poison:'Яд'}[status]
   const title=status==='block'?'Блок':STATUS[status].name
   plan.rider={name,status,value,againstHero}
-  plan.label+=' · '+compact+' '+value
-  plan.desc+=' Затем «'+name+'» — '+title+' '+value+(againstHero?' на героя.':' для себя.')
+  intentEffect(plan,status,value,title+' '+value)
+  plan.desc+=' Затем враг применит «'+name+'» и '+(againstHero?'наложит на вас':'получит')+' '+(status==='str'?'Силу':title)+' ('+value+').'
   return plan
 }
 export function intent(s,e,afterPoison=false){
   if(typeof e==='number')e=s.battle.enemies[e]
-  const poisoned=e.hp-count(e.status,'poison')
+  const poisoned=e.hp-poisonTick(e.status)
   if(!afterPoison&&poisoned*2<=e.maxHp&&e.phase===1&&ENEMIES[e.id].second){
-    const status={...e.status}
+    const status={...e.status,...ENEMIES[e.id].phaseTraits}
     if(['baron','lich','archon','winterStag'].includes(e.id))add(status,'ritual',e.id==='lich'?3:2)
     if(risen(s,4))add(status,'str',1)
     e={...e,phase:2,step:0,status}
   }
   const plan=baseIntent(s,e)
+  if(plan.steal)intentEffect(plan,'gold',plan.steal,'Кража '+plan.steal+' '+form(plan.steal,'монеты','монет','монет'))
   if(e.id==='bellringer'&&e.phase===2&&ringing(s.battle)&&e.hp){
     plan.bellShield=1
-    plan.label=plan.label.replace(' × ','×')+' · Щит+1'
-    plan.desc+=' Звонарь получит щит, если за этот ход не сыграны и атака, и навык.'
+    intentEffect(plan,'shield',plan.bellShield,STATUS.shield.name+' '+plan.bellShield)
+    plan.desc+=' После действия Звонарь получит Божественный щит. Сыграйте в этом ходу и Атаку, и Навык, чтобы помешать ему.'
   }
   return risen(s,4)?extraIntent(s,e,plan):plan
 }
@@ -1070,12 +1134,14 @@ function baseIntent(s,e){
     // В старых сохранённых боях без attackLimit намерение остаётся прежним.
     const mod=tactic(s,e,key)
     const raw=damage(mod?Math.max(0,base+mod[0]):base,atStart,pp(s))
-    const n=e.attackLimit?Math.min(raw,Math.floor(e.attackLimit/swings)):raw
+    const limited=e.attackLimit?Math.min(raw,Math.floor(e.attackLimit/swings)):raw
+    const n=st.blackMark?Math.max(0,limited-2):limited
     const text=swings>1?n+' × '+swings:String(n)
     const steal=key==='t'?Math.min(s.gold,ENEMIES[e.id].steal):0
-    const label=key==='q'?'Залп '+text:steal?text+' · −'+steal+' мон.':text
-    const detail=steal?' Если удар снимет здоровье, заберёт '+steal+' монет.':''
-    return {...p,type:'attack',damage:n,hits:swings,steal,label,desc:'Атака на '+text+' ('+n*swings+' до блока). Сила, Ритуал, Слабость и Уязвимость уже учтены.'+detail+(mod?' '+mod[1]:'')}
+    const label=key==='q'?'Залп '+text:text
+    const detail=steal?' Если удар отнимет ХП, враг украдёт '+steal+' '+form(steal,'монету','монеты','монет')+'.':''
+    const attack=swings===1?'Удар на '+n:'Серия '+text+' — всего '+n*swings
+    return {...p,type:'attack',damage:n,hits:swings,steal,label,desc:attack+' урона до Блока. Усиления и ослабления учтены.'+detail+(mod?' '+mod[1]:'')}
   }
   if(key==='b'){
     const block=v+(s.battle.attacks===0?count(st,'bark'):0)
@@ -1161,7 +1227,7 @@ function launch(s,type,n=1){
   if(n>0)fx('drone','hero',0,type)
   const fleet=s.battle.drones??=[]
   for(let i=0;i<n;i++){
-    if(fleet.length===5)pulseDrone(s,fleet.shift())
+    if(fleet.length===5){pulseDrone(s,fleet.shift());fifth.wave(s)}
     fleet.push({type,power:type==='energy'?1:Math.min(12,3+count(pp(s),'overheat'))})
   }
 }
@@ -1183,7 +1249,9 @@ function magnet(s,n){
 }
 function initEquipment(s){
   const b=s.battle,p=b.status
+  if(s.hero==='dragon')dragon.init(s)
   if(s.hero==='mech')b.drones=[]
+  fifth.init(s,s.hero==='keeper'&&s.deck.some(c=>CARDS[c.id]?.build==='regulars'))
   if(s.hero==='pack')pack.init(s)
   if(s.hero==='pirate')pirate.init(s)
   if(trigger(s,'reactor'))launch(s,'attack')
@@ -1248,6 +1316,7 @@ function startTurn(s){
   b.responding=b.magnetized=b.bastioned=b.ignited=false
   b.zero=0;b.spent=0
   b.plays=b.attacks=b.skills=b.talents=b.golden=0
+  delete b.openingType
   for(const e of b.enemies)if(e.status.pressDie)delete e.status.pressDie
   b.discount=own(s,'ratchet')
   if(b.turn>1){
@@ -1340,7 +1409,8 @@ function endTurn(s){
   for(const c of b.hand){
     if(!c.gold&&(c.id==='debt'||c.id==='scam'))hurt(s,c.id==='debt'?2:3,c.id)
   }
-  b.discard.push(...b.hand);b.hand=[]
+  if(s.hero==='dragon')dragon.keep(s)
+  else {b.discard.push(...b.hand);b.hand=[]}
   if(p.bleed){hurt(s,p.bleed,'bleed');dec(p,'bleed')}
   if(!s.hp)return
   b.responding=true
@@ -1369,7 +1439,7 @@ function endTurn(s){
       const turn=fx('enemy',b.enemies.indexOf(e),0,e.id)
       const st=e.status
       e.block=0
-      if(st.poison){hit(s,e,st.poison,'poison');if(!trigger(s,'evergreen'))dec(st,'poison',risen(s,7)?3:1)}
+      if(st.poison){hit(s,e,poisonTick(st),'poison');if(!trigger(s,'evergreen'))dec(st,'poison',risen(s,7)?3:1)}
       if(!e.hp)continue
       const plan=turn.plan=intent(s,e,true)
       if(st.ritual)add(st,'str',st.ritual)
@@ -1544,6 +1614,7 @@ function resolveTimers(s){
 function melt(s){
   const b=s.battle,p=b.status
   if(!b.drones?.shift())return
+  fifth.wave(s)
   add(p,'overheat',1+count(p,'redTurbine'))
   if(trigger(s,'slagTongs')){add(p,'overheat',1);block(s,3)}
   if(p.redTurbine)sortie(s)
@@ -1610,7 +1681,11 @@ function apply(s,k,n,t,before,spirit,choice){
   const b=s.battle, p=b.status
   if(!b.pack&&(packText(k,n)!==undefined||CARDS[k]?.hero==='pack'))pack.init(s)
   if(strikes.has(k)){
-    const strike=e=>hit(s,e,strikeValue(s,k,n,e,before,b.plays-1))
+    let bounties=0
+    const strike=e=>{
+      if(e?.hp&&e.status.blackMark)bounties++
+      hit(s,e,strikeValue(s,k,n,e,before,b.plays-1))
+    }
     if(areaStrike(k))for(const e of alive(s))strike(e)
     else{
       strike(t)
@@ -1618,6 +1693,8 @@ function apply(s,k,n,t,before,spirit,choice){
       if(k==='flurry'){strike(t);strike(t)}
     }
     if(k==='paidShot'||k==='scatterShot')pirate.spend(s,k,n)
+    // Сначала оплачиваем сам выстрел. Премия за попадание пойдёт на следующий.
+    while(bounties-->0)fifth.bounty(s)
     afterStrike(s,k,t)
     return
   }
@@ -1642,6 +1719,7 @@ function apply(s,k,n,t,before,spirit,choice){
     case 'dejaVu':
       if(b.previous&&b.previous.id!=='dejaVu'){
         for(const [key,x] of ops(b.previous,s))apply(s,key,x,t,before,spirit,choice)
+        fifth.paradox(s)
       }else draw(s,1)
       break
     case 'circuitRun':closeCircuit(s,n);break
@@ -1669,7 +1747,9 @@ function apply(s,k,n,t,before,spirit,choice){
     case 'clean':for(const key of ['poison','weak','vuln','bleed'])if(n&&p[key]){delete p[key];n--}break
     case 'copy':{
       const eligible=b.hand.filter(c=>!c.temp)
-      for(let i=0;i<n&&eligible.length;i++)give(s,{...pick(eligible,cycleRand(s)),temp:true})
+      for(let i=0;i<n&&eligible.length;i++){
+        give(s,{...pick(eligible,cycleRand(s)),temp:true});fifth.paradox(s)
+      }
       break
     }
     case 'polish':for(const c of b.hand)if(!c.gold&&n){c.gold=true;n--}break
@@ -1677,7 +1757,7 @@ function apply(s,k,n,t,before,spirit,choice){
     case 'sift':purgeHand(s,n);break
     case 'salvage':salvage(s,n);break
     case 'outbreak':
-      while(n-->0)for(const e of alive(s))if(e.status.poison)hit(s,e,e.status.poison,'poison')
+      while(n-->0)for(const e of alive(s))if(e.status.poison)hit(s,e,poisonTick(e.status),'poison')
       break
     case 'crystal':add(p,'enrich',1+count(p,'enrich'));break
     case 'price':hurt(s,Math.min(s.hp-1,n),'price');break
@@ -1707,6 +1787,8 @@ function apply(s,k,n,t,before,spirit,choice){
     case 'weak':case 'vuln':debuff(t.status,k,n);break
     case 'shield':add(p,k,n);fx('divine','hero',n);break
     default:
+      if(dragon.apply(s,k,n,t))return
+      if(fifth.apply(s,k,n,t))return
       if(pirate.apply(s,k,n,t))return
       if(b.pack&&pack.apply(s,k,n,spirit))return
       need(STATUS[k]);add(p,k,n)
@@ -1715,6 +1797,7 @@ function apply(s,k,n,t,before,spirit,choice){
 function afterHeroCard(s,type,cost){
   if(!(s.version>=3))return
   const b=s.battle
+  if(b.plays===1)b.openingType=type
   for(const [i,e] of b.enemies.entries()){
     if(!e.hp)continue
     const def=ENEMIES[e.id],st=e.status
@@ -1804,9 +1887,12 @@ function play(s,index,target,slot=0,choice){
   if(p.duplicate)dec(p,'duplicate')
   const bonus=playBonuses(s,c,cost,b.plays)
   for(let turn=0;turn<passes;turn++){
-    for(const [k,n] of ops(c,s))apply(s,k,n,t,before,spirit,chosen)
+    if(turn)fifth.paradox(s)
+    for(const [k,n] of ops(c,s))apply(s,k,n+(c.age&&measured(k)?ageBonus(c):0),t,before,spirit,chosen)
+    flameAfterPass(s,def,t)
   }
-  if(def.id!=='dejaVu'&&['attack','skill'].includes(def.type))b.previous=fresh(c.id,c.gold)
+  if(c.age)delete c.age
+  if(def.id!=='dejaVu'&&def.id!=='mirrorPage'&&['attack','skill'].includes(def.type))b.previous=fresh(c.id,c.gold)
   if(s.hero==='chrono')c.playedFree=cost===0
   if(cost===0)b.zero=(b.zero||0)+1
   if(bonus.lightning)aoe(s,bonus.lightning,'lightning')
@@ -1831,7 +1917,11 @@ function play(s,index,target,slot=0,choice){
   if(def.type==='power'&&!c.temp)b.powers.push(c)
   else if(c.temp||def.exhaust)burn(s,c)
   else b.discard.push(c)
-  if(s.hero==='keeper'&&!c.temp&&!bad(c.id))markCard(s,c.id,c.gold?2:1)
+  if(s.hero==='keeper'){
+    if(!c.temp&&!bad(c.id))markCard(s,c.id,c.gold?2:1)
+    if(def.build==='regulars')b.orderBook=true
+    fifth.order(s)
+  }
   if(s.hero==='chrono')closeCircuit(s,1)
   if(s.hero==='alchemist'){
     if(c.id==='gem')gemBonus(s)
@@ -1867,6 +1957,7 @@ function potion(s,index,target,choice){
   s.potions.splice(index,1)
   log(s,POTIONS[id].name)
   switch(id){
+    case 'fireTea':case 'nestMilk':case 'echoWine':case 'sunFlask':dragon.drink(s,id);break
     case 'seaRum':case 'blackPowder':case 'liquidGold':pirate.drink(s,id);break
     case 'fire':hit(s,t,25);break
     case 'frost':block(s,18);break

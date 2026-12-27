@@ -1,3 +1,4 @@
+import {poisonTick} from './fifth.mjs'
 import {act,cardInfo,canPlay,POTIONS,ENEMIES,intent,canTarget} from './engine.mjs'
 
 const copyRun=s=>typeof structuredClone==='function'?structuredClone(s):JSON.parse(JSON.stringify(s))
@@ -58,11 +59,16 @@ export function defenseForecast(s){
  return result
 }
 
-// Иконка, текст в подсказке и словарь показывают одно и то же намерение.
+// Дополнительные значки относятся только к действию, которое состоится.
+// При пропуске или смертельном Яде заменяем весь план, включая кражу и щиты.
+function shownPlan(plan,symbol){
+ const main=plan.primaryLabel??plan.label
+ return {...plan,symbol,mainLabel:plan.extras?main.replace(' × ','×'):main,extras:plan.extras??[]}
+}
 export function planFor(s,e){
- if(s.battle.skip)return {type:'skip',label:'Пропуск',symbol:'clock',desc:'Враги пропустят ход. Их яд пока не сработает.'}
- if(e.status.poison>=e.hp&&!e.status.revive&&!(e.phase===1&&ENEMIES[e.id].second))
-  return {type:'poison',label:'Смерть от яда',symbol:'poison',desc:'Яд пройдёт сквозь блок и убьёт врага до действия.'}
+ if(s.battle.skip)return shownPlan({type:'skip',label:'Пропуск',desc:'Враги пропустят ход. Их яд пока не сработает.'},'clock')
+ if(poisonTick(e.status)>=e.hp&&!e.status.revive&&!(e.phase===1&&ENEMIES[e.id].second))
+  return shownPlan({type:'poison',label:'Смерть от яда',desc:'Яд пройдёт сквозь блок и убьёт врага до действия.'},'poison')
  const plan=intent(s,e)
  const st=e.status
  if(st.wager)plan.desc+=' Карта за 2 или больше энергии даст противнику '+st.wager+' блока.'
@@ -70,5 +76,5 @@ export function planFor(s,e){
  if(st.storedHeat)plan.desc+=' Заряд пресса сейчас '+st.storedHeat+'.'
  if(st.shortFuse&&st.timer>1)plan.desc+=' До залпа осталось действий с учётом этого — '+st.timer+'.'
  const symbol=plan.status||({attack:'sword',block:'block',curse:'skull',escape:'gold',aid:plan.gift==='shield'?'shield':plan.gift==='heal'?'hp':'sword'})[plan.type]||'up'
- return {...plan,symbol}
+ return shownPlan(plan,symbol)
 }

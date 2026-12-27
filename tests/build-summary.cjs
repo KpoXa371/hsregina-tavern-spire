@@ -48,7 +48,7 @@ module.exports=async function checkBuildSummary(open,snap){
   await sheet.locator('[data-a^="eventCard:"]').first().tap()
   await p.waitForSelector('.sheet [data-a^="previewBuild:"]')
   assert.equal(await sheet.locator('h2').textContent(),'Достроить крыло')
-  assert.equal(await rows.count(),4)
+  assert.equal(await rows.count(),5)
  }
  const preview=async key=>{
   await tap('previewBuild:'+key)
@@ -134,7 +134,7 @@ module.exports=async function checkBuildSummary(open,snap){
   await openPicker()
   assert.match(await sheet.textContent(),/Сборка ещё формируется/i)
   assert.equal(await rows.locator('.build-match').count(),0)
-  assert.equal(await rows.locator('.build-tally').count(),4)
+  assert.equal(await rows.locator('.build-tally').count(),5)
   await snap('v424-forming',p)
  }finally{
   await p.close()

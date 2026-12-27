@@ -4,7 +4,7 @@ import {createRun,makeMap,act,bossFor,canTarget,targetIndices,ENEMIES,intent} fr
 import {bossPools,newcomers,enemyStatuses} from '../docs/js/foes.mjs'
 import {terms,battleTerms,statusValue,enemyStatusHint} from '../docs/js/glossary.mjs'
 import {forecast,planFor} from '../docs/js/forecast.mjs'
-import {heroArt,enemyArt} from '../docs/js/art.mjs'
+import {heroArt,enemyArt,icon} from '../docs/js/art.mjs'
 
 const run=seed=>createRun({runId:'tactics',seed,date:'2026-03-20',hero:'keeper'})
 function room(seed,chapter,type){
@@ -180,17 +180,147 @@ test('Божественный щит и счётчики брони актив�
  }
 })
 
+const additions=[
+ ['vatGuard','yeastMouse','barleyMoth','cupMimic','cloveCrow','taxFerret','sodaGiant','cooper','ledger'],
+ ['riveter','windKey','steamCrab','wireAsp','opticDrone','ironHarp','slagOwl','loom','crucible'],
+ ['iceSquire','lampKeeper','iceStoat','snowglass','mistHare','throneLynx','lensKnight','falconer','glassQueen']
+]
+
+test('В каждом акте появились дуэт, три одиночных врага, две элиты и два босса с неповторяющимися силуэтами',()=>{
+ const portraits=new Set()
+ const signs=['leadAttack','reserveTax','leadSkill','ventSteam','diveHunt','shardStorm','str','star'].map(icon)
+ assert.equal(new Set(signs).size,signs.length)
+ for(const [a,ids] of additions.entries()){
+  for(const [i,id] of ids.entries()){
+   const def=ENEMIES[id]
+   assert.equal(def.act,a+1)
+   assert.equal(def.type,i<5?'fight':i<7?'elite':'boss')
+   assert.equal(!!def.second,i>=7)
+   const portrait=enemyArt(id).replaceAll(/av\d+-/g,'')
+   assert(!portraits.has(portrait),id)
+   assert.doesNotMatch(portrait,/NaN|undefined/)
+   portraits.add(portrait)
+   const s=find(id)
+   const st=s.battle.enemies.find(v=>v.id===id).status
+   for(const k of Object.keys(st)){
+    assert(terms[k]?.desc&&terms[k].example&&terms[k].icon,id+' '+k)
+   }
+  }
+  const s=find(ids[1]),[guard,ally]=s.battle.enemies
+  assert.deepEqual([guard.id,ally.id],ids.slice(0,2))
+  assert.deepEqual(targetIndices(s),[0])
+  assert.equal(planFor(s,ally).ally,0)
+  guard.hp=0
+  assert.deepEqual(targetIndices(s),[1])
+  assert.equal(planFor(s,ally).ally,1)
+ }
+})
+test('Каждый из шести боссов меняет фазу на половине здоровья. Прогноз по Яду показывает новую серию и приём Возвышения IV',()=>{
+ for(const id of additions.flatMap(row=>row.slice(-2))){
+  const s=find(id),e=s.battle.enemies[0],def=ENEMIES[id]
+  e.scale=1;e.attackLimit=999
+  e.hp=201;e.maxHp=400
+  e.step=1
+  s.hp=s.maxHp=600
+  s.ascension=4
+  assert.equal(e.phase,1)
+  e.status.poison=1
+  const projected=planFor(s,e)
+  assert.equal(e.phase,1)
+  assert(projected.rider,id)
+  assert.equal(projected.extras[0].effect,projected.rider.status)
+  const turn=pass(s).find(f=>f.type==='enemy')
+  assert.equal(e.phase,2)
+  assert.equal(e.step,1)
+  assert.equal(e.hp,200)
+  assert.equal(turn.plan.damage,projected.damage,id)
+  assert.equal(turn.plan.hits,projected.hits,id)
+  assert.deepEqual(turn.plan.extras,projected.extras,id)
+  const [key,val]=Object.entries(def.phaseTraits)[0]
+  assert.equal(e.status[key],val,id)
+  assert.notDeepEqual(def.seq,def.second)
+ }
+})
+test('Контригра снижает реальный урон каждого усиленного приёма даже при лимите серии',()=>{
+ for(const id of additions.flatMap(row=>row.slice(-2))){
+  const s=find(id),b=s.battle,e=b.enemies[0],def=ENEMIES[id]
+  for(const [phase,seq] of [[1,def.seq],[2,def.second]]){
+   e.phase=phase
+   if(phase===2)Object.assign(e.status,def.phaseTraits)
+   for(const [step,code] of seq.entries()){
+    if(!/^[aq]/.test(code)||id==='crucible'&&code[0]!=='q')continue
+    e.step=step
+    Object.assign(b,{plays:id==='crucible'?0:4,attacks:0,energy:0,openingType:'power'})
+    const danger=planFor(s,e)
+    Object.assign(b,{plays:2,attacks:1,energy:1,openingType:id==='loom'?'skill':'attack'})
+    const countered=planFor(s,e)
+    assert(countered.damage<danger.damage,id+' · '+phase+' · '+code)
+   }
+  }
+ }
+})
+test('Первая карта определяет размах и нить. Зелье не считается, в следующем ходу можно сменить тактику',()=>{
+ for(const [id,first,other,k] of [['cooper','strike','guard','leadAttack'],['loom','guard','strike','leadSkill']]){
+  const s=find(id),e=s.battle.enemies[0]
+  e.scale=1
+  s.potions=['fire']
+  const high=intent(s,e).damage
+  act(s,{type:'potion',index:0,target:0})
+  assert.equal(intent(s,e).damage,high)
+  const wrong=structuredClone(s)
+  card(wrong,other);card(wrong,first)
+  assert.equal(intent(wrong,0).damage,high)
+  card(s,first);card(s,other)
+  assert.equal(intent(s,0).damage,high-e.status[k])
+  pass(s)
+  assert.equal(s.battle.openingType,undefined)
+  e.step=0
+  assert.equal(intent(s,e).damage,high)
+ }
+})
+test('Порог энергии, охота, осколки и пар сразу меняют замах, урон после «Конца хода» совпадает',()=>{
+ for(const id of ['ledger','crucible','falconer','glassQueen']){
+  const s=find(id),b=s.battle,e=b.enemies[0]
+  Object.assign(e,{scale:1,attackLimit:99,hp:500,maxHp:500})
+  s.hp=s.maxHp=600
+  if(id==='crucible')e.step=3
+  const initial=planFor(s,e).damage
+  if(id==='ledger'){
+   b.energy=0
+   assert.equal(intent(s,e).damage,initial+5)
+   b.energy=1
+   assert.equal(intent(s,e).damage,initial)
+  }
+  if(id==='crucible'){
+   card(s,'strike');assert.equal(intent(s,e).damage,initial-10)
+   card(s,'guard');card(s,'strike');assert.equal(intent(s,e).damage,initial-20)
+  }
+  if(id==='falconer'){
+   card(s,'guard');assert.equal(intent(s,e).damage,initial)
+   card(s,'strike');assert.equal(intent(s,e).damage,initial-6)
+  }
+  if(id==='glassQueen'){
+   for(let i=1;i<=5;i++){
+    card(s,'guard')
+    assert.equal(intent(s,e).damage,initial+5*Math.max(0,Math.min(2,i-2)))
+   }
+  }
+  const plan=planFor(s,e)
+  assert.equal(pass(s).find(v=>v.type==='enemy').plan.damage,plan.damage,id)
+ }
+})
+
 const districts=[
  ['corkKnight','flagTotem','bottleImp','fuseGoblin','tavernBailiff','cellarOgre','dealer'],
  ['slagHound','coilPilot','reagentGolem','sparkLeech','manaDiver','rackWarden','smelter'],
  ['iceHerald','frostMage','bellBat','sleetCat','winterDame','avalanche','bellringer']
 ]
-test('В каждом акте четыре босса и новые тактические пары. Старая вершина остаётся на карте',()=>{
- assert.equal(Object.keys(ENEMIES).length,73)
- assert.equal(Object.values(ENEMIES).filter(e=>e.type==='boss').length,13)
+test('В каждом акте шесть боссов и новые тактические пары. Старая вершина остаётся на карте',()=>{
+ assert.equal(Object.keys(ENEMIES).length,100)
+ assert.equal(Object.values(ENEMIES).filter(e=>e.type==='boss').length,19)
  for(const [actIx,row] of districts.entries()){
   const chapter=actIx+1
-  assert.equal(bossPools[chapter].length,4)
+  assert.equal(bossPools[chapter].length,6)
   for(const [i,id] of row.entries()){
    assert.equal(ENEMIES[id].act,chapter)
    assert.equal(ENEMIES[id].type,i<4?'fight':i<6?'elite':'boss')

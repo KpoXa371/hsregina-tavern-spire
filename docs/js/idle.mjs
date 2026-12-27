@@ -1,6 +1,6 @@
 import {planFor} from './forecast.mjs'
 
-const floating=new Set(['drone','wisp','ghost','lich','raven','icicle','dragon','witch','beetle','imp','saw','magnet','midnight','queenBee','oracle','archon','keeperVoid'])
+const floating=new Set(['barleyMoth','cloveCrow','opticDrone','slagOwl','snowglass','bellBat','drone','wisp','ghost','lich','raven','icicle','dragon','witch','beetle','imp','saw','magnet','midnight','queenBee','oracle','archon','keeperVoid'])
 const palette=['#ffaf59','#ffae52','#f8be74','#9edfff','#db91ff']
 const tau=2*Math.PI
 // Подложка живёт независимо от кадров ударов, раздачи и жестов.

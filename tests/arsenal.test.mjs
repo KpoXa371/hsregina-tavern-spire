@@ -26,8 +26,8 @@ const foe=s=>s.battle.enemies[0]
 const end=s=>act(s,{type:'end'})
 
 test('У каждого архетипа есть свои карты. Все новые версии ★ меняют эффект или цену и разыгрываются',()=>{
-  assert.equal(Object.keys(builds).length,24)
-  assert(Object.keys(CARDS).length>=130)
+  assert.equal(Object.keys(builds).length,35)
+  assert(Object.keys(CARDS).length>=336)
   assert(Object.values(arsenal).filter(c=>c.hero==='mech').length>=24)
   for(const key of Object.keys(builds))assert(Object.values(arsenal).filter(c=>c.build===key).length>=4,key)
   for(const c of Object.values(arsenal)){
@@ -212,7 +212,7 @@ test('Все типы дронов усиливаются Магнетизмом
 })
 
 test('Все новые пассивные предметы действительно срабатывают, отражаются в ленте боя и доступны подходящим героям',()=>{
-  assert(Object.keys(RELICS).length>=75)
+  assert(Object.keys(RELICS).length>=119)
   const ids=Object.keys(equipment),seen=new Set()
   for(const id of ids){
     const relic=RELICS[id]
@@ -223,6 +223,12 @@ test('Все новые пассивные предметы действител
     b.draw.push(drawCard('scam'))
     b.energy=20
     if(s.hero==='pack')observe(cast(s,'ghostWolf'))
+    if(id==='boneChime')observe(cast(s,'feastSpirit'))
+    if(s.hero==='dragon'){
+      observe(cast(s,'drakeCall'))
+      observe(cast(s,'auroraWing'))
+      b.hand.push({...drawCard('nestEgg'),uid:b.nextUid++})
+    }
     if(s.hero==='pirate')for(const card of ['prizeRaid','pocketMarket','roundShot','powderKeg'])observe(cast(s,card))
     if(id==='sunFur'){observe(cast(s,'rebirth'));observe(cast(s,'feastSpirit'))}
     if(id==='thornHeart')s.hp=Math.floor(s.maxHp/2)
@@ -294,6 +300,7 @@ test('Зелья усиливают руку до конца боя, умнож�
 })
 
 import {buildEffects} from '../docs/js/builds.mjs'
+import {fifthBuilds} from '../docs/js/fifth.mjs'
 import {cardOptions} from '../docs/js/engine.mjs'
 import {forecast} from '../docs/js/forecast.mjs'
 import {cardTerms,terms} from '../docs/js/glossary.mjs'
@@ -306,19 +313,24 @@ const deal=(s,...ids)=>{
  return b
 }
 const use=(s,index=0,choice)=>act(s,{type:'play',index,target:0,choice})
-test('Сцены Шпиля и Золотой Флот · 91 карта с артом, словарём и прогнозом обеих версий',()=>{
+test('Все 35 веток · 158 карт с артом, словарём и прогнозом обеих версий',()=>{
  const original=Object.keys(buildEffects).filter(id=>CARDS[id])
- const fleet=Object.values(arsenal).filter(c=>c.hero==='pirate').map(c=>c.id)
+ const cards=Object.values(arsenal)
+ const fleet=cards.filter(c=>c.hero==='pirate'&&!fifthBuilds[c.build]).map(c=>c.id)
+ const extra=cards.filter(c=>fifthBuilds[c.build]).map(c=>c.id)
+ const dragon=cards.filter(c=>c.hero==='dragon').map(c=>c.id)
  assert.equal(original.length,54)
  assert.equal(fleet.length,37)
- const ids=[...original,...fleet]
- assert.equal(new Set(ids).size,91)
- assert.equal(new Set(ids.map(id=>CARDS[id].build)).size,24)
+ assert.equal(extra.length,36)
+ assert.equal(dragon.length,31)
+ const ids=[...original,...fleet,...extra,...dragon]
+ assert.equal(new Set(ids).size,158)
+ assert.deepEqual(new Set(ids.map(id=>CARDS[id].build)),new Set(Object.keys(builds)))
  const art=new Set()
  for(const hero in HEROES){
    const pool=ids.filter(id=>CARDS[id].hero===hero)
    assert(pool.length>=9)
-   assert.equal(new Set(pool.map(id=>CARDS[id].build)).size,4)
+   assert.equal(new Set(pool.map(id=>CARDS[id].build)).size,5)
  }
  for(const id of ids){
    const def=CARDS[id]
@@ -479,7 +491,8 @@ const personal={
  chrono:['stormFork','chainCoil','ashVial'],
  alchemist:['copperStill','viperFang','thornHeart'],
  mech:['slagTongs','weldMask','flywheel'],
- pack:['boneWhistle','greenCollar','sunFur'], pirate:['silverScale','brassFuse','pirateHook']
+ pack:['boneWhistle','greenCollar','sunFur'], pirate:['silverScale','brassFuse','pirateHook'],
+ dragon:['roarPipe','coalTong','goldStraw']
 }
 const flashes=(events,id)=>events.filter(e=>e.type==='relic'&&e.id===id).length
 const flashed=(s,events,id)=>{
@@ -487,6 +500,7 @@ const flashed=(s,events,id)=>{
  assert(s.log.includes('Реликвия · '+RELICS[id].name),id)
 }
 test('У каждого героя ровно три своих обычных реликвии. Чужих предметов, аксессуаров и босс-наград в пуле нет',()=>{
+ assert.deepEqual(Object.keys(personal).sort(),Object.keys(HEROES).sort())
  for(const [hero,ids] of Object.entries(personal)){
   const pool=classLoot({hero})
   assert.deepEqual(pool.filter(id=>RELICS[id].set).sort(),[...ids].sort())

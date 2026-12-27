@@ -34,7 +34,7 @@ module.exports=async function checkDraft(open,snap){
  try{
   // В колоде уже собран Бастион. Сид даёт две карты для победы в первом ходу.
   // Враги, рука, награда и товары генерируются самой игрой.
-  const s=createRun({hero:'keeper',seed:'draft-ui-43',date:'2026-03-19',runId:'draft-ui'})
+  const s=createRun({hero:'keeper',seed:'draft-ui-47',date:'2026-03-19',runId:'draft-ui'})
   s.deck.push(...['capstan','doubleWall','rampart','slam'].map(id=>({id,gold:true})))
   act(s,{type:'node',id:'a1f1x0'})
   await p.evaluate(run=>{

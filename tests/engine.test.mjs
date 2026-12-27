@@ -25,7 +25,7 @@ function withCard(s,c){
 }
 
 test('Все карты и улучшения исполнимы, описания и численные эффекты различаются',()=>{
-  assert.ok(Object.keys(CARDS).length>=133)
+  assert.ok(Object.keys(CARDS).length>=336)
   const rarities=new Set()
   for(const d of Object.values(CARDS)){
     rarities.add(d.rarity)
@@ -120,7 +120,7 @@ test('Срабатывают все реликвии, включая магаз�
   }
   const go=(s)=>check(s,{type:'node',id:available(s)[0].id})
   const ids=Object.keys(RELICS)
-  assert.ok(ids.length>=75)
+  assert.ok(ids.length>=119)
   // Щитовой дрон в полной коллекции всегда выдаёт блок раньше Колокольчика.
   const bells=battle('keeper',{relics:['bell','glassBell']})
   const rat=bells.battle.enemies[0]
@@ -140,7 +140,19 @@ test('Срабатывают все реликвии, включая магаз�
   const pack=run('pack')
   pack.relics=ids.filter(id=>RELICS[id].set==='pack')
   go(pack)
+  pack.battle.hand.unshift(card('feastSpirit',false,pack.battle.nextUid++))
+  check(pack,{type:'play',index:0,spirit:0,target:0})
   check(pack,{type:'end'})
+  const dragon=run('dragon')
+  dragon.relics=ids.filter(id=>RELICS[id].set==='dragon')
+  go(dragon)
+  const nest=dragon.battle
+  Object.assign(nest.enemies[0],{hp:1200,maxHp:1200,status:{}})
+  nest.hand=['drakeCall','auroraWing','nestEgg'].map(id=>card(id,false,nest.nextUid++))
+  check(dragon,{type:'play',index:0,target:0})
+  check(dragon,{type:'play',index:0})
+  check(dragon,{type:'end'})
+  assert.equal(nest.hand[0].age,1)
   // Личные реликвии проверяем в подходящем классе с нужным ресурсом.
   for(const [hero,plays] of Object.entries({
     keeper:['tapUp','strike','strike','strike'],chrono:['sift','tick','chronoStrike'],
@@ -264,7 +276,7 @@ test('Матрица карты, детерминизм суточных наг�
   }
 })
 
-test('Триплет, разряд, самоцветы, магнетизм, перемотка и предел хода',()=>{
+test('Триплет, разряд, самоцветы, магнетизм, Облики, перемотка и предел хода',()=>{
   for(const hero of Object.keys(HEROES)){
     const s=battle(hero),b=s.battle
     for(let i=0;i<3;i++)withCard(s,card('guard',false,120+i))
@@ -293,6 +305,13 @@ test('Триплет, разряд, самоцветы, магнетизм, пе
       assert.equal(b.doubloons,2)
       withCard(s,card('prizeRaid'))
       assert.equal(b.doubloons,5)
+    }else if(hero==='dragon'){
+      assert.equal(b.form,'fire')
+      withCard(s,card('auroraWing'))
+      assert.equal(b.shifts,3)
+      assert.equal(b.form,'scale')
+      assert.equal(b.breathMeter,0)
+      assert.equal(b.status.shield,1)
     }else{
       assert.equal(hero,'mech')
       assert.ok(b.drones.some(d=>d.type==='attack'))
@@ -352,7 +371,9 @@ test('Возвышения и открытие легендарных карт',
     const wins=[]
     for(let ascension=0;ascension<=5;ascension++){
       let total=0
-      for(let i=0;i<80;i++){
+      // Сравниваем крайние ступени на большей парной выборке.
+      const trials=ascension===0||ascension===5?400:80
+      for(let i=0;i<trials;i++){
         const s=run(hero,{seed:'asc-'+i,ascension,unlocks:[hero]})
         assert.ok(!s.deck.some(c=>['debt','crownBurden'].includes(c.id)))
         let actions=0
@@ -365,7 +386,7 @@ test('Возвышения и открытие легендарных карт',
       assert.ok(total>0,hero+' · '+ascension)
       wins.push(total)
     }
-    assert.ok(wins[5]<wins[0])
+    assert.ok(wins[5]<wins[0],`${hero} · 0 и V из 400 походов — ${wins[0]} и ${wins[5]}`)
   }
 })
 
@@ -615,7 +636,7 @@ test('Слои Архонта, молния, смена фазы и помеха
   assert.deepEqual(saved,s)
 })
 
-test('Все шесть героев добираются до истинной победы без правок забега',()=>{
+test('Все семь героев добираются до истинной победы без правок забега',()=>{
   assert.deepEqual(Object.keys(secretSeeds).sort(),Object.keys(HEROES).sort())
   for(const [hero,id] of Object.entries(secretSeeds)){
     const seed=createHash('sha256').update('tavern-test-'+id).digest('hex')

@@ -58,8 +58,8 @@ test('Обычная RPC, проверенная Edge и защита от пе�
  const busy=remote(set,null,async()=>Response.json({code:'PT429'},{status:429}))
  await assert.rejects(busy.submit(player,{}),e=>e.status===429)
 })
-test('Все главы, реплики героев, варианты и три слайда пролога доступны для повторного просмотра',()=>{
- assert.equal(script('prologue','keeper').length,3)
+test('Все главы, реплики героев, варианты и четыре слайда пролога доступны для повторного просмотра',()=>{
+ assert.equal(script('prologue','keeper').length,4)
  for(const key of Object.keys(chapters)){
   const lines=new Set()
   for(const hero of Object.keys(HEROES)){
@@ -132,7 +132,7 @@ test('Сюжетные переходы и победы всеми героям�
  assert(profile.achievements.includes('trio'))
  assert(tale.bosses.length>=4&&tale.bosses.includes('archon'))
  assert.equal(profile.wins,Object.keys(HEROES).length)
- assert.equal(tale.seen.length,1+13*Object.keys(HEROES).length)
+ assert.equal(tale.seen.length,1+16*Object.keys(HEROES).length)
  assert(tale.seen.every(id=>allChapters.includes(id)))
 })
 
@@ -237,14 +237,16 @@ test('В забеге дня обе ветви каждой главы равн�
   assert(!tale.current.prize)
  }
 })
-test('Восемнадцать разных бесед у огня и защита финала до победы над вторым боссом на XV',()=>{
+test('Шестьдесят три разные беседы у огня и защита финала до победы над вторым боссом на XV',()=>{
  const talks=new Set()
  for(const hero of Object.keys(HEROES))for(const part of [1,2,3]){
-  const [m,h]=fireside(hero,part)
-  assert(m.length>12&&h.length>35)
-  talks.add(h)
+  for(const floor of [3,4,5]){
+   const [m,h]=fireside(hero,part,floor)
+   assert(m.length>12&&h.length>35,h)
+   talks.add(h)
+  }
  }
- assert.equal(talks.size,18)
+ assert.equal(talks.size,63)
  const {tale,run}=dialogue('normal',3)
  tale.current=null;tale.encounteredBoss='oracle'
  run.floor=15;run.stats.bosses=3;run.ascension=15
@@ -264,7 +266,7 @@ test('Восемнадцать разных бесед у огня и защит
 
 test('Стая · все реплики, развилки, Летопись и личные заметки егеря',async()=>{
  const {spiritLore,cardLore,relicLore}=await import('../docs/js/lore.mjs')
- assert.equal(script('prologue','pack')[2].title,'Шесть карт на столе')
+ assert.equal(script('prologue','pack')[3].title,'Семь карт на столе')
  const lines=new Set()
  for(const key of Object.keys(chapters)){
   if(key==='prologue')continue
@@ -291,7 +293,7 @@ test('Стая · все реплики, развилки, Летопись и �
    assert.equal(script(key,'pack').at(-1).outcomes[saved],text)
   }
  }
- assert.equal(lines.size,57)
+ assert.equal(lines.size,86)
  assert.deepEqual(Object.keys(spiritLore).sort(),['bear','frog','phoenix','wolf'])
  assert(Object.values(spiritLore).every(text=>text.length>35))
  assert.match(spiritLore.wolf,/Уголёк/)

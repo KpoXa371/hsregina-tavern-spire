@@ -131,7 +131,7 @@ function record(p,run,points){
  const conditions={
    trueEnd:!!run.trueEnding,first:true,elite:t.elites>0,clean:t.perfect>=3,boss:t.bosses>0,
    gold:run.deck.filter(c=>c.gold).length>=5,collector:run.relics.length>=10,daily:run.mode==='daily',
-   win:run.won,trio:winners>=3,squad:winners>=4,fellowship:winners>=5,
+   win:run.won,trio:winners>=3,squad:winners>=4,fellowship:winners>=5,seven:winners>=7,
    summit:run.won&&run.ascension>=5,peak:run.won&&run.mode==='normal'&&run.ascension===15
  }
  const unlocked=Object.keys(conditions).filter(k=>conditions[k]&&!p.achievements.includes(k))

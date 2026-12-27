@@ -20,14 +20,14 @@ function drink(s,id=s.potions[0]){
  assert.equal(s.potions.length,0)
  assert.equal(hp-s.battle.enemies[0].hp,expected[0].damage)
 }
-test('Шесть стартовых бутылок, три редкости каждого класса и уникальные силуэты',()=>{
+test('Семь стартовых бутылок, три редкости каждого класса и уникальные силуэты',()=>{
  const art=new Set()
  for(const hero of heroes){
   const first=HEROES[hero].potion
   for(const a of [0,5,10,15])assert.deepEqual(run(hero,a).potions,[first])
   const allowed=potionPool({hero})
   const own=allowed.map(id=>POTIONS[id]).filter(p=>p.hero!=='all')
-  assert.deepEqual(own.map(p=>p.rarity).sort(),['common','epic','rare'])
+  assert.deepEqual(own.map(p=>p.rarity).sort(),hero==='dragon'?['common','epic','rare','rare']:['common','epic','rare'])
   assert(own.every(p=>p.hero===hero))
   assert.equal(own.find(p=>p.rarity==='common').id,first)
   for(const p of own){
@@ -37,7 +37,7 @@ test('Шесть стартовых бутылок, три редкости ка
   }
   assert(allowed.includes('fire'))
  }
- assert.equal(art.size,18)
+ assert.equal(art.size,22)
 })
 test('Эль пропускает мусор и ★, сохраняет постоянную колоду. Роса даёт щиты',()=>{
  const s=fight('keeper'),b=s.battle,deck=structuredClone(s.deck)
@@ -94,6 +94,25 @@ test('Отвар на пустом поле создаёт Волка. Посл�
  assert.equal(b.pack.at(-1).kind,'wolf');assert.equal(b.pack.at(-1).hp,11)
  assert.equal(b.rebirths,1)
 })
+test('Четыре флакона Владыки переключают Облик, ускоряют Выдержку и подрывают Ожог в нужном порядке',()=>{
+ const s=fight('dragon'),b=s.battle,e=b.enemies[0]
+ b.hand=[{id:'nestEgg',uid:b.nextUid++}]
+ drink(s)
+ assert.equal(b.form,'scale')
+ assert.equal(e.status.burn,5)
+ assert.equal(b.breathMeter,1)
+ drink(s,'nestMilk')
+ assert.equal(b.hand[0].age,2)
+ const hp=e.hp
+ drink(s,'echoWine')
+ assert.equal(b.cries,2)
+ assert.equal(b.breathMeter,0)
+ assert.equal(b.hand.length,2)
+ assert.equal(hp-e.hp,8+5*2)
+ drink(s,'sunFlask')
+ assert.equal(hp-e.hp,8+5*2+8+10*2)
+ assert(!e.status.burn)
+})
 test('Старый бой сохраняет общие карты и огненное зелье, а исходный урон не пересчитывается задним числом',()=>{
  for(const hero of heroes){
   const s=fight(hero)
@@ -137,11 +156,12 @@ test('Классовые ответы запрещены другим героя
   assert(e.options.some((_,i)=>canChoose(s,i)),e.id)
  }
 })
-test('Прицельная трансформация сохраняет ★ и позицию карты во всех 20 ветках. Подмена параметров не тратит ресурсы',()=>{
+test('Прицельная трансформация сохраняет ★ и позицию карты во всех 35 ветках. Подмена параметров не тратит ресурсы',()=>{
  for(const hero of heroes){
   const {s,index}=example('specialize',hero)
   const spec=eventTargets(s,index)
-  assert.equal(spec.builds.length,4)
+  assert.equal(spec.builds.length,5)
+  assert.equal(new Set(spec.builds).size,5)
   const slot=spec.indices[1]
   s.deck[slot].gold=true
   const before=structuredClone(s)

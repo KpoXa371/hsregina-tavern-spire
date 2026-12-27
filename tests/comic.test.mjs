@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {mascotArt} from '../docs/js/art.mjs'
 import {allChapters,bosses,script,prizeAside} from '../docs/js/story.mjs'
 import {eventSceneArt,eventArt} from '../docs/js/event-art.mjs'
-import {EVENTS} from '../docs/js/content.mjs'
+import {EVENTS,HEROES} from '../docs/js/content.mjs'
 import {manga,counterScene,mangaPortrait} from '../docs/js/comic.mjs'
 
 test('Все главы отрисовывают 2–3 кадра и отдельное облачко каждого говорящего',()=>{
@@ -37,7 +37,7 @@ test('Все главы отрисовывают 2–3 кадра и отдел�
    slides++
   }
  }
- assert.equal(slides,allChapters.length*3)
+ assert.equal(slides,allChapters.length*3+1+2*Object.keys(HEROES).length)
 })
 
 const sprites={
@@ -85,7 +85,7 @@ function checkSprite(art,pose){
  return attrs.href
 }
 for(const mode of ['portrait','waist','face','full']){
- test('Маскот · 12 состояний, 8 исходных спрайтов · '+mode,()=>{
+ test('Леди HSRegina · 12 состояний, 8 исходных спрайтов · '+mode,()=>{
   const files=new Set(),ids=new Set()
   for(const pose of poses){
    const art=mascotArt(pose,mode)
@@ -118,7 +118,7 @@ test('Диалоги используют оригинальные портре�
  assert(!mangaPortrait('base','<script>').includes('<script>'))
 })
 
-test('Свой сюжет в каждой из 66 виньеток и 66 миниатюр, ссылки на краски локальны',()=>{
+test('Свой сюжет в каждой из 72 виньеток и 72 миниатюр, ссылки на краски локальны',()=>{
  const subjects=new Set(),ids=new Set()
  for(const {id} of Object.values(EVENTS)){
   const [scene,mini]=[eventSceneArt(id),eventArt(id)]
@@ -137,10 +137,10 @@ test('Свой сюжет в каждой из 66 виньеток и 66 мин�
   assert(subject.length>550&&mini.replaceAll(/evt\d+-/g,'evt-').includes(subject),id)
   subjects.add(subject)
  }
- assert.equal(subjects.size,66)
+ assert.equal(subjects.size,72)
 })
 
-test('В комнате события до и после выбора есть виньетка без Маскота, Лавка и награда сохраняют портрет',()=>{
+test('В комнате события до и после выбора есть виньетка без Леди HSRegina, Лавка и награда сохраняют портрет',()=>{
  const code=readFileSync(new URL('../docs/js/game.mjs',import.meta.url),'utf8')
  const body=name=>code.split('function '+name+'(){')[1].split('\n}')[0]
  const room=body('eventRoom')

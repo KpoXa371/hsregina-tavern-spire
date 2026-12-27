@@ -47,14 +47,14 @@ function checkShop(ids){
   assert.ok(['epic','legendary'].includes(rarity(ids[4])),ids[4])
 }
 
-test('В первом походе открыты легендарки всех 24 веток, победа открывает ещё одну для своего героя',()=>{
+test('В первом походе открыты легендарки всех 35 веток, победа открывает ещё одну для своего героя',()=>{
   for(const hero of heroes){
     const s=run(hero,'first'),initial=pool(s,'legendary')
     const signature=initial.filter(c=>c.hero===hero)
     const common=initial.filter(c=>c.hero==='all')
-    assert.ok(signature.length>=4,hero)
+    assert.ok(signature.length>=5,hero)
     assert.ok(common.length>=2&&common.some(c=>c.id==='allin'))
-    assert.ok(initial.length>=6&&initial.length<=7)
+    assert.ok(initial.length>=7&&initial.length<=8)
     assert.ok(initial.every(c=>c.rarity==='legendary'&&!c.token&&!c.unlock&&[hero,'all'].includes(c.hero)))
     for(const key of heroBuilds[hero])assert.ok(signature.some(c=>cardBranches(c.id,hero).includes(key)),key)
     const unlocked=pool({...s,unlocks:[hero]},'legendary')
@@ -68,7 +68,7 @@ test('В первом походе открыты легендарки всех 
   }
 })
 
-test('За боссов I и II шесть героев без разблокировок выбирают из трёх легендарок или четырёх с кубиком',()=>{
+test('За боссов I и II семь героев без разблокировок выбирают из трёх легендарок или четырёх с кубиком',()=>{
   for(const hero of heroes)for(const chapter of [1,2])for(const die of [false,true]){
     const s=run(hero,'boss-prize')
     if(die)s.relics.push('die')

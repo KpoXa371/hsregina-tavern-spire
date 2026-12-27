@@ -33,6 +33,7 @@ module.exports=async function checkForge(open,snap){
   await restore(run)
   await tap('node:'+node.id)
   await p.waitForSelector('.campfire')
+  assert.equal(await p.locator('.camp-lines b').first().textContent(),'Леди HSRegina')
   await tap('forge')
   await tap('smith:deck:'+i)
   const panel=p.locator('.smith-preview')

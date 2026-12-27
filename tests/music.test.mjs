@@ -55,6 +55,26 @@ test('Стая · Web Audio воспроизводит полную фразу �
   }finally{music.stop()}
 })
 
+test('Владыка Драконов. Тема Гнезда слышна на маршруте и в бою, не заменяя тему босса',()=>{
+  assert.equal(scoreFor({place:'home',hero:'dragon'}).theme,'roost')
+  for(const scene of scenes.filter(s=>s.place!=='shop')){
+    const score=scoreFor({...scene,hero:'dragon'}),base=scoreFor(scene)
+    assert.notEqual(score.key,base.key)
+    if(base.boss){
+      assert.equal(score.theme,scene.enemy)
+      assert.deepEqual(score.chords,base.chords)
+      assert.equal(score.bpm,base.bpm)
+    }
+    const notes=song(score).flat()
+    assert(notes.some(n=>n.voice==='cello'))
+    assert(notes.some(n=>n.voice==='horn'))
+    for(const n of notes){
+      assert(Number.isInteger(n.note)&&n.note>=31&&n.note<=93,score.key)
+      assert(n.step>=0&&n.step<score.beats&&n.length>0&&n.length<18)
+    }
+  }
+})
+
 test('Секвенсор воспроизводимо аранжирует каждый бой и все помещения Таверны',()=>{
   const keys=new Set(), voices=new Set()
   for(const scene of scenes){
@@ -108,7 +128,7 @@ test('У каждого врага своя партия. В новом стол
     }
   }
   const bosses=Object.values(ENEMIES).filter(e=>e.second)
-  assert.equal(bosses.length,13)
+  assert.equal(bosses.length,19)
   for(const e of bosses){
     const a=scoreFor(encounter(e)),b=scoreFor(encounter(e,2))
     assert.equal(a.theme,e.id)

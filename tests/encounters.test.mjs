@@ -15,8 +15,8 @@ test('В каждом акте свой набор встреч без повт�
  const gallery=new Set()
  for(const chapter of [1,2,3]){
   const pool=Object.values(EVENTS).filter(e=>e.act===chapter)
-  assert.equal(pool.length,22)
-  assert.equal(pool.filter(e=>e.rare).length,6)
+  assert.equal(pool.length,24)
+  assert.equal(pool.filter(e=>e.rare).length,7)
   for(const event of pool){
    const s=encounter(event.id)
    s.act=chapter
@@ -47,7 +47,7 @@ test('В каждом акте свой набор встреч без повт�
   assert.equal(seen.size,pool.length)
   assert(rare>=100&&rare<300)
  }
- assert.equal(gallery.size,66)
+ assert.equal(gallery.size,72)
 })
 
 test('Семь новых сцен на акт. У каждого героя свой ответ и выбор без золота и зелий',()=>{
@@ -192,4 +192,37 @@ test('Босс, его глава и послесловие совпадают �
    assert.deepEqual(t.bosses,[id])
   }
  }
+})
+
+test('Сюжетные встречи дают особые ответы, реальные предметы для осмотра и гарантированный выбор',()=>{
+ const replies=new Set()
+ const cases=[
+  ['tornStub','read'],['chute','supper'],['brassTube','sprint'],
+  ['cheerReel','raffle'],['cocoaFinal','mantle'],['oddsDesk','charm']
+ ]
+ for(const [i,[id,preview]] of cases.entries()){
+  const e=EVENTS[id]
+  assert.equal(e.act,1+Math.floor(i/2))
+  assert(e.options.some(o=>o.hero))
+  for(const hero of Object.keys(HEROES)){
+   const s=encounter(id,hero)
+   s.act=e.act
+   for(const [j,o] of e.options.entries()){
+    if(o.hero)replies.add(o.hero)
+    const expected=!o.hero||o.hero===hero
+    assert.equal(canChoose(s,j),expected,id+' '+hero+' '+o.effect)
+    if(!expected)continue
+    const copy=structuredClone(s)
+    act(copy,{type:'choose',index:j})
+    assert(copy.event.outcome)
+    if(j===0){
+     assert(o.effect.split(' ').includes(preview))
+     assert(copy.event.loot.some(item=>item.change==='added'&&item.type==='card'&&item.id===preview),id)
+    }
+   }
+   s.gold=0;s.hp=1;s.potions=[]
+   assert(e.options.some((o,j)=>!o.hero&&o.effect&&canChoose(s,j)))
+  }
+ }
+ assert.deepEqual([...replies].sort(),Object.keys(HEROES).sort())
 })

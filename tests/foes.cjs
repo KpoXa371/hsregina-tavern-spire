@@ -7,20 +7,33 @@ module.exports=async function checkFoes(open,snap){
  const p=await open(390,844)
  const one=cmd=>p.locator('[data-a="'+cmd+'"]').first()
  const tap=cmd=>one(cmd).tap()
+ const checkIntent=async plan=>{
+  const badge=one('intent:0')
+  assert.equal(await badge.locator('.intent-main').innerText(),plan.mainLabel)
+  assert.deepEqual(await badge.locator('.intent-extra').evaluateAll(nodes=>
+   nodes.map(n=>[n.dataset.effect,n.getAttribute('aria-label'),Number(n.textContent.replace(/\D/g,''))])
+  ),plan.extras.map(({effect,label,value})=>[effect,label,value]))
+ }
  const ready=()=>p.waitForFunction(()=>!document.querySelector('#game').inert&&!document.querySelector('.dealt-back'))
  const saved=()=>p.evaluate(()=>JSON.parse(localStorage['spire.game.v2.guest']).run)
  try{
   // Те же данные читают плашка под ХП, окно статуса, Словарь и намерение.
-  for(const [id,n,key,value] of [['cellarOgre',14,'unguarded','4'],['mirrorGolem',2,'mirror','Навык'],['smelter',4,'pressDie','Атака']]){
-   const s=createRun({runId:'tactics',seed:'encounter-'+n,date:'2026-03-20',hero:'keeper'})
-   s.act=ENEMIES[id].act
-   makeMap(s)
-   const node=s.map.find(v=>v.y===(id==='smelter'?15:8))
-   node.type=ENEMIES[id].type
-   s.path=[s.map.find(v=>v.next.includes(node.id)).id]
-   act(s,{type:'node',id:node.id})
-   assert.equal(s.battle.enemies[0].id,id)
-   if(key!=='unguarded')act(s,{type:'play',index:s.battle.hand.findIndex(c=>c.id===(key==='mirror'?'guard':'strike')),target:0})
+  for(const [id,key,value] of [['cellarOgre','unguarded','4'],['mirrorGolem','mirror','Навык'],['smelter','pressDie','Атака']]){
+   // Выбираем настоящий бой по составу, а не по позиции героя в пуле.
+   const cardId=key==='mirror'?'guard':'strike'
+   let s
+   for(let n=0;n<200;n++){
+    const run=createRun({runId:'tactics',seed:'encounter-'+n,date:'2026-03-20',hero:'keeper'})
+    run.act=ENEMIES[id].act
+    makeMap(run)
+    const node=run.map.find(v=>v.y===(id==='smelter'?15:8))
+    node.type=ENEMIES[id].type
+    run.path=[run.map.find(v=>v.next.includes(node.id)).id]
+    act(run,{type:'node',id:node.id})
+    if(run.battle.enemies[0].id===id&&run.battle.hand.some(c=>c.id===cardId)){s=run;break}
+   }
+   assert(s,id)
+   if(key!=='unguarded')act(s,{type:'play',index:s.battle.hand.findIndex(c=>c.id===cardId),target:0})
    await p.evaluate(run=>{
     const key='spire.game.v2.guest',profile=JSON.parse(localStorage[key])
     profile.run=run
@@ -46,7 +59,8 @@ module.exports=async function checkFoes(open,snap){
    assert((await p.locator('.sheet').innerText()).includes(' · '+value))
    await tap('back')
   }
-  for(const id of ['dealer','smelter','bellringer']){
+  const {terms}=await import('../docs/js/glossary.mjs')
+  for(const id of ['dealer','smelter','bellringer','cooper','ledger','loom','crucible','falconer','glassQueen']){
    const def=ENEMIES[id]
    const s=createRun({hero:'keeper',seed:'bosses-4',date:'2026-03-19',ascension:4,runId:'enemy-'+id})
    s.act=def.act;s.floor=14;s.totalFloor=s.act*15-1
@@ -69,7 +83,7 @@ module.exports=async function checkFoes(open,snap){
    await p.reload()
    await p.waitForSelector('.battle')
    await ready()
-   assert.equal(await one('intent:0').innerText(),planFor(s,e).label)
+   await checkIntent(planFor(s,e))
    await tap('intent:0')
    assert.equal(await p.locator('.sheet h2').textContent(),def.name)
    assert((await p.locator('.sheet').textContent()).includes(def.desc))
@@ -81,12 +95,29 @@ module.exports=async function checkFoes(open,snap){
    await ready()
    const now=await saved()
    const boss=now.battle.enemies[0]
-   assert.equal(await one('intent:0').innerText(),planFor(now,boss).label)
+   await checkIntent(planFor(now,boss))
    assert.ok((await p.locator('.foename').innerText()).includes('· II'))
    await snap('v40-'+id+'-phase2',p)
    const overflow=await p.locator('.intent').evaluate(el=>el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1)
    assert(!overflow,'Обрезано намерение '+id)
-   if(id==='dealer'){
+   if(def.phaseTraits){
+    const [key,val]=Object.entries(def.phaseTraits)[0]
+    assert.equal(boss.status[key],val)
+    assert.equal(await one('status:'+key).innerText(),String(val))
+    await tap('status:'+key)
+    assert((await p.locator('.sheet-body').innerText()).includes(terms[key].desc),id)
+    await tap('back')
+    for(const width of [340,390,1280]){
+     await p.setViewportSize({width,height:844})
+     await snap('v50-'+id+'-'+width,p)
+     await checkIntent(planFor(now,boss))
+     const clipped=await p.locator('.foe .intent, .foe .statuses, .foe .foename').evaluateAll(nodes=>nodes
+      .filter(el=>el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1)
+      .map(el=>el.innerText))
+     assert.deepEqual(clipped,[],id+' · '+width)
+    }
+    await p.setViewportSize({width:390,height:844})
+   }else if(id==='dealer'){
     assert.equal(boss.block,6)
     assert(now.battle.draw.some(c=>c.id==='scam'))
    }else{
@@ -96,7 +127,7 @@ module.exports=async function checkFoes(open,snap){
     await ready()
     const after=await saved()
     const next=after.battle.enemies[0]
-    assert.equal(await one('intent:0').innerText(),planFor(after,next).label)
+    await checkIntent(planFor(after,next))
     if(id==='smelter'){
      assert.equal(next.status.storedHeat,3)
      assert.equal(next.block,8)
@@ -137,7 +168,7 @@ module.exports=async function checkFoes(open,snap){
     }
     if(index===(stage==='before'?1:0))await snap('v40-'+id+'-'+stage,p)
    }
-   if(stage==='before')assert(words.includes(rivalTalk[key].tip),key+' · совет Маскота')
+   if(stage==='before')assert(words.includes(rivalTalk[key].tip),key+' · совет Леди HSRegina')
   }
  }finally{await p.close()}
 }

@@ -2,12 +2,13 @@ import {CARDS,RELICS} from './content.mjs'
 
 // Порядок веток стабилен и может использоваться для разрешения ничьих.
 export const heroBuilds=Object.freeze({
-  keeper:Object.freeze(['bastion','ward','rush','tavern']),
-  chrono:Object.freeze(['zero','ether','loop','tempest']),
-  alchemist:Object.freeze(['plague','blood','thorn','synthesis']),
-  mech:Object.freeze(['drone','magnet','battery','foundry']),
-  pack:Object.freeze(['altar','leap','hunt','fusion']),
-  pirate:Object.freeze(['bounty','broadside','boarding','flagship'])
+  keeper:Object.freeze(['bastion','ward','rush','tavern','regulars']),
+  chrono:Object.freeze(['zero','ether','loop','tempest','paradox']),
+  alchemist:Object.freeze(['plague','blood','thorn','synthesis','mutagen']),
+  mech:Object.freeze(['drone','magnet','battery','foundry','micros']),
+  pack:Object.freeze(['altar','leap','hunt','fusion','barrow']),
+  pirate:Object.freeze(['bounty','broadside','boarding','flagship','blackMark']),
+  dragon:Object.freeze(['roar','forms','cinders','hoard','scarletWing'])
 })
 
 // Синергии классовых карт без собственной ветки в Коллекции.

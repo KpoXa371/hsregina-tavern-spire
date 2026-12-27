@@ -115,6 +115,14 @@ export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){
     d.hp=0
     rattle(s,d,extra)
     b.lastSpirit=d.kind
+    // Отдельная запись на каждую гибель. Перерождение не стирает первый след.
+    b.fallen=[...(b.fallen||[]),{kind:d.kind,gold:!!d.gold}]
+    add(b.status,'barrow',1)
+    if(b.status.pawPrint)block(s,b.status.pawPrint)
+    if(b.chimeTurn!==b.turn&&trigger(s,'boneChime')){
+      b.chimeTurn=b.turn
+      block(s,5)
+    }
     if(d.reborn){
       d.reborn=false
       d.hp=1+(d.spring||0)
@@ -236,5 +244,5 @@ export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){
       hit(s,b.enemies[index],amount)
     }
   }
-  return {init,turn,intercept,apply,brew,hunt}
+  return {init,turn,intercept,apply,brew,hunt,summon}
 }

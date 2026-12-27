@@ -21,7 +21,7 @@ test('В Коллекции остаются исходные ветки. Под
   assert.deepEqual(Object.keys(heroBuilds).sort(),Object.keys(HEROES).sort())
   assert.deepEqual(Object.values(heroBuilds).flat().sort(),Object.keys(builds).sort())
   for(const [hero,keys] of Object.entries(heroBuilds)){
-    assert.equal(keys.length,4)
+    assert.equal(keys.length,5)
     for(const c of Object.values(CARDS)){
       const links=cardBranches(c.id,hero)
       if(c.hero!==hero||c.basic)assert.equal(links.length,0,c.id)
@@ -50,7 +50,7 @@ test('В Коллекции остаются исходные ветки. Под
 
 test('Учитываются именно выбранные карты. Удаление, копия, ковка и старые сохранения',()=>{
   const s=run('alchemist')
-  assert.deepEqual(buildAffinity(s),{plague:.35,blood:0,thorn:.35,synthesis:0})
+  assert.deepEqual(buildAffinity(s),{plague:.35,blood:0,thorn:.35,synthesis:0,mutagen:0})
   s.deck.forEach(c=>c.gold=true)
   assert.equal(buildAffinity(s).plague,.35)
   s.deck.push(card('flask'))
@@ -119,7 +119,7 @@ test('Две копии уменьшают шанс третьей, кроме �
   assert.equal(calls,1)
 })
 
-test('Свободный старт на шести героях. Все четыре направления доступны без явного перекоса',()=>{
+test('Свободный старт на семи героях. Все пять направления доступны без явного перекоса',()=>{
   for(const [hero,keys] of Object.entries(heroBuilds)){
     const s=run(hero),r=random(),w=draftWeights(s)
     assert.deepEqual(w.active,[])
@@ -134,12 +134,12 @@ test('Свободный старт на шести героях. Все чет�
     }
     for(const [k,n] of Object.entries(totals)){
       const share=n/count
-      assert(share>=.18&&share<=.32,hero+' '+k+' '+share)
+      assert(Math.abs(share-1/keys.length)<=.06,hero+' '+k+' '+share)
     }
   }
 })
 
-test('У всех 24 сборок профильная ветка встречается как минимум вдвое чаще пустых. Слот в награде и Лавке',()=>{
+test('У всех 35 сборок профильная ветка встречается как минимум вдвое чаще пустых. Слот в награде и Лавке',()=>{
   for(const [hero,keys] of Object.entries(heroBuilds))for(const branch of keys){
     const s=invest(run(hero,'daily'),branch),r=random(91)
     s.act=2

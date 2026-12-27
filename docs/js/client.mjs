@@ -15,13 +15,13 @@ const key='spire.game.v2.'+(user?'tg.'+user:'guest')
 const randomHex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('')
 const badges={
  trueEnd:'По ту сторону броска',first:'Первый тост',elite:'Не по зубам',clean:'Без царапин',boss:'Этажом выше',
- gold:'Всё блестит',collector:'Полная стойка',daily:'На связи',win:'Топ-1!',trio:'Золотой триплет',squad:'За одним столом',fellowship:'Пятый стул',summit:'Выше звёзд',peak:'Вершина Шпиля'
+ gold:'Всё блестит',collector:'Полная стойка',daily:'На связи',win:'Топ-1!',trio:'Золотой триплет',squad:'За одним столом',fellowship:'Пятый стул',seven:'Семеро у огня',summit:'Выше звёзд',peak:'Вершина Шпиля'
 }
 const challenges={
  trueEnd:'Разбить Печать и победить Архонта',first:'Завершить первый поход',elite:'Победить элиту',clean:'Трижды победить без потери здоровья за один забег',
  boss:'Одолеть первого босса',gold:'Закончить забег с пятью золотыми картами',collector:'Собрать десять реликвий за забег',
  daily:'Завершить забег дня',win:'Покорить Шпиль',trio:'Победить тремя разными героями',squad:'Победить четырьмя разными героями',
- fellowship:'Победить пятью разными героями',summit:'Победить на Возвышении V',peak:'Победить на Возвышении XV'
+ fellowship:'Победить пятью разными героями',seven:'Победить всеми семью героями',summit:'Победить на Возвышении V',peak:'Победить на Возвышении XV'
 }
 const SAVE_EPOCH='v4.0-clean'
 const isPreReset=v=>!!(v&&v.updatedAt>=1700000000000&&v.epoch!==SAVE_EPOCH)

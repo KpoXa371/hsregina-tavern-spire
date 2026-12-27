@@ -23,13 +23,16 @@ const use=(s,id,gold=false,target=0)=>{
 const drink=(s,id)=>{s.potions=[id];return act(s,{type:'potion',index:0})}
 const has=(fx,id)=>fx.some(f=>f.type==='relic'&&f.id===id)
 const cards=Object.values(CARDS).filter(c=>c.hero==='pirate')
-test('Капитан. Четыре ветки, Контрабанда, стартовая пара и восемь реликвий с аксессуарами',()=>{
+test('Капитан. Пять веток, Контрабанда, стартовая пара и девять реликвий с аксессуарами',()=>{
  const s=battle(),h=HEROES.pirate
  assert.equal(h.name,'Капитан Золотого Флота')
  assert.deepEqual(s.deck.map(c=>c.id),[...Array(4).fill('pirateStrike'),...Array(4).fill('pirateGuard'),'prizeRaid','pocketMarket'])
  assert.equal(h.relic,'tideCompass')
  assert.deepEqual(s.potions,['seaRum'])
  assert.equal(cards.filter(c=>c.basic&&c.token).length,2)
+ const marked=cards.filter(c=>c.build==='blackMark')
+ assert.equal(marked.length,6)
+ assert(marked.every(c=>c.lore.length>12&&!c.token))
  for(const key of ['bounty','broadside','boarding','flagship']){
   assert(builds[key]&&piratePartners[key]?.length)
   const set=cards.filter(c=>c.build===key)
@@ -43,7 +46,7 @@ test('Капитан. Четыре ветки, Контрабанда, стар�
   }
  }
  const list=Object.values(RELICS).filter(r=>r.set==='pirate')
- for(const [tier,n] of Object.entries({starter:1,normal:3,small:2,large:2}))assert.equal(list.filter(r=>r.tier===tier).length,n)
+ for(const [tier,n] of Object.entries({starter:1,normal:3,small:3,large:2}))assert.equal(list.filter(r=>r.tier===tier).length,n)
  for(const hero of Object.keys(HEROES)){
   const normal=classLoot({hero}).filter(id=>RELICS[id].set==='pirate')
   const own=potionPool({hero}).filter(id=>POTIONS[id].hero==='pirate')

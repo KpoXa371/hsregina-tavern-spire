@@ -92,7 +92,7 @@ export function pirateRules({fx,add,dec,block,draw,give,trigger,aoe,log,shuffle,
   const b=s.battle,n=caliber(b)
   b.salvos=(b.salvos||0)+1
   fx('salvo','hero',n)
-  aoe(s,n)
+  aoe(s,n,'salvo')
   if(b.status.bulwark)block(s,b.status.bulwark)
   if(trigger(s,'brassFuse'))barrels(b,1)
   log(s,'Бортовой залп · '+n+' урона всем')
@@ -199,7 +199,7 @@ export function pirateRules({fx,add,dec,block,draw,give,trigger,aoe,log,shuffle,
   if(id==='blackPowder'){barrels(b,3);detonate(s,2)}
   if(id==='liquidGold'){gain(b,4);b.energy++;purchase(s,'goldMarket',3)}
  }
- return {init,apply,afterCard,spend,detonate,drink,barrels}
+ return {init,apply,afterCard,spend,detonate,drink,barrels,gain}
 }
 
 // Общая цена всех повторов. Игра и подсказка используют одну проверку кошелька.

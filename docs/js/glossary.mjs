@@ -3,7 +3,14 @@ import {spirits,spiritInfo} from './pack.mjs'
 import {STATUS,cardInfo,ENEMIES} from './engine.mjs'
 import {planFor} from './forecast.mjs'
 
+import {dragonRefs,retained} from './dragon.mjs'
 const examples={
+ leadAttack:'Начните с Атаки. Даже дешёвый удар сразу снизит урон противника.',
+ leadSkill:'Сыграйте Навык первым. Если начать с Таланта, распустить нить уже не выйдет.',
+ reserveTax:'Проверьте намерение перед последней картой. Оставьте 1 энергию, чтобы убрать бонус.',
+ diveHunt:'Одной Атаки до конца хода хватит, чтобы сорвать налёт.',
+ ventSteam:'Сыграйте две карты до залпа. Каждая снизит его урон.',
+ shardStorm:'После второй карты сверьтесь с намерением. Третья и четвёртая добавят осколков.',
  wager:'Карта стоила 2 энергии, но вы заплатили только 1. Враг не получит Блок.',
  pressDie:'После Атаки сыграйте Навык, затем снова Атаку. Пресс не нагреется. Талант тоже прерывает серию. С началом нового хода серия сбрасывается.',
  dieHeat:'Если каждый повтор даёт 3 заряда, две Атаки подряд добавят 3 заряда, а три Атаки — 6.',
@@ -14,7 +21,7 @@ const examples={
  shortFuse:'Если одна Атака снижает урон залпа на 5, две снизят его на 10. Карта с двойным ударом снизит урон только на 5.',
  unguarded:'Чтобы закрыть брешь и убрать бонус урона врага, сыграйте любую карту с типом „Навык“ — даже если она не даёт Блок, а просто берёт карты.',
  taunt:'Одиночный удар примет защитник. Удар по всем врагам достанет и союзника за его спиной.',
- stolen:'Если враг украл 12 монет, а за победу положено ещё 8, вы получите 20 монет.',
+ stolen:'Враг бьёт на 7 и крадёт 10 монет. С 6 Блока вы потеряете 1 ХП и 10 монет. С 7 Блока сохраните и здоровье, и деньги.',
  timer:'Если на значке единица, враг даст залп или сбежит при следующем действии.',
  mirror:'После Атаки сыграйте Навык. Если вместо него сыграть Талант, а затем снова Атаку, враг получит 9 Блока. Стойка помнит последний тип даже между ходами.',
  magnetism:'Если остался один Навык, сначала сыграйте Атаку. Так враг не успеет усилить защиту перед ударом.',
@@ -57,7 +64,7 @@ const extra={
  gold:['Золотая карта ★','Улучшенная версия карты. Числа или стоимость меняются. Ковка сохраняется до конца похода.','«Удар кружкой» наносит 6 урона, а его версия ★ наносит 10.','star'],
  curse:['Проклятие','Мешает добору полезных карт. Условия штрафа указаны на самой карте.','Если оставить обычный «Скам» в руке до конца хода, он отнимет 3 здоровья.','skull'],
  status:['Карта статуса','Особая карта помехи. Её можно разыграть, чтобы расчистить колоду в бою.','«Иней» при доборе накладывает Слабость. Золотой «Иней» её не накладывает.','cards'],
- seal:['Осколки Печати Таверны','Соберите все три в одном забеге, чтобы открыть тайный акт за троном Архилича.','Купите осколок в лавке, выберите второй на привале и победите усиленную элиту. Обычная цена в лавке — 60 монет, с Монетой маскота — 45.','relic'],
+ seal:['Осколки Печати Таверны','Соберите все три в одном забеге, чтобы открыть тайный акт за троном Архилича.','Купите осколок в лавке, выберите второй на привале и победите усиленную элиту. Обычная цена в лавке — 60 монет, с Монетой Леди HSRegina — 45.','relic'],
  alchemy:['Алхимия','Каждая третья карта Алхимика, кроме самоцветов, статусов и проклятий, создаёт бесплатный Кровавый самоцвет.','Атака, навык и ещё атака дадут самоцвет. Его можно разыграть сразу.','potion'],
  power:['Талант','Даёт постоянный эффект до конца боя и уходит в стопку талантов.','После «На кураже» Ритуал будет добавлять Силу каждый ход.','star'],
  draw:['Добор','Берите карты из стопки добора. Когда она опустеет, сброс перемешается. В руке максимум 10 карт.','При 9 картах в руке из добора 2 поместится одна.','deck'],
@@ -90,6 +97,7 @@ for(const [kind,d] of Object.entries(spirits)){
  })[kind],icon:({wolf:'packPower',frog:'rattle',phoenix:'reborn',bear:'thorns'})[kind]}
 }
 const refs={
+ ...dragonRefs,
   ...Object.fromEntries(Object.entries(buildEffects).map(([k,v])=>[k,[k,...v.refs]])),
   callWolf:['wolf','pack','rattle','packPower'],callBear:['bear','pack','rattle','block','thorns'],callFrog:['frog','pack','rattle','leaps'],
   callBird:['phoenix','pack','rattle','reborn'],feign:['rattle','rattleEcho'],chorus:['rattle','rattleEcho'],toll:['rattle'],
@@ -105,6 +113,7 @@ const refs={
 // Имена для поиска берём прямо из Словаря.
 const normal=text=>text.toLowerCase().replaceAll('ё','е')
 const irregular={
+ 'уголь':'уг(?:оль|л(?:я|ю|ем|е|и|ей|ям|ями|ях))',
  'подшерсток':'подшерст(?:ок|к(?:а|у|е|ом))',
  'уровень':'уров(?:ень|н(?:я|ю|ем|е|и|ей|ям|ями|ях))',
  'ливень':'лив(?:ень|н(?:я|ю|ем|е|и|ей|ям|ями|ях))',
@@ -205,7 +214,7 @@ export function textTerms(text){
  }
  return hits.sort((a,b)=>a[0]-b[0]).map(v=>v[1])
 }
-export const mechanics={keeper:'triplet',chrono:'chain',alchemist:'alchemy',mech:'fleet',pack:'pack',pirate:'doubloons'}
+export const mechanics={keeper:'triplet',chrono:'chain',alchemist:'alchemy',mech:'fleet',pack:'pack',pirate:'doubloons',dragon:'forms'}
 export function cardTerms(c,hero){
  const v=cardInfo(c)
  const keys=new Set(v.ops.flatMap(([k])=>refs[k]||[k]))
@@ -214,6 +223,8 @@ export function cardTerms(c,hero){
  if(v.id==='frostbite'&&!c.gold)keys.add('weak')
  if(v.exhaust||c.temp)keys.add('exhaust')
  if(c.triplet||(hero==='keeper'&&!c.temp&&!['curse','status'].includes(v.type)))keys.add('triplet')
+ if(retained(v.id))keys.add('mature')
+ if(hero==='dragon'||v.hero==='dragon')for(const key of ['forms','shift','battlecry','burn','breath'])keys.add(key)
  if(hero==='chrono')keys.add('chain')
  if(hero==='alchemist')keys.add('alchemy')
  if(hero==='pack')keys.add('pack')
@@ -221,6 +232,32 @@ export function cardTerms(c,hero){
  if(hero==='mech')keys.add('fleet')
  if(c.gold||!c.temp)keys.add('gold')
  return [...keys]
+}
+// Явные свойства приёма остаются кликабельными даже у врага без
+// активных статусов, например до первой успешной кражи.
+export function intentTerms(plan,e,b){
+ if(plan.type==='skip')return ['extra']
+ if(plan.type==='poison')return ['poison','block']
+ const keys=new Set()
+ if(plan.type==='attack'){
+  keys.add('hit')
+  if(plan.hits===2)keys.add('pair')
+ }
+ if(plan.type==='block')keys.add('block')
+ if(plan.type==='escape')keys.add('stolen')
+ if(plan.status)keys.add(plan.status)
+ if(plan.gift)keys.add(plan.gift)
+ for(const {effect} of plan.extras)keys.add(effect==='gold'?'stolen':effect)
+ if(plan.card){
+  keys.add('discard')
+  for(const key of cardTerms({id:plan.card}))if(key!=='gold')keys.add(key)
+ }
+ if(plan.type==='attack'){
+  keys.add('block')
+  if(b.status.vuln)keys.add('vuln')
+ }
+ for(const [key,value] of Object.entries(e.status))if(value)keys.add(key)
+ return [...keys].filter(key=>terms[key])
 }
 // В этих двух статусах хранится тип карты. Остальные значения — обычные счётчики.
 export function statusValue(id,n){
@@ -246,6 +283,7 @@ export function battleTerms(s){
   if(values.length)statuses.push({name,values})
  }
  collect('Вы',b)
+ if(s.hero==='dragon')statuses.push({name:b.form==='fire'?'Облик Пламени':'Облик Чешуи',values:[['breath',b.breathMeter],['shift',b.shifts%3],['battlecry',b.cries]]})
  if(s.hero==='pirate')statuses.push({name:'Золотой флот',values:[['doubloons',b.doubloons],['salvo',b.salvos],['kegs',b.kegs]]})
  if(b.drones?.length)statuses.push({name:'Орбита',values:b.drones.map(d=>[({energy:'botCell',shield:'botGuard',attack:'botGun'})[d.type],d.power])})
  if(b.pack)statuses.push({name:'Стая духов',values:[['pack',b.pack.length],['rattle',b.rattles],...new Set(b.pack.map(d=>d.kind)),['reborn',b.pack.filter(d=>d.reborn).length]]})

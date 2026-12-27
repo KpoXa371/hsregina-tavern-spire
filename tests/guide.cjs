@@ -218,14 +218,14 @@ module.exports=async function checkGuide(open,snap){
   await tap('collection')
   assert.equal(await p.locator('#branch option').first().innerText(),'Все сборки · '+Object.keys(builds).length)
   const plans=new Set()
-  for(const id of ['bounty','broadside','boarding','flagship']){
+  for(const id of ['bounty','broadside','boarding','flagship','blackMark']){
    await p.locator('#branch').selectOption(id)
    const copy=await p.locator('.build-picker + p').innerText()
    assert(copy.length>30&&!copy.includes('undefined'),id)
    plans.add(copy)
    if(id==='bounty')await snap('v401-pirate-collection',p)
   }
-  assert.equal(plans.size,4)
+  assert.equal(plans.size,5)
   await tap('back')
   await tap('help')
   assert.match(await p.locator('.sheet-body').innerText(),/нажмите на любой тег/i)
@@ -344,7 +344,7 @@ module.exports=async function checkGuide(open,snap){
    assert.equal(await p.locator('.coach').count(),0)
    await repeatHero(hero)
   }
-  assert.equal(watched.length,18)
+  assert.equal(watched.length,21)
   await newBattle('keeper')
   await ready('.battle')
   assert.equal(await p.locator('.coach').count(),0)

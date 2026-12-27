@@ -221,7 +221,9 @@ export function choreography({before,action,fx}){
    const poison=own.some(e=>e.type==='poison')
    const electric=own.some(e=>e.type==='lightning')
    let style='slash'
-   if(basicStrikes[card?.id]&&target===(action.target??targets[0]))style=basicStrikes[card.id]
+   if(before.hero==='dragon'&&events.some(e=>e.type==='breath'))style='dragonBreath'
+   else if(spell?.hero==='dragon'&&spell.type==='attack')style='emberClaw'
+   else if(basicStrikes[card?.id]&&target===(action.target??targets[0]))style=basicStrikes[card.id]
    else if(before.hero==='pirate'&&(spell?.build==='broadside'||events.some(v=>['salvo','detonate'].includes(v.type))))style='cannon'
    else if(spell?.hero==='pirate'&&spell.type==='attack')style='sabre'
    else if(potion==='fire')style='fire'
@@ -236,13 +238,14 @@ export function choreography({before,action,fx}){
    continue
   }
   const hitCount=hero?Math.max(1,...targets.map(id=>events.filter(e=>e.target===id&&(e.type==='damage'||e.type==='shield')).length)):swings
-  const duration=hero?(offense?320:230)+Math.min(3,hitCount-1)*38:
+  const duration=hero?(events.some(e=>e.type==='breath')?440:offense?320:230)+Math.min(3,hitCount-1)*38:
    kind==='reward'?255:events.some(needsTime)?190:0
   const index={},lastImpact={}
   const timed=events.map(e=>{
    let t=.42
    if(hero){
-    if(e.type==='curse')t=.89
+    if(e.type==='breath'||e.type==='aspect')t=.18
+    else if(e.type==='curse')t=.89
     else if(e.type==='phase'||e.type==='death')t=.44+.26*Math.max(0,(index[e.target]||1)-1)/Math.max(1,hitCount-1)
     else if(e.type==='lightning')t=.53
     else if(e.type==='damage'||e.type==='shield'){
@@ -790,6 +793,11 @@ function trigger(ctx,beat,e){
  if(pulse)ctx.buzz(pulse)
  if(e.type==='drone')return
  const p=ctx.actors[e.target],k=e.type,v=e.value
+ if(k==='aspect'||k==='breath'){
+  const tone=k==='breath'?'dragonBreath':e.id==='scale'?'toScale':'toFlame'
+  if(!beat.played.has(tone)){ctx.sound(tone);beat.played.add(tone)}
+  return
+ }
  if(k==='revive'){
   setLife(ctx,p,e.hp)
   revive(ctx,p,v)
@@ -853,6 +861,7 @@ function trigger(ctx,beat,e){
  if(p&&k==='death')p.dead=e.time
 }
 function activate(ctx,beat){
+ if(beat.arrows?.some(a=>a.style==='emberClaw'))ctx.sound('emberClaw')
  if(!ctx.reduced&&beat.kind==='enemy'&&!ctx.phaseFlash){ctx.phaseFlash=true;flashPhase('enemy')}
  const {actors}=ctx
  const who=actors[beat.source]
@@ -920,6 +929,24 @@ function gesture(ctx,beat,t,now){
   p.sprite.style.transform='translate3d('+x+'px,'+y+'px,0) rotate('+rotation+'deg) scale('+scale+')'
  }
 }
+function fireStream(g,a,b,t){
+ const time=clamp((t-.05)/.84)
+ if(time<=0||time>=1)return
+ g.save()
+ g.translate(a.x,a.y)
+ g.rotate(Math.atan2(b.y-a.y,b.x-a.x))
+ const distance=Math.hypot(b.x-a.x,b.y-a.y)
+ g.globalAlpha=Math.min(1,time*7,4-4*time)
+ g.globalCompositeOperation='lighter'
+ for(let i=0;i<17;i++){
+  const u=clamp(time*2.35-i*.055),x=distance*u,y=Math.sin(i*12+time*8)*u*24
+  if(!u)continue
+  const trail=Math.min(x,15+23*u)
+  line(g,[{x:x-trail,y:y*.68},{x:x-trail*.48,y:y-5},{x,y}],i%3?'#d64515':'#ffa829',4+6*u)
+  star(g,x+2,y,2+3*u,'#ffe071')
+ }
+ g.restore()
+}
 function cannon(g,a,b,t){
  if(t<=0||t>=1)return
  const u=clamp(t/.46),arc=k=>({x:lerp(a.x,b.x,k),y:lerp(a.y,b.y,k)-Math.sin(k*Math.PI)*42})
@@ -970,6 +997,11 @@ function drawAttack(ctx,beat,t){
    if(!p)continue
    if(['clockblade','sickle','wrench','hunter'].includes(arrow.style))classStrike(g,hero,p.at,(t-.20)/.62,arrow.style,arrow.gold)
    if(arrow.style==='bolt')bolt(g,hero.at,p.at,(t-.29)/.48)
+   if(arrow.style==='dragonBreath')fireStream(g,hero.at,p.at,t)
+   if(arrow.style==='emberClaw'){
+    blade(g,hero,p.at,(t-.15)/.62,true,true,true,'#ff8531')
+    if(t>.36&&t<.96)scatter(g,p.at,(t-.36)/.6,'#ff993b','spark')
+   }
    if(arrow.style==='cannon')cannon(g,hero.at,p.at,t)
    if(arrow.style==='sabre'){
     blade(g,hero,p.at,(t-.15)/.56,false,true,false,gold)
@@ -1020,6 +1052,16 @@ function drawEvent(ctx,e,age){
   returnThorns(g,ctx.actors.hero.at,e.burstAt||p.at,age,e.returnTime)
  }
  const k=e.type
+ if(k==='aspect'&&age>=0&&age<185){
+  const u=age/185,fire=e.id==='fire',tint=fire?'#ffa130':'#58eeff'
+  g.save();g.globalAlpha=1-u*u
+  ring(g,p.at.x,p.at.y,26+u*42,tint,3)
+  for(let i=0;i<9;i++){
+   const a=TAU*i/9+u*1.1,r=23+u*31
+   star(g,p.at.x+Math.cos(a)*r,p.at.y+Math.sin(a)*r,5,tint)
+  }
+  g.restore()
+ }
  if(k==='block'&&e.value>0||k==='divine'||k==='phase')ward(g,p.at,(age+70)/(e.wardStyle?201:283),k!=='block',e.wardStyle)
  if(age<0)return
  if(k==='revive'){
