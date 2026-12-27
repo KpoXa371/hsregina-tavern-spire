@@ -128,13 +128,13 @@ test('Дополнительные эффекты дают отдельные ч
   b.skills=2
   const c=card('gem',true)
   const info=cardInfo(c,s)
-  assert.deepEqual(colored(info),[['9',1],['5',1],['4',1],['3',1]])
+  assert.deepEqual(colored(info),[['8',1],['9',1],['5',1],['3',1]])
   const fx=cast(s,c)
-  assert.deepEqual(amounts(fx,'block','hero'),[5,4])
+  assert.deepEqual(amounts(fx,'block','hero'),[8,5])
   assert.deepEqual(amounts(fx,'damage'),[9])
   assert.deepEqual(amounts(fx,'poison'),[3])
-  assert.deepEqual(colored(cardInfo('lunge',s)),[['7',1],['7',1]])
-  assert.deepEqual(colored(cardInfo(c,s)),[['4',1],['3',1]])
+  assert.deepEqual(colored(cardInfo('lunge',s)),[['7',1],['5',1]])
+  assert.deepEqual(colored(cardInfo(c,s)),[['8',1],['3',1]])
   const chrono=game('chrono',['fang'])
   chrono.battle.chain=2
   chrono.battle.status.venom=3

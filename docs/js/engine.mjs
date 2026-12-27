@@ -60,24 +60,35 @@ const foes=values(ENEMIES)
 // для класса на весь поход. Ни состав колоды, ни серия побед на врагов не влияют.
 // Опорные ступени 0, V, X, XV. Между ними поправка к ХП меняется плавно.
 export const encounterHealth={
-  keeper:[1.011,0.94,1.025,1.01],
-  chrono:[0.949,0.92,0.975,1],
-  alchemist:[1.02,1.06,0.955,1.095],
-  mech:[1.023,1.094,1.1,1.1],
-  pack:[0.917,0.92,0.97,0.99],
-  pirate:[1.077,1.08,0.975,0.96],
-  dragon:[1.08,1.093,1.07,1.092]
+  keeper:[0.989,0.94,0.986,1.01],
+  chrono:[0.982,0.92,0.952,1],
+  alchemist:[1.007,1.035,0.9,0.9],
+  mech:[0.989,1.085,1.1,1.1],
+  pack:[0.935,0.946,0.97,0.99],
+  pirate:[1.093,1.1,0.975,0.997],
+  dragon:[1.066,1.093,1.07,1.092]
 }
-export const encounterDamage={keeper:[0.959,0.914,0.99,0.98],chrono:[0.941,0.919,0.976,0.966],alchemist:[0.975,1.004,0.935,1.043],mech:[1.013,1.062,1.072,1.1],pack:[0.91,0.919,0.952,0.969],pirate:[1.042,1.054,0.937,0.937],dragon:[1.048,1.047,1.015,1.038]}
+export const encounterDamage={
+  keeper:[0.949,0.914,0.943,0.98],
+  chrono:[0.963,0.919,0.951,0.966],
+  alchemist:[0.966,0.989,0.9,0.9],
+  mech:[1.077,1.044,1.072,1.1],
+  pack:[0.926,0.94,0.952,0.969],
+  pirate:[1.055,1.1,0.937,0.961],
+  dragon:[1.041,1.047,1.015,1.038]
+}
 export function encounterPace(s){
   if(!(s.version>=3)||(s.act!==2&&s.act!==3))return [1,1]
   const rank=s.ascension||0,curve=encounterHealth[s.hero]
   if(!curve)return [1,1]
   const i=Math.floor(rank/5),step=rank%5
-  // Основная прибавка к свойствам элиты и выносливости мобов приходится
-  // на III и VII–VIII. Переход между опорными точками плавнее у краёв.
-  const x=step/5, mix=x*x*(3-2*x)
-  const value=a=>step?a[i]+(a[i+1]-a[i])*mix:a[i]
+  // Повышаем нагрузку равномерно. Смягчение приурочено к новым
+  // приёмам врагов на II–IV и VII–IX, чтобы не облегчать I и VI заранее.
+  const value=a=>{
+    if(!step)return a[i]
+    const delta=a[i+1]-a[i],x=(step-1)/3
+    return a[i]+delta*(delta<0?x*x*(3-2*x):step/5)
+  }
   return [value(curve),value(encounterDamage[s.hero])]
 }
 export const enemyTuning={hp:[1.04,1.34,1.52,1.84],damage:[1.07,1.345,1.534,1.31]}
@@ -109,7 +120,7 @@ export function draft(s,r,n,source='fight'){
   const groups={}
   const group=tier=>groups[tier]??=pool(s,tier)
   const slots=offerSlots(source,s.act,n,r,group)
-  const offers=selectOffers(s,slots,group(source==='boss'?'legendary':'rare'),n>=3,source)
+  const offers=selectOffers(s,slots,group(source==='boss'?'legendary':'rare'))
   need(offers.length===n,'Не хватило разных карт для награды')
   return offers.map(c=>c.id)
 }
@@ -117,7 +128,7 @@ function discoverCards(s,r,tier,exclude){
   const poolFor=key=>pool(s,key).filter(c=>c.id!==exclude)
   const group=poolFor(tier)
   const slots=Array.from({length:3},()=>({group,roll:r()}))
-  return selectOffers(s,slots,tier==='rare'?group:poolFor('rare'),false)
+  return selectOffers(s,slots,tier==='rare'?group:poolFor('rare'))
 }
 function dailyRelics(s){
   // Один трофей на каждый возможный элитный этаж. Лавки и события не расходуют этот запас.
@@ -402,7 +413,7 @@ function text(k,n){
     case 'flux':return 'За каждую сожжённую карту вы получаете '+n+' '+(n===1?'энергию':'энергии')
     case 'wisp':return 'За каждую сожжённую карту вы получаете '+n+' '+form(n,'временный редкий навык','временных редких навыка','временных редких навыков')+'. Сами эти навыки новых не создают'
     case 'carrier':return 'Когда отравленный враг погибает, каждый из оставшихся получает весь его Яд и ещё '+n+' Яда'
-    case 'enrich':return '+'+n+' Огранки. Каждый её уровень даёт Самоцветам ещё по 1 Силы и Ловкости до конца боя'
+    case 'enrich':return '+'+n+' Огранки. За каждый уровень Самоцветы дают ещё 1 Силу до конца хода и 1 Блок'
     case 'prism':return 'Первый Самоцвет каждого хода повышает Огранку на '+n+' до конца боя'
     case 'balm':return 'Каждый ответный удар Шипами лечит вас на '+n+' ХП'
     case 'botGun':return 'Запускает '+(n===1?'ударный дрон':n+' ударных дрона')
@@ -513,7 +524,26 @@ function strikeValue(s,k,n,e,energy,played,preview){
   }
   return damage(n+fifthBonus(p,k,n,e),p,st)+count(st,'corrosion')
 }
-const cardBlock=(s,n)=>blockGain(s.battle,n+(s.battle.form==='scale'?2:0)+count(pp(s),'dex')+(!s.battle.bastioned&&own(s,'keep')?4:0))
+// Карты-помехи сохраняют собственный Блок и эффекты реликвий, но не усиливаются Ловкостью.
+export function cardBlock(s,n,card){
+  const dex=count(pp(s),'dex')
+  const bonus=card&&bad(card.id)?Math.min(0,dex):dex
+  return blockGain(s.battle,n+(s.battle.form==='scale'?2:0)+bonus+(!s.battle.bastioned&&own(s,'keep')?4:0))
+}
+// «Алый залп» берёт только те камни, которые уже были в руке перед залпом.
+// Первый может поднять Огранку для всех последующих и потратить бонус Бастиона.
+export function salvoBlock(s){
+  const b=s.battle,copy={...s,battle:{...b,status:{...b.status}}}
+  let first=!(b.gemsThisTurn??b.pulses??0)
+  for(const c of b.hand)if(c.id==='gem'){
+    const [,base]=ops(c,copy).find(([key])=>key==='block')
+    copy.battle.block+=cardBlock(copy,base,c)
+    copy.battle.bastioned=true
+    if(first&&b.status.prism)add(copy.battle.status,'enrich',b.status.prism)
+    first=false
+  }
+  return copy.battle.block-b.block
+}
 const repeatCount=(c,echo,duplicate)=>(echo?2:1)*(c.triplet?2:1)*(duplicate?2:1)
 function focusEnemy(b,target){
   if(typeof target==='number')target=b.enemies?.[target]
@@ -542,11 +572,17 @@ function liveValues(s,c,steps,target,echo,invoice){
     b.enemies?.some(e=>e.hp>0&&e.status.blackMark)
   const measure=(state,e,k,n,i)=>{
     if(c.age&&i===0)n+=ageBonus(c)
-    const value=defenses.has(k)?cardBlock(state,rawDefense(state.battle,k,n)):
+    const value=defenses.has(k)?cardBlock(state,rawDefense(state.battle,k,n),c):
       k==='flare'?pp(state).shield?n:0:
       k==='balmHeal'?Math.min(n,count(pp(state),'thorns')):
       strikeValue(state,k,n,e,b.energy,b.plays,c)
     ;(results[i]??=[]).push(value)
+  }
+  // Сила камня не влияет на его Блок. В руке может быть до десяти
+  // камней, и для каждого одиночного розыгрыша не нужна копия боя.
+  if(c.id==='gem'&&passes===1){
+    measure(s,target,...steps[last],last)
+    return results
   }
   if(!markedBill&&last===0&&(passes===1||steps.length===1&&!defenses.has(steps[0][0])&&!['paidShot','scatterShot','flare','scrapJet','rubySalvo','feverBurst','venomSpine','sting','markedShot','paradoxHit','paradoxWave','diveHit','emberHit'].includes(steps[0][0]))){
     measure(s,target,...steps[0],0)
@@ -570,7 +606,7 @@ function liveValues(s,c,steps,target,echo,invoice){
         if(measured(k))measure(copy,enemy,k,n,i)
         if(!markedBill&&pass===passes-1&&i===last)return results
         if(!ENEMIES[enemy.id]&&strikes.has(k)&&!areaStrike(k)&&k!=='paidShot')continue
-        apply(copy,k,n+(c.age&&measured(k)?ageBonus(c):0),enemy,b.energy)
+        apply(copy,k,n+(c.age&&measured(k)?ageBonus(c):0),enemy,b.energy,undefined,undefined,c)
       }
       flameAfterPass(copy,CARDS[c.id],enemy)
     }
@@ -593,7 +629,6 @@ function playBonuses(s,c,cost,played){
     venom:type==='attack'?count(p,'venom'):0,
     flute:type==='skill'&&b.skills===2&&s.relics?.includes('flute')?9:0,
     leaf:c.gold&&first(b.golden,'leaf')?5:0,
-    gem:s.hero==='alchemist'&&c.id==='gem'?4:0,
     acid:s.hero==='alchemist'&&c.id==='gem'?count(p,'acid'):0,
     buckle:type==='attack'&&first(b.attacks,'buckle')?3:0,
     metronome:played%3===0&&own(s,'metronome')?5:0,
@@ -612,7 +647,7 @@ export function cardInfo(c,s,targetEnemy){
   const invoice=b&&s.hero==='pirate'?quote(s,c,steps,repeatCount(c,echo,b.status.duplicate)):null
   const repeat=b&&c.id==='dejaVu'&&b.previous
   const exhaust=def.exhaust||c.temp||c.id==='tapUp'&&b&&levelOf(b)+steps[0][1]*repeatCount(c,echo,b.status.duplicate)>=6
-  if(b&&c.id==='gem')for(const step of steps)step[1]=statGain(b.status,step[0],step[1])
+  if(b&&c.id==='gem')steps[0][1]=statGain(b.status,'str',steps[0][1])
   if(repeat)steps.push(...ops(repeat,s))
   const values=b?liveValues(s,c,repeat?steps.slice(1):steps,enemy,echo,invoice):[]
   if(repeat)values.unshift(null)
@@ -661,8 +696,11 @@ export function cardInfo(c,s,targetEnemy){
   steps.forEach(([k,n],i)=>{
     if(c.id==='moonPact'&&(k==='callWolf'||k==='callFrog'))return
     if(c.id==='goldDen'&&k==='block'&&!b)return line('Сразу +'+n+' Блока')
-    if(c.id==='gem'&&b){
-      line('+');append(String(n),Math.sign(n-(c.gold?2:1)));append(k==='str'?' Силы':' Ловкости');return
+    if(c.id==='gem'&&k==='str'){
+      const base=def.ops[i][c.gold?2:1],fixed=Math.min(base,n)
+      line('+');append(String(fixed),Math.sign(fixed-base));append(' Силы до конца боя')
+      if(n>fixed){line('+');append(String(n-fixed),1);append(' Силы до конца хода')}
+      return
     }
     const amounts=values[i]
     if(!amounts){
@@ -700,7 +738,8 @@ export function cardInfo(c,s,targetEnemy){
     const distinct=amounts.some(x=>x!==amounts[0])
     for(let j=0;j<(distinct?amounts.length:1);j++){
       if(j)append(' → ')
-      append(String(amounts[j]),Math.sign(amounts[j]-n))
+      const base=c.id==='gem'?def.ops[i][c.gold?2:1]:n
+      append(String(amounts[j]),Math.sign(amounts[j]-base))
     }
     if(k==='pair'||k==='twinHooks')append(' × 2')
     if(k==='flurry')append(' × 3')
@@ -735,7 +774,7 @@ export function cardInfo(c,s,targetEnemy){
     }
     if(k==='rubySalvo'){
       const gems=b.hand.filter(v=>v.id==='gem').length
-      if(gems){append('. Разыгрывает все Самоцветы из руки и даёт +');append(String(4*gems),1);append(' Блока')}
+      if(gems){append('. Разыгрывает все Самоцветы из руки и даёт +');append(String(salvoBlock(s)),1);append(' Блока')}
       else append('. В руке нет Самоцветов')
     }
     if(k==='scrapJet')append(b.drones?.length?'. Разбирает первого дрона и повышает Перегрев':'. Нет дрона для разборки')
@@ -780,7 +819,6 @@ export function cardInfo(c,s,targetEnemy){
     }
     if(c.id==='tapUp'&&levelOf(b)<6&&b.towerTurn!==b.turn&&own(s,'towerKey'))extra(5,'+',' Блока')
     if(b.status.shield&&steps.some(([k])=>k==='flare')&&own(s,'haloChime'))extra(4,'+',' Блока')
-    extra(blockGain(b,bonus.gem),'+',' Блока')
     extra(bonus.acid,'Яд +',' всем')
     extra(bonus.buckle+bonus.metronome,'+',' Блока')
     extra(bonus.trinity+(bonus.hallmark?1:0),'+',' энергии')
@@ -792,7 +830,7 @@ export function cardInfo(c,s,targetEnemy){
       extra(count(b.status,'flux')+(!b.ignited&&own(s,'match')?1:0),'+',' энергии')
       extra(own(s,'incinerator')?5:0,'Пламя наносит всем ',' урона')
     }
-  }else if(c.id==='gem')line('+4 Блока у Алхимика')
+  }
   if(!c.gold&&['scam','debt'].includes(c.id))line('Если оставить в руке до конца хода, вы потеряете '+(c.id==='scam'?3:2)+' ХП')
   if(c.id==='crownBurden')line('Из колоды не удалить')
   if(!c.gold&&c.id==='frostbite')line('При доборе накладывает на вас Слабость на 1 ход')
@@ -841,7 +879,7 @@ export function cardInfo(c,s,targetEnemy){
   if(b&&fifthBuilds[def.build])briefParts=fifthBrief(c.id,steps,values)
   else if(b&&def.hero==='dragon')briefParts=dragonBrief(c,b,steps,values)
   else if(b&&def.hero==='pirate')briefParts=pirateBrief(c,b,steps,values,invoice,own(s,'redSash'))
-  else if(b&&!brief&&(desc.length>30||c.triplet))briefParts=handBrief(c,b,steps,values,s.hero)
+  else if(b&&!brief&&(desc.length>30||c.triplet||c.id==='gem'))briefParts=handBrief(c,b,steps,values)
   return {...def,briefParts,gold:!!c.gold,triplet:!!c.triplet,cost,baseCost:costOf(c),target,spirit:needsSpirit(def),desc,description:desc,parts}
 }
 export function canPlay(s,index){
@@ -919,9 +957,9 @@ function upgrade(s,n,r,loot){
   }
   return cards.map(c=>CARDS[c.id].name)
 }
-function block(s,n,dex=false){
-  if(dex){
-    n=cardBlock(s,n)
+function block(s,n,fromCard=false,source){
+  if(fromCard){
+    n=cardBlock(s,n,source)
     if(!s.battle.bastioned&&trigger(s,'keep'))s.battle.bastioned=true
   }else n=blockGain(s.battle,n)
   if(n){s.battle.block+=n;fx('block','hero',n).block=s.battle.block}
@@ -1363,7 +1401,7 @@ function openEquipment(s){
     if(b.turn%3===0&&trigger(s,'carrierDock'))sortie(s)
     if(trigger(s,'sundial'))salvage(s,1)
   }
-  if(trigger(s,'scarlet'))give(s,fresh('gem'))
+  if(b.turn%2===1&&trigger(s,'scarlet'))give(s,fresh('gem',true))
   if(b.turn===2&&trigger(s,'lapidary'))give(s,fresh('gem'))
   let cards=5+count(p,'spring')+(opening&&trigger(s,'boots')?2:0)
   if(trigger(s,'ironLung')){if(b.turn%2===0)cards--;gainEnergy(b)}
@@ -1498,6 +1536,8 @@ function startBattle(s,node,empowered){
 }
 function endTurn(s){
   const b=s.battle, p=b.status
+  // Снимаем только полученную в этот ход прибавку от Огранки, даже при пропуске хода врагов.
+  if(b.gemStrength){dec(p,'str',b.gemStrength);delete b.gemStrength}
   for(const c of b.hand){
     if(!c.gold&&(c.id==='debt'||c.id==='scam'))hurt(s,c.id==='debt'?2:3,c.id)
   }
@@ -1688,7 +1728,7 @@ function closeCircuit(s,links){
 }
 function gemBonus(s){
   const b=s.battle,p=b.status
-  block(s,4);b.gems=(b.gems||0)+1
+  b.gems=(b.gems||0)+1
   // Считаем и Самоцветы из «Алого залпа». В старом сохранении есть только счётчик Пульса.
   const gem=b.gemsThisTurn=(b.gemsThisTurn??b.pulses??0)+1
   if(p.prism&&gem===1)add(p,'enrich',p.prism)
@@ -1766,12 +1806,12 @@ function afterStrike(s,k,t){
   }
   if(k==='rubySalvo')for(const gem of b.hand.filter(c=>c.id==='gem')){
     b.hand.splice(b.hand.indexOf(gem),1)
-    for(const [op,x] of ops(gem,s))apply(s,op,x)
+    for(const [op,x] of ops(gem,s))apply(s,op,x,t,undefined,undefined,undefined,gem)
     gemBonus(s);burn(s,gem)
   }
 }
 
-function apply(s,k,n,t,before,spirit,choice){
+function apply(s,k,n,t,before,spirit,choice,source){
   const b=s.battle, p=b.status
   if(!b.pack&&(packText(k,n)!==undefined||CARDS[k]?.hero==='pack'))pack.init(s)
   if(strikes.has(k)){
@@ -1794,7 +1834,7 @@ function apply(s,k,n,t,before,spirit,choice){
   }
   if(defenses.has(k)){
     const copied=k==='doubleWall'?wallBase(b):0
-    block(s,rawDefense(b,k,n),true)
+    block(s,rawDefense(b,k,n),true,source)
     if(copied)b.copiedBlock=(b.copiedBlock||0)+copied
     if(k==='paidArmor')pirate.spend(s,k,n)
     if(k==='highTable'){
@@ -1814,7 +1854,7 @@ function apply(s,k,n,t,before,spirit,choice){
     }
     case 'dejaVu':
       if(b.previous&&b.previous.id!=='dejaVu'){
-        for(const [key,x] of ops(b.previous,s))apply(s,key,x,t,before,spirit,choice)
+        for(const [key,x] of ops(b.previous,s))apply(s,key,x,t,before,spirit,choice,b.previous)
         fifth.paradox(s)
       }else draw(s,1)
       break
@@ -1896,6 +1936,16 @@ function apply(s,k,n,t,before,spirit,choice){
       if(t.status.poison>old)fx('poison',b.enemies.indexOf(t),t.status.poison-old)
     }break
     case 'weak':case 'vuln':debuff(t.status,k,n);break
+    case 'str':{
+      if(source?.id!=='gem'){add(p,k,n);break}
+      // Общая Сила остаётся в status.str для атак, прогнозов и старых сохранений.
+      // При заполнении разрядности интерфейса приоритет у постоянной части.
+      const fixed=count(p,'str')-(b.gemStrength||0)+CARDS.gem.ops[0][source.gold?2:1]
+      add(p,k,n)
+      if(p.str>fixed)b.gemStrength=p.str-fixed
+      else delete b.gemStrength
+      break
+    }
     case 'shield':add(p,k,n);fx('divine','hero',n);break
     default:
       if(dragon.apply(s,k,n,t))return
@@ -1999,7 +2049,7 @@ function play(s,index,target,slot=0,choice){
   const bonus=playBonuses(s,c,cost,b.plays)
   for(let turn=0;turn<passes;turn++){
     if(turn)fifth.paradox(s)
-    for(const [k,n] of ops(c,s))apply(s,k,n+(c.age&&measured(k)?ageBonus(c):0),t,before,spirit,chosen)
+    for(const [k,n] of ops(c,s))apply(s,k,n+(c.age&&measured(k)?ageBonus(c):0),t,before,spirit,chosen,c)
     flameAfterPass(s,def,t)
   }
   if(c.age)delete c.age
@@ -2319,7 +2369,7 @@ function reroll(s){
   const group=tier=>groups[tier]??=pool(s,tier).filter(c=>!cards.some(g=>g.id===c.id))
   // Каждое место сохраняет категорию редкости. Из выборки исключена вся прежняя витрина.
   const slots=offerSlots('shop',s.act,cards.length,r,group).filter((_,i)=>open(cards[i]))
-  const next=selectOffers(s,slots,group('rare'),true,'shop')
+  const next=selectOffers(s,slots,group('rare'))
   need(next.length===slots.length,'Для обновления не хватает карт')
   const seen=marketHistory(s.seenShopRelics,items)
   const count=section('relic').filter(open).length

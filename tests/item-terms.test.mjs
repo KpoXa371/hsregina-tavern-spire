@@ -39,7 +39,7 @@ test('Сюжетные развилки возвращают карту «Газ
 
 test('Магнетар, Гранатовый трон, Летающая верфь и Пустая печать раскрывают имена эффектов',()=>{
   assert.deepEqual(textTerms(RELICS.magnetar.desc),['botGun','fleet','inductor'])
-  assert.deepEqual(textTerms(RELICS.scarlet.desc),['prism','gem'])
+  assert.deepEqual(textTerms(RELICS.scarlet.desc),['prism','gem','gold'])
   assert.deepEqual(textTerms(RELICS.carrierDock.desc),['botGun','botGuard','fleet','sortie'])
   assert.deepEqual(textTerms(RELICS.blankSeal.desc),['draw','discard','curse'])
   assert.deepEqual(textTerms(POTIONS.oil.desc),['botGun','botGuard','fleet','magnet'])
@@ -91,7 +91,7 @@ const relicTags={
   poison:'mortar fang viperFang spores evergreen',thorns:'mortar thorn thornHeart nettles porcupine',
   all:'torch flute coal drum incinerator',
   block:'boneChime roarPipe goldStraw skyBell rubyClasp buckler anchor leaf bell moon tideCompass soulLantern pirateHook towerKey haloChime chainCoil ashVial copperStill viperFang slagTongs buckle bottleRack masonry metronome horseshoe anchorChain keep incinerator generator ironVeil',
-  heal:'ruby kettle rose bone pillow',gold:'anvil quill leaf magpie tinSpyglass stamp mintPress',
+  heal:'ruby kettle rose bone pillow',gold:'anvil quill leaf magpie tinSpyglass stamp mintPress scarlet',
   regen:'feather',power:'lens',str:'ring pin magpie frozenHeart bloodOath',dex:'needle frozenHeart',
   weak:'salt sunDebt rainCrown',echo:'mirror',vuln:'key frozenHeart',
   doubloons:'tideCompass silverScale redSash',wolf:'soulLantern forestCrown',

@@ -123,6 +123,8 @@ async function run(){
    await page.screenshot({path:out+'/'+name+'.png'})
   }
   const only=process.argv.slice(2).find(arg=>arg.endsWith('-only'))
+  if(!only||only==='--end-turn-only')await require('./end-turn.cjs')(open,snap)
+  if(only==='--end-turn-only'){assert.deepEqual(failures,[]);return}
   if(!only||only==='--guestbook-only')await require('./guestbook.cjs')(open,snap)
   if(only==='--guestbook-only'){assert.deepEqual(failures,[]);return}
   if(!only||only==='--trades-only')await require('./trades.cjs')(open,snap)
@@ -475,7 +477,10 @@ async function checkFinale(p,snap,click,read){
   if(current.phase==='result')break
   assert(++n<6500)
   const a=decideSecret(current)
-  if(a.type==='end')await fast('end')
+  if(a.type==='end'){
+   await p.waitForSelector('.endbtn:enabled')
+   await fast('end')
+  }
   if(a.type==='potion'){
    await fast('potion:'+a.index);await fast('use:'+a.index)
    if(current.potions[a.index]==='discover')await fast('unearth:'+a.index+':'+a.choice)

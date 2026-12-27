@@ -336,6 +336,7 @@ nav button:nth-child(2) .ico{color:#ffd651}
 .mana .ico{color:#58d4ff;width:22px;height:25px}
 .rowplay .dim,.targetprompt{font-size:12px;font-weight:600}.targetprompt{color:#ffe279;text-align:center}
 .endbtn{font-size:14px;width:auto;min-height:42px;padding:0 14px;font-weight:750;border-radius:13px}
+.endbtn:disabled{background:#373044;color:#c7bdd6;border-color:#665878;box-shadow:none;opacity:.78;filter:none}
 .hand{display:flex;align-items:center;justify-content:center;position:relative;height:clamp(128px,21dvh,193px);flex:none;overflow:visible}
 .handcard{position:absolute;touch-action:none;width:23cqw;left:calc(50% + var(--dx));z-index:var(--z);top:50%;
  transform:translate(-50%,calc(-51% + var(--dy) + var(--dip,0px))) rotate(var(--rot));border-radius:11px}

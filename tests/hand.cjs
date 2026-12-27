@@ -102,6 +102,58 @@ module.exports=async function checkHand(open,snap){
   const after=await read()
   assert.equal(after.battle.energy,0)
   assert((await measure()).every(c=>c.red===(c.price>0)))
+  // Сохранение старого боя: Ловкость остаётся, но больше не усиливает «Иней».
+  const old=fixture('alchemist',['gem','gem','frostbite','crownBurden','guard'])
+  old.battle.turn=11
+  old.battle.status={str:731,dex:731,enrich:28}
+  old.battle.hand[1].gold=true
+  old.battle.block=0
+  for(const [width,height] of [[340,740],[390,844]]){
+   await p.setViewportSize({width,height})
+   await start(old,true)
+   const cards=await measure()
+   assert(cards.every(c=>c.fits))
+   const text=await p.locator('.hand [data-hand] .card-desc').allTextContents()
+   assert.match(text[0],/\+1 Силы.*\+28 на ход.*\+764 Блока/)
+   assert.match(text[1],/\+2 Силы.*\+28 на ход.*\+766 Блока/)
+   assert.match(text[2],/\+2 Блока/)
+   assert.match(text[3],/\+3 Блока/)
+   assert(!cards[2].live&&!cards[3].live)
+   await snap('v531-gems-'+width,p)
+   await tap('select:0')
+   await tap('zoom')
+   await tap('explain:enrich')
+   assert.match(await p.locator('.cardinfo .term-copy').innerText(),/до конца текущего хода/)
+   await tap('back')
+   await tap('cast')
+   await ready()
+   const b=(await read()).battle
+   assert.equal(b.status.str,760)
+   assert.equal(b.status.dex,731)
+   assert.equal(b.block,764)
+  }
+  // В новом бою Огранка сама по себе не усиливает следующую защитную карту.
+  const fresh=fixture('alchemist',['gem','gem','frostbite','crownBurden','guard'])
+  fresh.battle.hand[1].gold=true
+  fresh.battle.status={enrich:28}
+  fresh.battle.block=0
+  await start(fresh,true)
+  const descriptions=()=>p.locator('.hand [data-hand] .card-desc').allTextContents()
+  const before=await descriptions()
+  assert.match(before[0],/\+1 Силы.*\+28 на ход.*\+33 Блока/)
+  assert.match(before[1],/\+2 Силы.*\+28 на ход.*\+35 Блока/)
+  await snap('v531-gems-fresh',p)
+  await tap('select:0')
+  await tap('cast')
+  await ready()
+  const played=(await read()).battle
+  assert.equal(played.status.str,29)
+  assert.equal(played.status.dex??0,0)
+  assert.equal(played.block,33)
+  await tap('status:str')
+  assert.match(await p.locator('.status-time').innerText(),/Сейчас 29 Силы.*останется 1/)
+  await tap('back')
+  assert.deepEqual((await descriptions()).slice(-3),before.slice(-3))
   const pack=fixture('pack',['falseDeath','blank','scam','packGuard','dagger'])
   pack.battle.pack=[]
   pack.battle.energy=3

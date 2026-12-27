@@ -71,7 +71,9 @@ module.exports=async function checkRarity(open,snap){
   return shown.map(item=>item.tier)
  }
  try{
-  for(const [chapter,type,seed,n] of [[1,'boss',2,3],[2,'boss',0,4],[2,'elite',2,3]]){
+  // Две награды с профильной картой и одна без неё. Для проверки
+  // одиночного добивания выбран этаж с одним элитным врагом.
+  for(const [chapter,type,seed,n] of [[1,'boss',2,3],[2,'boss',0,4],[2,'boss',3,4],[2,'elite',0,3]]){
    const run=await load(chapter,type,seed),cards=run.reward.cards
    assert.equal(cards.length,n)
    const tiers=await checkRows(cards)
@@ -79,8 +81,9 @@ module.exports=async function checkRarity(open,snap){
     assert(tiers.every(t=>t==='legendary'))
     assert.equal(run.relics.includes('die'),n===4)
     const index=cards.findIndex(c=>c.id==='gateCrash')
-    assert(index>=0,'В сборку Бастиона должна прийти «Ходячая крепость»')
-    assert.equal(await p.locator('.prize .reward-row').nth(index).locator('.synergy-badge').innerText(),'✦ В ваш билд')
+    assert.equal(index>=0,seed!==3)
+    if(index>=0)assert.equal(await p.locator('.prize .reward-row').nth(index).locator('.synergy-badge').innerText(),'✦ В ваш билд')
+    else assert.equal(await p.locator('.prize .synergy-badge').count(),0)
     if(chapter===1){
      const card=cards[index]
      await snap('v42-boss-3',p)
@@ -93,7 +96,7 @@ module.exports=async function checkRarity(open,snap){
      assert(await p.locator('.inline-help .term-copy').innerText())
      await tap('back')
      assert.deepEqual(await read(),run)
-    }else await snap('v42-boss-4',p)
+    }else await snap(index>=0?'v42-boss-4':'v531-boss-4-mixed',p)
    }else{
     assert(tiers.some(t=>t==='epic'||t==='legendary'))
     await snap('v42-elite',p)

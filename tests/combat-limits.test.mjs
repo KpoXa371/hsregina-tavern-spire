@@ -27,9 +27,9 @@ for(const gold of [false,true]){
     const preview=cardInfo({id:'gem',gold:true},s)
     assert.deepEqual(s,snapshot)
     const boost=2+p.enrich
-    assert(preview.parts.some(v=>v.change>0&&v.text===String(boost)))
+    assert(preview.parts.some(v=>v.change>0&&v.text===String(p.enrich)))
     play(s,'gem',true)
-    assert.deepEqual([p.str,p.dex],[boost,boost])
+    assert.deepEqual([p.str,p.dex??0,b.block],[boost,0,7+p.enrich])
     assert.doesNotMatch(terms.enrich.desc,/предел/i)
   })
 
@@ -37,14 +37,14 @@ for(const gold of [false,true]){
     const s=battle('alchemist'),b=s.battle,p=b.status,n=gold?2:1
     play(s,'prism',gold)
     play(s,'gem')
-    assert.deepEqual([p.str,p.dex,p.enrich],[1,1,n])
+    assert.deepEqual([p.str,p.dex??0,p.enrich,b.block],[1,0,n,5])
     play(s,'gem')
-    assert.deepEqual([p.str,p.dex,p.enrich],[2+n,2+n,n])
+    assert.deepEqual([p.str,p.dex??0,p.enrich,b.block],[2+n,0,n,10+n])
     act(s,{type:'end'})
     b.hand=[card(b,'gem'),card(b,'gem')]
     play(s,'rubySalvo')
     assert.equal(p.enrich,2*n)
-    assert.deepEqual([p.str,p.dex],[4+4*n,4+4*n])
+    assert.deepEqual([p.str,p.dex??0,b.block],[4+3*n,0,10+3*n])
     assert.match(terms.prism.desc,/первый Самоцвет/)
   })
 
@@ -128,15 +128,15 @@ test('Старое сохранение не теряет уже набранн�
   assert.deepEqual(b,snapshot)
 })
 
-test('Сила, Ловкость и Блок растут дальше 80 и 150. Потраченную энергию снова можно получить',()=>{
+test('Уже накопленная Ловкость сохраняется и усиливает Блок камня. Потраченную энергию снова можно получить',()=>{
   const s=battle('alchemist'),b=s.battle
   b.block=149
   Object.assign(b.status,{enrich:11,str:79,dex:75})
   const preview=cardInfo({id:'gem',gold:true},s)
-  assert.match(preview.desc,/\+13 Силы\. \+13 Ловкости\. \+4 Блока/)
-  assert.match(preview.briefParts.map(p=>p.text).join(''),/\+13 Силы и \+13 Ловкости/)
+  assert.match(preview.desc,/\+2 Силы до конца боя\. \+11 Силы до конца хода\. \+93 Блока/)
+  assert.match(preview.briefParts.map(p=>p.text).join(''),/\+2 Силы\. \+11 на ход\. \+93 Блока/)
   play(s,'gem',true)
-  assert.deepEqual([b.block,b.status.str,b.status.dex],[153,92,88])
+  assert.deepEqual([b.block,b.status.str,b.status.dex],[242,92,75])
   b.energy=14
   s.potions=['mana','mana']
   act(s,{type:'potion',index:0})

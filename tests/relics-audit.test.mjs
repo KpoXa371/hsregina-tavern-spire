@@ -392,7 +392,7 @@ audit('copperStill viperFang spores lapidary nettles evergreen scarlet','Мик�
   assert.equal(p.balm,1)
   assert.equal(p.enrich,1)
   assert.equal(p.prism,1)
-  assert.equal(b.hand.filter(c=>c.id==='gem').length,1)
+  assert.deepEqual(b.hand.filter(c=>c.id==='gem').map(c=>c.gold),[true])
   assert.equal(b.block,4)
   const before=b.hand.length
   cast(s,'retort')
@@ -401,7 +401,8 @@ audit('copperStill viperFang spores lapidary nettles evergreen scarlet','Мик�
   e.status.poison=6
   end(s)
   assert.equal(e.status.poison,6+4)
-  assert.equal(b.hand.filter(c=>c.id==='gem').length,2)
+  // На чётном ходу камень даёт только Малый резец.
+  assert.deepEqual(b.hand.filter(c=>c.id==='gem').map(c=>c.gold),[false])
   assert.equal(b.block,4)
 })
 

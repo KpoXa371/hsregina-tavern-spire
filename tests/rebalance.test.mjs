@@ -11,6 +11,23 @@ test('Все ступени и классы · одинаковый Архонт
  }
 })
 
+test('На I и VI враги не получают скидку заранее. Между опорными точками нет разворотов шкалы',()=>{
+ for(const hero in HEROES){
+  const at=ascension=>encounterPace({hero,ascension,act:2,version:4})
+  for(const start of [0,5,10]){
+   const rows=Array.from({length:6},(_,i)=>at(start+i))
+   for(const k of [0,1]){
+    const values=rows.map(pair=>pair[k]),direction=Math.sign(values[5]-values[0])
+    if(start<10)assert(values[1]>=values[0],hero)
+    for(let i=1;i<values.length;i++){
+     assert((values[i]-values[i-1])*direction>=-1e-12,hero)
+     if(!direction)assert.equal(values[i],values[0])
+    }
+   }
+  }
+ }
+})
+
 function use(s,id){
  const b=s.battle
  b.hand=[{id,uid:b.nextUid++}]

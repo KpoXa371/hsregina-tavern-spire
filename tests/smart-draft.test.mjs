@@ -11,7 +11,7 @@ function random(seed=71){
   return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
 }
 function invest(s,branch,n=3){
-  const cards=Object.values(CARDS).filter(c=>c.build===branch&&!c.token).slice(0,n)
+  const cards=Object.values(CARDS).filter(c=>c.build===branch&&!c.token&&!c.unlock&&c.rarity!=='legendary').slice(0,n)
   assert.equal(cards.length,n)
   s.deck.push(...cards.map(c=>card(c.id)))
   return s
@@ -81,7 +81,9 @@ test('Учитываются именно выбранные карты. Уда�
   }
 })
 
-test('Порог 2, гибрид, свободный старт, пустые ветки и потолок веса',()=>{
+test('Обе активные ветки получают умеренную поддержку. Нейтральные карты сохраняют вес',()=>{
+  const first=invest(run('keeper'),'tavern',2)
+  assert.equal(draftWeights(first).factors.tavern,1.45)
   const s=run('keeper')
   s.deck.push(card('bubble',true))
   assert.deepEqual(draftWeights(s).active,[])
@@ -92,34 +94,58 @@ test('Порог 2, гибрид, свободный старт, пустые в
   invest(s,'rush')
   const w=draftWeights(s)
   assert.deepEqual(w.active,['rush','ward'])
-  assert(w.supported)
-  assert(w.weight(CARDS.goldleaf)>=2.5)
-  assert(w.weight(CARDS.bubble)>1)
-  assert(w.weight(CARDS.crown)<=3)
-  assert.equal(w.weight(CARDS.tapUp),.6)
+  assert.equal(w.weight(CARDS.goldleaf),1.65)
+  assert.equal(w.weight(CARDS.bubble),1.53)
+  assert.equal(w.weight(CARDS.crown),1.65)
+  assert.equal(w.weight(CARDS.tapUp),.82)
   assert.equal(w.weight(CARDS.sprint),1)
   assert.equal(w.weight(CARDS.tray),1)
   invest(s,'rush')
-  assert(draftWeights(s).weight(CARDS.goldleaf)<=3)
+  assert.equal(draftWeights(s).weight(CARDS.goldleaf),1.85)
   const t=run('pirate')
   t.relics.push('brassFuse','admiralHat')
-  assert.equal(draftWeights(t).supported,false)
   assert(draftWeights(t).active.includes('broadside'))
 })
 
-test('Две копии уменьшают шанс третьей, кроме Триплетов Хранительницы',()=>{
-  for(const [hero,id,other] of [['keeper','bubble','oath'],['alchemist','mist','flask']]){
-    const s=run(hero)
-    s.deck.push(card(id),card(id,true))
-    const {weight}=draftWeights(s)
-    assert.equal(weight(CARDS[id]),weight(CARDS[other])*(hero==='keeper'?1:.55))
+test('Повтор легендарной и третья копия младших редкостей. Для Триплетов младшие редкости сохраняют полный вес',()=>{
+  for(const hero in HEROES)for(const rarity of ['common','rare','epic','legendary']){
+    const s=run(hero),c=Object.values(CARDS).find(c=>c.hero==='all'&&!c.token&&c.rarity===rarity)
+    assert.equal(draftWeights(s).weight(c),1)
+    s.deck.push(card(c.id,true))
+    assert.equal(draftWeights(s).weight(c),rarity==='legendary'?.35:1)
+    s.deck.push(card(c.id))
+    assert.equal(draftWeights(s).weight(c),rarity==='legendary'?.35:hero==='keeper'?1:.4)
   }
+  const s=invest(run('alchemist'),'blood')
+  assert.equal(draftWeights(s).weight(CARDS.crystal),1.65)
+  s.deck.push(card('crystal'))
+  assert.equal(draftWeights(s).weight(CARDS.crystal),1.85*.35)
+})
+
+test('Выбор карты по весу использует единственный бросок',()=>{
   let calls=0
   assert.equal(weightedPick([1,3],x=>x,()=>{calls++;return .26}),3)
   assert.equal(calls,1)
 })
 
-test('Свободный старт на семи героях. Все пять направления доступны без явного перекоса',()=>{
+test('Даже без активной ветки «Ва-банк» реже выпадает повторно в походе и Забеге дня',()=>{
+  for(const mode of ['normal','daily']){
+    const s=run('keeper',mode,'only-neutral')
+    const count=()=>{
+      const r=random()
+      let n=0
+      for(let i=0;i<512;i++)if(draft(s,r,3,'boss').includes('allin'))n++
+      return n
+    }
+    const first=count()
+    s.deck.push(card('allin',true))
+    assert.deepEqual(draftWeights(s).active,[])
+    const next=count()
+    assert(next>0&&next<first*.7)
+  }
+})
+
+test('Свободный старт на семи героях. Все пять направлений доступны без явного перекоса',()=>{
   for(const [hero,keys] of Object.entries(heroBuilds)){
     const s=run(hero),r=random(),w=draftWeights(s)
     assert.deepEqual(w.active,[])
@@ -139,28 +165,47 @@ test('Свободный старт на семи героях. Все пять 
   }
 })
 
-test('У всех 35 сборок профильная ветка встречается как минимум вдвое чаще пустых. Слот в награде и Лавке',()=>{
+test('Все 35 веток. Сравнение одних и тех же бросков с тремя картами сборки и без них',()=>{
   for(const [hero,keys] of Object.entries(heroBuilds))for(const branch of keys){
-    const s=invest(run(hero,'daily'),branch),r=random(91)
-    s.act=2
-    const counts=Object.fromEntries(keys.map(k=>[k,0]))
-    let misses=0
-    for(let i=0;i<700;i++){
-      const n=i%2?3:5
-      const ids=draft(s,r,n,i%7===0)
-      assert.equal(new Set(ids).size,n)
-      if(!ids.some(id=>cardBranches(id,hero).includes(branch))){
-        misses++
-        const tiers=ids.map(id=>CARDS[id].rarity)
-        assert(!Object.values(CARDS).some(c=>!c.token&&tiers.includes(c.rarity)&&cardBranches(c.id,hero).includes(branch)),branch)
+    const initial=run(hero)
+    initial.act=2
+    const active=invest(structuredClone(initial),branch)
+    const count=(s,n,source)=>{
+      const r=random(91)
+      let hits=0
+      for(let i=0;i<300;i++){
+        const ids=draft(s,r,n,source)
+        assert.equal(new Set(ids).size,n)
+        if(ids.some(id=>cardBranches(id,hero).includes(branch)))hits++
       }
-      for(const id of ids){
-        const links=cardBranches(id,hero)
-        for(const k of links)counts[k]+=1/links.length
+      return hits
+    }
+    for(const [source,n] of [['fight',3],['elite',3],['shop',5]]){
+      const base=count(initial,n,source),boost=count(active,n,source)
+      const message=[branch,source,base,boost].join(' · ')
+      assert(boost>=base+24,message)
+      assert(boost<285,message)
+    }
+  }
+})
+
+test('Начальная витрина и повторные броски допускают выбор без попадания в активную ветку',()=>{
+  for(const mode of ['normal','daily']){
+    const hits=[0,0,0]
+    for(let i=0;i<64;i++){
+      const s=invest(run('alchemist',mode,'shop-'+i),'blood')
+      s.gold=250
+      const node=available(s)[0]
+      node.type='shop'
+      act(s,{type:'node',id:node.id})
+      for(let j=0;j<hits.length;j++){
+        if(j)act(s,{type:'reroll'})
+        const cards=s.shop.items.filter(g=>g.type==='card')
+        assert.equal(cards.length,5)
+        if(cards.some(c=>cardBranches(c.id,s.hero).includes('blood')))hits[j]++
       }
     }
-    assert(misses<14,branch+' '+misses)
-    for(const k of keys)if(k!==branch)assert(counts[branch]>2*counts[k],branch+' '+JSON.stringify(counts))
+    for(const n of hits)assert(n>0&&n<64,mode+' '+n)
   }
 })
 

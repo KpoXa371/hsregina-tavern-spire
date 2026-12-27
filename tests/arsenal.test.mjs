@@ -169,17 +169,17 @@ test('Яд распространяется после гибели. Вечно�
   assert.equal(b.enemies[1].status.poison,spread)
 })
 
-test('Огранка растёт с +1/+1 до +5/+5. Реактор тратит здоровье сквозь щиты, Цветение лечит',()=>{
+test('Огранка усиливает Силу и мгновенный Блок. Реактор тратит здоровье сквозь щиты, Цветение лечит',()=>{
   const s=setup('alchemist')
   const b=s.battle
   cast(s,'cut')
-  assert.equal(cardInfo('gem',s).desc,'+2 Силы. +2 Ловкости. +4 Блока. Сжигание.')
+  assert.equal(cardInfo('gem',s).desc,'+1 Силы до конца боя. +1 Силы до конца хода. +6 Блока. Сжигание.')
   cast(s,'crystal')
-  assert.equal(cardInfo('gem',s).desc,'+5 Силы. +5 Ловкости. +4 Блока. Сжигание.')
+  assert.equal(cardInfo('gem',s).desc,'+1 Силы до конца боя. +4 Силы до конца хода. +9 Блока. Сжигание.')
   cast(s,'prism');cast(s,'gem')
   assert.equal(b.status.str,5)
-  assert.equal(b.status.dex,5)
-  assert.match(cardInfo('gem',s).desc,/\+6 Силы/)
+  assert.equal(b.status.dex??0,0)
+  assert.match(cardInfo('gem',s).desc,/\+5 Силы до конца хода/)
   b.status.shield=1
   cast(s,'briarSong')
   const hp=s.hp
@@ -365,7 +365,7 @@ test('Текст карты показывает число шагов и зар
  const desc=(id,gold=false)=>cardInfo({id,gold}).desc
  for(const [id,base,star] of [
   ['circuitRun','1 дополнительный шаг','2 дополнительных шага'],
-  ['retort','8 Шипов','12 Шипов'],
+  ['retort','12 Шипов','16 Шипов'],
   ['emp','на 1 ход','на 2 хода'],
   ['longLeap','4 прыжка','6 прыжков'],
   ['funeralPyre','1 раз','2 раза'],
@@ -457,7 +457,7 @@ test('Алхимик · микстура использует выбранный
  use(s,1)
  const energy=b.energy
  use(s,1)
- assert.equal(b.gems,2);assert.equal(b.block,8)
+ assert.equal(b.gems,2);assert.equal(b.block,10)
  assert.equal(b.energy,energy)
  assert.equal(b.exhaust.filter(c=>c.id==='gem').length,2)
  s.hp=Math.floor(s.maxHp/2);foe(s).block=100

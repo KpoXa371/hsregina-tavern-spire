@@ -296,7 +296,7 @@ test('Триплет, разряд, самоцветы, магнетизм, Об
       const bonus=Number(cardInfo('gem',s).desc.match(/\+(\d+) Блока/)[1])
       withCard(s,card('gem'))
       assert.equal(b.status.str,1)
-      assert.equal(b.status.dex,1)
+      assert.equal(b.status.dex??0,0)
       assert.ok(bonus>0)
       assert.equal(b.block,block+bonus)
     }else if(hero==='pack'){

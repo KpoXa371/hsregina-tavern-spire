@@ -1,10 +1,10 @@
 import {calls,spiritHp,spiritNames} from './pack.mjs'
 import {form} from './words.mjs'
-import {blockGain} from './combat-limits.mjs'
+import {CARDS} from './content.mjs'
 
 // Веер показывает результат первого срабатывания. Последовательность повторов,
 // бонусы от реликвий и условия карты целиком видны при выборе.
-export function handBrief(c,b,steps,values,hero){
+export function handBrief(c,b,steps,values){
   const fragments=[]
   const say=(text,change=0)=>fragments.push({text:String(text),change})
   const cards=n=>n+' '+form(n,'карта','карты','карт')
@@ -24,10 +24,12 @@ export function handBrief(c,b,steps,values,hero){
     case 'crownBurden':
       say('+');value(0);return line(' Блока. +1 карта. Сгорает')
     case 'gem':{
-      const base=c.gold?2:1
-      say('+');say(a,Math.sign(a-base));say(' Силы и +');say(d,Math.sign(d-base));say(' Ловкости')
-      const block=blockGain(b,4)
-      if(hero==='alchemist'&&block){say('. +');say(block,block<4?-1:1);say(' Блока')}
+      const variant=c.gold?2:1,block=values[1]?.[0]??d
+      const base=CARDS.gem.ops[0][variant],permanent=Math.min(a,base)
+      const temporary=Math.min(b.status.enrich||0,a-permanent)
+      say('+');say(permanent,Math.sign(permanent-base));say(' Силы')
+      if(temporary){say('. +');say(temporary,1);say(' на ход')}
+      say('. +');say(block,Math.sign(block-CARDS.gem.ops[1][variant]));say(' Блока')
       return fragments
     }
     case 'lastChorus':
@@ -96,7 +98,7 @@ export function handBrief(c,b,steps,values,hero){
       case 'venom':say('Атаки дают цели '+n+' Яда');break
       case 'acid':say('За Самоцвет всем '+n+' Яда');break
       case 'prime':case 'gem':say('+'+n+' '+(n===1?'Самоцвет':'Самоцвета')+(k==='prime'?' ★':''));break
-      case 'enrich':say('Самоцветы сильнее на '+n);break
+      case 'enrich':say('Огранка +'+n);break
       case 'prism':say('1-й камень за ход даёт +'+n+' Огранки');break
       case 'balm':say('Шипы лечат на '+n);break
       case 'carrier':say('При гибели всем Яд цели +'+n);break

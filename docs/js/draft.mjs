@@ -55,19 +55,22 @@ export function draftWeights(s){
   const {score,picks,copies,relics}=analyze(s)
   const active=heroBuilds[s.hero].filter(k=>score[k]>=2)
     .sort((a,b)=>score[b]-score[a]||picks[b]-picks[a]).slice(0,2)
-  const supported=active.some(k=>picks[k]>=2)
   const factors={}
   for(const k of heroBuilds[s.hero]){
-    factors[k]=active.includes(k)?Math.min(2.8,2+.5*(score[k]-2)):
-      active.length&&s.act>=2&&!picks[k]&&!relics.has(k) ? .6 : 1
+    factors[k]=active.includes(k)?Math.min(1.85,1.45+.2*(score[k]-2)):
+      active.length&&s.act>=2&&!picks[k]&&!relics.has(k) ? .82 : 1
   }
   const matches=c=>cardBranches(c.id,s.hero).some(k=>active.includes(k))
   function weight(c){
     const keys=cardBranches(c.id,s.hero)
     const base=keys.length?Math.max(...keys.map(k=>factors[k])):1
-    return base*(s.hero!=='keeper'&&copies.get(c.id)>=2 ? .55 : 1)
+    const held=copies.get(c.id)||0
+    // Уникальные находки на вершине акта особенно ценны. Для Триплетов
+    // Хранительницы сохраняем полный вес повторов всех младших редкостей.
+    if(c.rarity==='legendary'&&held)return base*.35
+    return s.hero!=='keeper'&&held>=2 ? base*.4 : base
   }
-  return {score,active,factors,supported,matches,weight}
+  return {score,active,factors,matches,weight}
 }
 
 export function weightedPick(group,weightFn,r){
@@ -147,29 +150,26 @@ function offerProfile(s){
       initial.splice(slot,1)
       return false
     })
-    if(!invested)return {active:[],supported:false,matches:()=>false,weight:()=>1}
+    // Учитываем взятые нейтральные карты (в том числе легендарные),
+    // даже если у игрока ещё нет ни одной новой классовой карты.
+    if(!invested)return draftWeights({...s,relics:[],starterSlots:null})
   }
   return draftWeights(s)
 }
 
-// Слот поддержки резервируется в последней подходящей редкости. Если сборка
-// уже попала в предыдущий слот, этот выбор тоже остаётся свободным.
-export function selectOffers(s,slots,fallback,guarantee,source='fight'){
+// Сборка влияет только на вес. Каждый слот использует свой уже выпавший
+// бросок по всем оставшимся картам подходящей редкости.
+export function selectOffers(s,slots,fallback){
   const profile=offerProfile(s),seen=new Set(),offers=[]
-  const reserved=guarantee&&(profile.supported||source==='boss'&&profile.active.length)?
-    slots.findLastIndex(({group})=>group.some(profile.matches)):-1
-  let matched=false
-  for(const [i,{group,roll}] of slots.entries()){
+  for(const {group,roll} of slots){
     const unused=c=>!seen.has(c.id)
     let choices=group.filter(unused)
     if(!choices.length)choices=fallback.filter(unused)
     if(!choices.length)continue
     const weights=withinTier(choices,s.hero,profile)
-    if(i===reserved&&!matched)choices=choices.filter(profile.matches)
     const card=weightedPick(choices,weights,()=>roll)
     offers.push(card)
     seen.add(card.id)
-    matched||=profile.matches(card)
   }
   return offers
 }

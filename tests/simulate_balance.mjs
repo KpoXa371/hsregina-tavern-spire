@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { parentPort, Worker, workerData } from 'node:worker_threads'
 import { availableParallelism } from 'node:os'
 import { spawnSync } from 'node:child_process'
-import {wallBase,enemyTuning,encounterPace,targetIndices,potionOptions,createRun,act,available,canShard,canChoose,eventQuote,eventTargets,canPlay,intent,playCost,score,HEROES,CARDS,EVENTS,ENEMIES,RELICS,POTIONS} from '../docs/js/engine.mjs'
+import {cardBlock,salvoBlock,wallBase,enemyTuning,encounterPace,targetIndices,potionOptions,createRun,act,available,canShard,canChoose,eventQuote,eventTargets,canPlay,intent,playCost,score,HEROES,CARDS,EVENTS,ENEMIES,RELICS,POTIONS} from '../docs/js/engine.mjs'
 import {createHash} from 'node:crypto'
 import {potionSlots,removable,shardPrice,cardOptions,areaStrike,canReroll,rerollPrice,goldenWindow} from '../docs/js/engine.mjs'
 import {echoFactor,huntPower,leaps,spiritPower} from '../docs/js/pack.mjs'
@@ -204,7 +204,7 @@ function pickAction(s){
     let a=0,def=0,v=0
     const str=p.str||0
     for(const [k,x,y] of c.triplet?[...info.ops,...info.ops]:info.ops){
-      const n=c.gold?y:x
+      const n=(c.gold?y:x)+(c.id==='gem'?(p.enrich||0):0)
       if(c.id==='acidApron'&&k==='corrosion'||c.id==='ironFeather'&&k==='rendWing'){
         v+=openDefense(i,k,n)
         continue
@@ -274,7 +274,7 @@ function pickAction(s){
         case 'bileShell':def+=n+(p.dex||0)+Math.floor(living.reduce((v,t)=>v+(t.status.poison||0),0)/2);break
         case 'feverBurst':a+=n+str+5*['weak','vuln','poison','bleed'].filter(key=>e.status[key]).length;break
         case 'gemPulse':v+=p.gemPulse?(n>p.gemPulse?4:1):9+Math.min(n,gems)*3;break
-        case 'rubySalvo':a+=n+str+5*gems;v+=gems*8;def+=4*gems;break
+        case 'rubySalvo':a+=n+str+5*gems;v+=gems*(8+(p.enrich||0)*2);def+=salvoBlock(s);break
         case 'thornLash':a+=n+str;v+=(p.thorns||0)*(s.hp*2<=s.maxHp?2:1);break
         case 'lastRoot':v+=n*(s.hp*2<=s.maxHp?6:3);break
         case 'nightBrew':v+=n*(living.length+2);break
@@ -330,14 +330,21 @@ function pickAction(s){
         case 'hit':a+=n+str;break
         case 'pair':a+=2*(n+str);break
         case 'all':a+=n+str;v+=(living.length-1)*(n+str);break
-        case 'block':def+=n+(p.dex||0);break
+        case 'block':def+=cardBlock(s,n,c);break
         case 'shield':v+=Math.min(17,danger)+n*(p.shield?3:6);break
         case 'poison':v+=n*2;break
         case 'poisonAll':v+=n*2*living.length;break
         case 'multiply':v+=Math.max(0,(e.status.poison||0)-(e.multiplyTurn===b.turn?e.copiedPoison:0))*(n-1)*1.6;break
         case 'weak':case 'weakAll':v+=danger*.35+n;break
         case 'vuln':v+=4*n;break
-        case 'str':case 'dex':case 'thorns':v+=n*(b.turn<=3?4:2);break
+        case 'str':{
+          // Временная Сила пригодится, только если в руке осталась доступная атака.
+          const bonus=c.id==='gem'?p.enrich||0:0
+          v+=(n-bonus)*(b.turn<=3?4:2)
+          if(bonus&&b.hand.some(d=>CARDS[d.id].type==='attack'&&playCost(d,s)<=b.energy-cost))v+=bonus*2
+          break
+        }
+        case 'dex':case 'thorns':v+=n*(b.turn<=3?4:2);break
         case 'ritual':case 'armor':case 'venom':case 'acid':case 'storm':case 'spring':v+=n*4+4;break
         case 'regen':case 'heal':v+=Math.min(n*2,s.maxHp-hp)*2;break
         case 'draw':v+=n*(b.energy-cost?3:1);break
@@ -828,7 +835,7 @@ assert(scoreBound<=32500)
 delete process.env.SIM_HERO
 const all=await series()
 const report={
-  version:'5.3',tuning:enemyTuning,draft:'Smart Synergy Draft',
+  version:'5.3.1',tuning:enemyTuning,draft:'Smart Synergy Draft',
   pace:Object.fromEntries(Object.keys(HEROES).map(hero=>[hero,[0,5,10,15].map(ascension=>encounterPace({hero,ascension,act:2,version:4}))])),
   mode:'normal',ascension:0,seed:'SHA256(tavern-test-<integer index>)',
   policy:'Scripted heuristic. No hidden information or search of future outcomes.',
@@ -874,13 +881,14 @@ const report={
   report.telemetry=await measurements()
   if(process.env.SPIRE_REPORT_DIAGNOSTIC)writeFileSync(process.env.SPIRE_REPORT_DIAGNOSTIC,JSON.stringify(report))
   for(const [id,b] of Object.entries(report.telemetry.after.audit.branch)){
-    assert(b.runs===350&&b.twoPlus>0,id)
+    assert(b.runs===350&&b.twoPlus>0&&b.wins>0,'0 · '+id)
     assert(report.telemetry.after.audit.summit[id].wins>0,'XV · '+id)
     if(b.wins/b.runs<.35||b.wins/b.runs>.65)console.warn('Ветка для проверки',id,b.wins,b.runs)
   }
   for(const [id,t] of Object.entries(report.secret.heroes)){
     assert(report.telemetry.after.audit.daily[id].wins>0,'Аномалии · '+id)
-    if(t.trueWins/t.runs<.24||t.trueWins/t.runs>.30)console.warn('Маршрут Печати',id,t.trueWins,t.runs)
+    const rate=t.trueWins/t.runs
+    assert(rate>=.24&&rate<=.30,'Маршрут Печати · '+id+' · '+t.trueWins+'/'+t.runs)
   }
   console.log('Archon',Object.fromEntries(Object.entries(report.secret.heroes).map(([id,t])=>[id,t.trueWins+'/'+t.runs])))
   writeFileSync(new URL('./balance.json',import.meta.url),JSON.stringify(report)+'\n')

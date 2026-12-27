@@ -100,34 +100,44 @@ test('За боссов I и II семь героев без разблокир�
   }
 })
 
-test('На каждом из 24 путей награда босса содержит профильную легендарку и допускает разные сочетания',()=>{
+test('Для всех 35 веток босс допускает как профильную легендарку, так и награду без неё',()=>{
   for(const hero of heroes)for(const branch of heroBuilds[hero])for(const n of [3,4]){
     const s=run(hero,'signature')
     chooseBranch(s,branch)
+    assert(draftWeights(s).active.includes(branch))
     const combinations=new Set()
-    for(let i=0;i<32;i++){
-      let k=0
-      const ids=draft(s,()=>((i*17+13*k++)%32+.5)/32,n,'boss')
+    let seed=71,hits=0
+    const r=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+    for(let i=0;i<256;i++){
+      const ids=draft(s,r,n,'boss')
       distinct(ids,n)
       assert.ok(ids.every(id=>rarity(id)==='legendary'&&!CARDS[id].unlock))
-      assert.ok(ids.some(id=>cardBranches(id,hero).includes(branch)),branch)
+      if(ids.some(id=>cardBranches(id,hero).includes(branch)))hits++
       combinations.add([...ids].sort().join(','))
     }
-    assert.ok(combinations.size>1,branch)
+    assert(hits>0&&hits<256,branch+' '+hits)
+    assert.ok(combinations.size>10,branch)
   }
 })
 
-test('Одна выбранная карта и профильная реликвия уже дают поддержку в награде босса',()=>{
+test('Профильная реликвия увеличивает шанс легендарки. Её копия в колоде снижает шанс повтора',()=>{
   const s=run('keeper','first-legend')
   s.deck.push({id:'tapUp',gold:false})
+  const count=()=>{
+    let seed=71,hits=0
+    const r=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+    for(let i=0;i<1000;i++)if(draft(s,r,3,'boss').includes('sixStars'))hits++
+    return hits
+  }
+  const base=count()
   s.relics.push('towerKey')
   const profile=draftWeights(s)
   assert.deepEqual(profile.active,['tavern'])
-  assert.equal(profile.supported,false)
-  for(const roll of [0,.5,1-Number.EPSILON]){
-    const ids=draft(s,()=>roll,3,'boss')
-    assert.ok(ids.some(id=>profile.matches(CARDS[id])))
-  }
+  const raised=count()
+  assert(raised>base+50&&raised<900)
+  s.deck.push({id:'sixStars',gold:true})
+  const repeat=count()
+  assert(repeat>0&&repeat<base-50)
 })
 
 // Сетка из 600 равных интервалов включает по несколько бросков даже при

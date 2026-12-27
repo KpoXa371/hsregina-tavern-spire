@@ -6,6 +6,7 @@ import {draftWeights} from './draft.mjs'
 import {buildSummary,specialization,accessoryMatch,deckBuild} from './build-summary.mjs'
 import {readLoadout,journalEntries,journalOutcome,recordName,normalizeHeroName,randomHeroName} from './records.mjs'
 import {handState} from './hand.mjs'
+import {turnGuard,busyPresses} from './turn-guard.mjs'
 import {deckView} from './deck-view.mjs'
 import {challengeFriend,sendFeedback} from './telegram.mjs'
 import {form} from './words.mjs'
@@ -34,6 +35,10 @@ import {preloadSprites,waitForSprites} from './sprites.mjs'
 
 const $=q=>document.querySelector(q),by=id=>document.getElementById(id)
 const root=by('game'), popup=by('overlay'),stage=by('stage')
+const endGuard=turnGuard(disabled=>{
+ const button=root.querySelector('.endbtn')
+ if(button)button.disabled=disabled
+})
 const hs='<img class="avatar" alt="HSRegina" src="./assets/hsregina-avatar.png">'
 const logo=`<span class="brand">${hs}<strong>HS<span>Regina</span></strong></span>`
 const heroes=Object.keys(HEROES)
@@ -719,7 +724,7 @@ function battle(){
  <div class="rowplay">
  <div class="mana">${I('energy')}${b.energy}</div>
  ${v?aim?`<span class="targetprompt${chosen?.reason?' unavailable':''}">${chosen?.reason||'Укажите врага'}</span>`:btn('cast',potion?'Применить':chosen.reason||(cardOptions(s,selected)?'Выбрать':'Сыграть'),'goldBtn',chosen?.reason?'disabled':''):`<span class="dim">${count} / 10 в руке</span>`}
- ${btn('end','Конец хода','endbtn')}</div>
+ ${btn('end','Конец хода','endbtn',endGuard.blocked(b)?'disabled':'')}</div>
  <div class="hand ${count>=5?'fan':''}${count>=6?' dense':''}${spread<10?' packed':''}" style="--peek:${spread}cqw">${hand||'<p class="dim">Рука пуста</p>'}</div>
  <div class="piles">
  ${btn('pile:draw',`${backArt(look(account.profile,'back'))} Добор ${b.draw.length}`)}
@@ -1020,6 +1025,7 @@ function render(prepared){
  updateBack()
 }
 async function runAction(action){
+ if(action.type==='end'&&(busy||endGuard.blocked(s?.battle)))return
  const old=s.phase,inventory={phase:old,gold:s.gold,relics:[...s.relics],potions:[...s.potions]}
  const forging=action.type==='forge'?{...s.deck[action.index]}:null
  if(!forging&&old!=='battle'&&motion()){
@@ -1032,6 +1038,7 @@ async function runAction(action){
  const prev={act:s.act,bosses:s.stats.bosses,phase:old,foe:s.battle?.enemies.find(e=>e.hp>0)?.id}
  const wasDefended=protection?.defended
  const fx=act(s,action)
+ endGuard.applied(action.type,s.phase==='battle'?s.battle:null)
  protection=null
  if(animate&&action.type==='play'&&CARDS[before.battle.hand[action.index].id].type!=='attack')buzz('light')
  if(!animate){
@@ -1088,6 +1095,7 @@ async function runAction(action){
    root.inert=false
    render()
    if(s.phase==='battle'){
+    if(action.type==='end')endGuard.returned(s.battle)
     deal(s,before.battle,action)
     if(!wasDefended&&protection?.defended&&action.type!=='end'&&motion()&&!account.profile.powerSaving)
      $('.self .lifebar')?.classList.add('cover-pulse')
@@ -1559,6 +1567,7 @@ async function handle(command,source){
   const foe=source.closest('.foe'),owner=foe?s.battle.enemies[Number(foe.id.slice(3))]:s.battle
   const amount=owner.status[k]
   let detail=foe?enemyStatusHint(k,amount,s.battle):''
+  if(!foe&&k==='str'&&owner.gemStrength)detail='Сейчас '+amount+' Силы. В конце хода бонус Огранки (+'+owner.gemStrength+') исчезнет, останется '+(amount-owner.gemStrength)+'.'
   if(k==='weak'||k==='vuln')detail='Ещё '+plural(amount,'ход','хода','ходов')+'.'
   if(k==='poison'||k==='bleed'){
    const lasting=foe&&k==='poison'&&s.relics.includes('evergreen')
@@ -1676,10 +1685,28 @@ function holdForDetails(el,e){
   shopPreview(i)
  },455)}
 }
+// Ускорение на нажатии и следующий click относятся к одному жесту.
+// Перехватываем до кнопок и подсказок, даже когда исходной разметки уже нет.
+const presses=busyPresses()
 document.addEventListener('pointerdown',e=>{
- if(e.button!==0||!e.isPrimary)return
- // В кузнице пропуск и подтверждение обрабатывает сама сцена.
- if(busy){if(!e.target.closest('.forge-stage'))rush();return}
+ if(e.button!==0)return
+ const speeding=busy&&!e.target.closest('.forge-stage')
+ const ignore=speeding||!!e.target.closest('.endbtn:disabled')
+ presses.down(e,ignore)
+ if(!ignore)return
+ e.preventDefault()
+ e.stopImmediatePropagation()
+ if(speeding&&e.isPrimary)rush()
+},true)
+document.addEventListener('pointerup',e=>presses.up(e),true)
+document.addEventListener('pointercancel',e=>presses.cancel(e),true)
+document.addEventListener('click',e=>{
+ if(!presses.consume(e))return
+ e.preventDefault()
+ e.stopImmediatePropagation()
+},true)
+document.addEventListener('pointerdown',e=>{
+ if(e.button!==0||!e.isPrimary||busy)return
  if(by('mixer')&&!e.target.closest('#mixer,[data-a="sound"]'))dismissMix()
  wake()
  consumedHold=false

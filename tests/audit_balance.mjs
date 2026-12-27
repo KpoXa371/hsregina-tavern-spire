@@ -10,10 +10,10 @@ import {heroBuilds,cardBranches} from '../docs/js/synergy.mjs'
 const digest=text=>createHash('sha256').update(text).digest('hex')
 const plus=(o,k,n=1)=>{o[k]=(o[k]||0)+n}
 const row=(o,k)=>o[k]??={}
-const stats=()=>({runs:0,wins:0,battles:0,turns:0,damage:0,block:0,str:0,dex:0,plays:0,energy:0,early:{}})
+const stats=()=>({runs:0,wins:0,battles:0,turns:0,damage:0,block:0,str:0,permanentStr:0,dex:0,plays:0,energy:0,early:{}})
 function sample(b,p){
  const v=b.status
- for(const [k,n] of [['str',v.str],['dex',v.dex],['block',b.block],['plays',b.plays],['energy',b.energy]]){
+ for(const [k,n] of [['str',v.str],['permanentStr',(v.str||0)-(b.gemStrength||0)],['dex',v.dex],['block',b.block],['plays',b.plays],['energy',b.energy]]){
   if(n>p[k])p[k]=n
   if(b.turn<=3&&n>(p.early[k]||0))p.early[k]=n
  }
@@ -115,7 +115,7 @@ export function diagnose({hero,kind,n,branch,level=0,base=0}){
    p.damage=Math.max(p.damage,damage)
    if(s.battle===b&&s.phase==='battle')continue
    plus(report,'battles');plus(report,'turns',b.turn)
-   for(const k of ['damage','block','str','dex','plays','energy'])plus(report,k,p[k])
+   for(const k of ['damage','block','str','permanentStr','dex','plays','energy'])plus(report,k,p[k])
    for(const k in p.early)early[k]=Math.max(early[k]||0,p.early[k])
    if(!detail)continue
    const lost=s.phase==='result'&&!s.won
