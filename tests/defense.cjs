@@ -80,7 +80,10 @@ module.exports=async function checkDefense(open,snap){
   assert.equal(await pulses(),1)
   await tap('select:0')
   await ready('.handcard.chosen')
-  assert.equal(await p.locator('.cover-pulse').count(),0)
+  // При выборе карты полоса ХП остаётся тем же DOM-узлом. Первый импульс
+  // может ещё заканчиваться, но второй не должен запускаться.
+  await p.waitForFunction(()=>!document.getAnimations().some(a=>a.animationName==='cover-pulse'))
+  assert.equal(await p.locator('.self .lifebar').evaluate(el=>getComputedStyle(el,'::after').opacity),'0')
   await tap('cancel')
   await cover.tap()
   assert.equal(await p.locator('.sheet h2').innerText(),'Защита от атак')

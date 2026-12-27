@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {tradeCaption} from '../docs/js/words.mjs'
 import assert from 'node:assert/strict'
 import {CARDS,EVENTS,HEROES,POTIONS,act,createRun,eventQuote,eventTargets,canChoose} from '../docs/js/engine.mjs'
 
@@ -11,6 +12,7 @@ function event(id,hero='keeper'){
 function trade(s,index,targets,potionIndex=0){
  const before=structuredClone(s)
  const q=eventQuote(s,index,targets,potionIndex)
+ if(q.label)assert.equal(tradeCaption(q.label),'→ Получите: '+q.label)
  assert.deepEqual(s,before)
  act(s,{type:'choose',index,targets,potionIndex})
  return q
@@ -70,6 +72,13 @@ test('Оценка колоды · пять ступеней стоимости,
  s.hp=s.maxHp-1
  assert.equal(trade(s,0,[0]).hp,1)
  assert.equal(s.hp,s.maxHp)
+})
+test('Результат сделки подписан даже при выборе между картами одной редкости',()=>{
+ const s=event('salvage')
+ s.deck=[card('sprint'),card('raffle'),card('strike'),card('guard')]
+ assert.equal(tradeCaption(eventQuote(s,0,[0,1]).label),'→ Получите: Эпическая карта ★')
+ assert.equal(tradeCaption(eventQuote(s,0,[2,3]).label),'→ Получите: Редкая карта')
+ assert.equal(tradeCaption(''),'')
 })
 test('Пресс и театр · точное качество показанной награды и её тип для семи классов',()=>{
  for(const hero in HEROES)for(const [name,materials,rarity,gold] of [

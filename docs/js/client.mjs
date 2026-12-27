@@ -218,13 +218,13 @@ function save(run){
   account.unlocked=record(account.profile,run,points)
   const result=summary(run,points,look(account.profile,'title'))
   const item={loadout:result.loadout,runId:run.runId,hero:run.hero,name:account.profile.name,mode:run.mode,
-   act:run.act,streak:account.profile.streak,foe:run.won?null:run.foe||null,
+   act:run.act,biomes:run.biomes,streak:account.profile.streak,foe:run.won?null:run.foe||null,
    ...(run.relics.length>24?{relicCount:run.relics.length}:{}),
    peak:account.profile.achievements.includes('peak'),ascension:run.ascension,crown:!!run.trueEnding,score:points,win:run.won,floor:run.totalFloor,date:run.mode==='daily'?run.date:moscowDay(time),time,me:true}
   account.history.unshift(item)
   // Когда запись выходит из журнала, её сборка по-прежнему нужна личному рейтингу.
   const older=account.history[JOURNAL_LIMIT]
-  if(older)for(const field of ['foe','streak','act','relicCount'])delete older[field]
+  if(older)for(const field of ['foe','streak','act','biomes','relicCount'])delete older[field]
   // Храним последние походы и лучшие 50 результатов для каждого периода.
   const retain=new Set(['all','day','week'].flatMap(p=>localTop(account.history,p).items.map(v=>v.runId)))
   account.history=account.history.filter((v,i)=>i<100||retain.has(v.runId))

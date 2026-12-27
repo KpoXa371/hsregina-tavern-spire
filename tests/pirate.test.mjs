@@ -319,3 +319,12 @@ test('Платные эффекты сами считают трату. Текс
  assert.match(cardInfo({id:'fireTrail',gold:true},s).desc,/каждому врагу 45 урона/)
  assert.equal(b.kegs,3)
 })
+
+test('Команда. Платёж и защита предшествуют автоматическому залпу и взрыву',()=>{
+ const s=battle()
+ Object.assign(s.battle,{attacks:1,doubloons:2,spentDoubloons:2})
+ const actions=act(s,{type:'end'}).filter(e=>['doubloons','block','kegs','salvo','detonate'].includes(e.type))
+ assert.deepEqual(actions.slice(0,6).map(e=>[e.type,e.value]),[
+  ['doubloons',-2],['block',3],['kegs',2],['block',4],['salvo',7],['detonate',10]
+ ])
+})

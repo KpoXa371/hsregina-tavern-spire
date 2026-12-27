@@ -4,7 +4,7 @@
 """
 from functools import lru_cache
 
-MAP_LAYOUT = 5
+MAP_LAYOUT = 6
 
 
 def _random(seed):
@@ -60,7 +60,10 @@ def tower(seed, act, ascension=0, layout=MAP_LAYOUT):
         if y == 6:
             pick(row)['type'] = 'rest'
         if 4 < y < 14 and all(n['type'] != 'fight' for n in row):
-            pick(row)['type'] = 'fight'
+            fight = pick(row)
+            fight['type'] = 'fight'
+            if layout >= 6 and y == 6 and not any(n['type'] == 'rest' for n in row):
+                next(n for n in row if n is not fight)['type'] = 'rest'
 
         if prev:
             for a in prev:
@@ -84,7 +87,7 @@ def tower(seed, act, ascension=0, layout=MAP_LAYOUT):
     # Меняем только тип комнаты после генерации, не расходуя числа из потока карты.
     if ascension >= 1:
         # В старых раскладках сохраняем дополнительную элиту на восьмом этаже.
-        for y in ((10, 13) if layout >= 5 else (8, 10, 13)):
+        for y in ((10, 13) if layout >= 5 and not (layout >= 6 and ascension >= 11) else (8, 10, 13)):
             row = [n for n in nodes.values() if n['y'] == y]
             regular = next((n for n in row if n['type'] == 'fight'), None)
             candidate = next((n for n in row if n is not regular and n['type'] != 'elite'), None)
@@ -92,6 +95,18 @@ def tower(seed, act, ascension=0, layout=MAP_LAYOUT):
                 candidate = next((n for n in row if n is not regular and n['type'] == 'fight'), candidate)
             if candidate:
                 candidate['type'] = 'elite'
+    if layout >= 6 and ascension >= 4:
+        risk = _random(f'{seed}/hazards/{act}')
+        for node in nodes.values():
+            y = node['y']
+            if y <= 1 or y >= 14:
+                continue
+            if (node['type'] == 'rest' and y != 6 and not (act == 1 and node['x'] == 0 and y < 5)
+                    and risk() < .39):
+                node['type'] = 'event' if risk() < .5 else 'fight'
+            if (node['type'] == 'fight' and y >= 5 and ascension >= 7
+                    and risk() < (.42 if ascension >= 11 and y >= 8 else .22)):
+                node['hazard'] = True
     if ascension == 15 and act == 3:
         nodes['a3f15x2']['next'] = ['a3f16x2']
         nodes['a3f16x2'] = dict(id='a3f16x2', type='boss', x=2, y=16, next=[])

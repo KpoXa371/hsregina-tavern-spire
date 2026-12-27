@@ -590,8 +590,8 @@ class TestAPI(unittest.TestCase):
     def test_ascension_map_matches_engine(self):
         source = '''
           import {makeMap} from './docs/js/engine.mjs'
-          for (let i=0;i<36;i++){
-            const data={version:3,seed:'asc-'+i,act:1+i%3,ascension:[1,8,14,15][i%4]}
+          for (const layout of [5,6])for (let i=0;i<84;i++){
+            const data={version:3,layout,seed:'asc-'+i,act:1+i%3,ascension:[1,4,7,8,11,14,15][i%7]}
             makeMap(data)
             if(data.act===3 && data.ascension===15){
               const other={...data,phase:'map',floor:15,stats:{bosses:3}}
@@ -606,13 +606,13 @@ class TestAPI(unittest.TestCase):
         lines = subprocess.check_output(['node', '--input-type=module', '-e', source], cwd=server.ROOT)
         for line in lines.splitlines():
             data = json.loads(line)
-            expected = list(server.tower(data['seed'], data['act'], data['ascension']).values())
+            expected = list(server.tower(data['seed'], data['act'], data['ascension'], data['layout']).values())
             self.assertEqual(expected, data['map'])
 
     def test_previous_layout_keeps_elite_positions(self):
         src = '''
           import {makeMap} from './docs/js/engine.mjs'
-          for (const layout of [3,4])for (let i=0;i<60;i++){
+          for (const layout of [3,4,5])for (let i=0;i<60;i++){
             const data={version:3,seed:'legacy-'+i,ascension:6,act:i%3+1,layout}
             makeMap(data)
             data.map.forEach(n=>delete n.bossId)
@@ -625,7 +625,10 @@ class TestAPI(unittest.TestCase):
             layout = data['layout']
             old = server.tower(data['seed'], data['act'], 6, layout)
             self.assertEqual(list(old.values()), data['map'])
-            current = server.tower(data['seed'], data['act'], 6)
+            current = server.tower(data['seed'], data['act'], 6, 5)
+            if layout == 5:
+                self.assertEqual(old, current)
+                continue
             self.assertEqual([n['next'] for n in old.values()], [n['next'] for n in current.values()])
             changes = [n for k, n in old.items() if n['type'] != current[k]['type']]
             if layout == 4:
@@ -706,7 +709,7 @@ class TestAPI(unittest.TestCase):
 
         async def flow(s):
             revision = 0
-            seeds = dict(keeper=(0, 2000), chrono=(1, 2001), alchemist=(0, 2001), mech=(0, 2005), pack=(0, 2001), pirate=(1, 2005), dragon=(0, 2003))
+            seeds = dict(keeper=(0, 2003), chrono=(0, 2005), alchemist=(0, 2001), mech=(5, 2005), pack=(0, 2002), pirate=(1, 2001), dragon=(0, 2001))
             for i, hero in enumerate(server.HEROES * 2):
                 variant = i // len(server.HEROES)
                 challenge = ('normal', 'shards')[variant]

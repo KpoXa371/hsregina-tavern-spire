@@ -1,3 +1,5 @@
+import {compact,saving} from './display-budget.mjs'
+import {biomeCreatures} from './biome-art.mjs'
 import {fifthArt} from './fifth-art.mjs'
 // Пространство имён каждой миниатюры изолировано.
 const ink='#201326', ivory='#fff4c2', glint='#fffde9', gold='#ffc858', steel='#adcde8', dark='#35253f'
@@ -1123,11 +1125,26 @@ Object.assign(creatures,enemiesV3)
   bottleImp:()=>p('M-45 26Q-78 3 -63 -34L-95 -68 -53 -58 -27 -36ZM41 22Q83 10 69 -32L96 -72 48 -54 23 -24Z','violet',3.6)+
    at(-4,-30,.89,ogreHead,-5)+pair(at(51,30,1.92,flask('violet',1),12))+
    at(0,32,1.72,flask('mint'),-8)+pair(paw(25,47,'leaf'))+stars([[-73,27,6],[66,51,7],[20,14,6]]),
-  fuseGoblin:()=>at(-10,-5,.82,rogue('goblin'))+
-   e(27,34,48,'black',4)+p('M5 -6 -2 -22 27 -29 34 -6Z','brass',3)+
-   l('M14 -25Q35 -68 64 -46',ink,9)+l('M14 -25Q35 -68 64 -46',gold,4)+at(65,-53,.86,fire,21)+
-   at(21,37,1.22,skull,12)+paw(-22,36,'leaf')+paw(74,38,'leaf')+
-   stars([[45,-48,5],[89,-62,6],[55,-81,7],[-58,12,6]]),
+  // Подрывник. По одной руке с каждой стороны заряда, раскалённый фитиль за правым ухом.
+  fuseGoblin:()=>at(0,8,.95,greaves('wood'))+
+   pair(p('M32 1Q83 -16 74 42L47 50 32 20Z','brass',4)+l('M58 6 68 29',gold,3))+
+   at(-10,-39,.96,
+    pair(p('M35 -10 84 -26Q73 12 41 16Z','acid',4)+f('M42 -4 73 -18 50 4Z','#6e793e'))+
+    p('M-51 -6Q-44 -52 0 -49Q50 -46 53 -6L49 16Q29 48 -20 38Q-55 27 -51 -6Z','leaf',4)+
+    p('M-47 -20Q-35 -65 18 -53Q42 -49 48 -19L14 -24 -20 -21Z','ruby',3.6)+
+    p('M-36 -30Q-73 -55 -78 -31L-63 -32 -73 -20Q-53 -17 -36 -30Z','red',3)+
+    l('M-26 -38Q-8 -47 14 -43',gold,3)+
+    p('M-53 -17Q1 -29 53 -13L53 -1H-52Z','wood',3)+
+    pair(e(25,-9,21,'brass',3.5)+e(25,-9,15,'ice',3)+e(21,-7,7,ink,0,ink,10)+
+     e(20,-12,3,glint,0)+l('M27 -20 36 -11 M28 -14 33 -9',glint,2.4))+
+    f('M-46 6 -29 13 -25 22 -6 21 5 17 42 13 29 32 -9 40 -35 29Z','#251d35a0')+
+    at(0,23,.66,maw)+p('M-4 -5Q-10 4 -14 10Q-4 17 10 8L4 -4Z','acid',2.8)+
+    pair(e(36,15,3,ink,0)+e(29,12,2,ink,0)),-7)+
+   l('M32 4Q68 -5 72 -50',ink,12)+l('M32 4Q68 -5 72 -50',gold,6)+
+   halo(72,-57,29,'#ff9348',.36)+at(73,-58,.93,fire,20)+
+   at(5,38,1,p('M-16 -38 -17 -55 16 -55 17 -38Z','brass',3.6)+e(0,0,47,'black',4)+
+    l('M-36 -10Q-28 -33 -11 -34',steel,4)+at(2,5,1.12,skull,-9),29)+
+   pair(at(47,37,.88,fist('leaf'),-13))+stars([[49,-67,6],[91,-37,6],[62,-87,6],[-57,14,5]]),
   tavernBailiff:()=>mantle('leaf',gold)+at(0,-34,.91,hood('wood','sun'))+
    p('M-46 -61 -20 -85H30L48 -61 19 -56 -24 -54Z','leaf',3.8)+at(32,-62,1.29,feather('red'),16)+
    e(17,-39,14,'#defffe60',3,gold)+l('M31 -37Q40 -23 25 -8',gold,2)+
@@ -2341,16 +2358,20 @@ function expression(symbol){
  }
 }
 
-// Фильтр применяется к исходной альфе до обрезки кадра. Контровой свет
-// находится за силуэтом, цвет кожи и ткани остаётся близким к исходному.
+// У мобильного спрайта ореол статичен и находится за пределами слоя дыхания.
+// На большом экране оставляем одну тонкую обводку исходного силуэта.
 function spriteFrame(src,w,h,cx,y,scale,focus=src.axis){
  const pen=w===96 ? .95 : w===120 ? 1.35 : 1.75
- return `<defs>
- <filter id="@tavernLight" filterUnits="userSpaceOnUse" x="-14" y="-14" width="${w+28}" height="${h+28}" color-interpolation-filters="sRGB">
+ const plain=compact?.matches||saving()
+ const outline=plain?'':`<filter id="@tavernLight" filterUnits="userSpaceOnUse" x="-14" y="-14" width="${w+28}" height="${h+28}" color-interpolation-filters="sRGB">
   <feDropShadow dx="0" dy="${pen*.55}" stdDeviation="${pen*.68}" flood-color="#201326"/>
-  <feDropShadow dx="1.45" dy="-1.1" stdDeviation="1.6" flood-color="#ffd79b" flood-opacity=".82"/>
- </filter></defs>
- <g class="tavern-sprite"><g filter="url(#@tavernLight)">
+ </filter>`
+ return `<defs>${outline}<radialGradient id="@tavernGlow">
+  <stop stop-color="#ffe087" stop-opacity=".53"/><stop offset=".58" stop-color="#ffb05d" stop-opacity=".24"/>
+  <stop offset="1" stop-color="#da97ff" stop-opacity="0"/>
+ </radialGradient></defs>
+ <ellipse cx="${cx}" cy="${h*.45}" rx="${w*.49}" ry="${h*.52}" fill="url(#@tavernGlow)"/>
+ <g class="tavern-sprite"><g${plain?'':' filter="url(#@tavernLight)"'}>
   <g transform="translate(${cx} ${y}) scale(${scale}) translate(${-focus} ${-src.top})">
    <image href="./assets/${src.file}.png" x="0" y="0" width="${src.w}" height="${src.h}" preserveAspectRatio="xMidYMid meet"/>
   </g>
@@ -2520,3 +2541,9 @@ Object.assign(trophies,{
   p('M-13 -14L0 -21L13 -14L9 3L0 12L-9 3Z','bone',2.4)+
   f('M-9 -7L-2 -3L-8 -2ZM9 -7L2 -3L8 -2ZM-4 3H4L0 8Z',ink)+jewel(0,-12,6,'wisp')+stars([[-19,10,5],[19,10,5]])
 })
+
+// Ленивые иллюстрации получают те же примитивы и локальные градиенты, что и классические бойцы.
+Object.assign(creatures,biomeCreatures({
+ p,f,l,e,at,repeat,wheel,halo,jewel,stars,pair,gaze,teeth,maw,fist,greaves,torso,helmet,pauldrons,horns,
+ mantle,hood,paw,ironMask,featherWings,ink,ivory,glint,gold,steel,fire,flask,skull,crown,feather,bell,openBook,hammer,shield
+}))

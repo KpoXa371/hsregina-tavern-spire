@@ -135,7 +135,7 @@
         "energy": 3,
         "dronePower": 5,
         "plays": 3,
-        "block": 55,
+        "block": 59,
         "microbots": 42,
         "assembly": 2,
         "overheat": 3
@@ -157,7 +157,7 @@
         "doubloons": 18,
         "plays": 5,
         "markedGuard": 6,
-        "block": 35,
+        "block": 44,
         "salvos": 1
       },
       "roar": {
@@ -302,7 +302,7 @@
         "thorns": 61,
         "plays": 15,
         "balm": 6,
-        "block": 85,
+        "block": 91,
         "gems": 5,
         "str": 5
       },
@@ -612,7 +612,7 @@
         "dronePower": 6,
         "plays": 7,
         "microbots": 80,
-        "block": 93,
+        "block": 97,
         "overheat": 3,
         "assembly": 2
       },
@@ -633,7 +633,7 @@
         "doubloons": 34,
         "plays": 7,
         "markedGuard": 6,
-        "block": 43,
+        "block": 53,
         "salvos": 1
       },
       "roar": {
@@ -772,7 +772,7 @@
         "energy": 15,
         "thorns": 78,
         "plays": 14,
-        "block": 60,
+        "block": 64,
         "balm": 6,
         "gems": 7,
         "str": 7

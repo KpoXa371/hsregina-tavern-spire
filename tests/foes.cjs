@@ -3,6 +3,7 @@ const assert=require('node:assert/strict')
 // Проверяем и обычное намерение, и вариант Возвышения IV на той же панели.
 module.exports=async function checkFoes(open,snap){
  const {createRun,makeMap,act,ENEMIES}=await import('../docs/js/engine.mjs')
+ const {CLASSIC}=await import('../docs/js/biomes.mjs')
  const {planFor}=await import('../docs/js/forecast.mjs')
  const p=await open(390,844)
  const one=cmd=>p.locator('[data-a="'+cmd+'"]').first()
@@ -24,6 +25,7 @@ module.exports=async function checkFoes(open,snap){
    let s
    for(let n=0;n<200;n++){
     const run=createRun({runId:'tactics',seed:'encounter-'+n,date:'2026-03-20',hero:'keeper'})
+    run.biomes=CLASSIC
     run.act=ENEMIES[id].act
     makeMap(run)
     const node=run.map.find(v=>v.y===(id==='smelter'?15:8))
@@ -63,6 +65,7 @@ module.exports=async function checkFoes(open,snap){
   for(const id of ['dealer','smelter','bellringer','cooper','ledger','loom','crucible','falconer','glassQueen']){
    const def=ENEMIES[id]
    const s=createRun({hero:'keeper',seed:'bosses-4',date:'2026-03-19',ascension:4,runId:'enemy-'+id})
+   s.biomes=CLASSIC
    s.act=def.act;s.floor=14;s.totalFloor=s.act*15-1
    makeMap(s)
    const start=s.map.find(v=>v.y===14)
@@ -143,6 +146,8 @@ module.exports=async function checkFoes(open,snap){
   for(const id of ['dealer','smelter','bellringer'])for(const stage of ['before','after']){
    const key=bossChapter(stage,ENEMIES[id].act,id)
    const run=createRun({hero:'pirate',seed:'pirate-talks',date:'2026-03-19',runId:'pirate-talks-'+id})
+   run.biomes=CLASSIC
+   makeMap(run)
    const story=storyState()
    story.seen.push('prologue')
    invite(story,key,'pirate',run)
@@ -152,7 +157,7 @@ module.exports=async function checkFoes(open,snap){
    },{run,story})
    await p.reload()
    await p.waitForSelector('.cinema')
-   const pages=script(key,'pirate')
+   const pages=script(key,'pirate',undefined,run)
    const words=[]
    for(const [index,slide] of pages.entries()){
     if(index)await tap('advance')

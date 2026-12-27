@@ -111,3 +111,41 @@ test('Массовый удар добивает отряд. На всех од�
   assert.equal(JSON.stringify(s),JSON.stringify(other))
  }
 })
+
+test('Новые биомы в каждом акте дают две разные тройки, дуэт элит и Провокацию с поддержкой',()=>{
+ for(const biome of ['harbor','greenhouse','hearth','library'])for(const chapter of [1,2,3]){
+  const normals=new Map(),solos=new Set(),duets=new Set()
+  let guarded=false
+  for(let i=0;i<400;i++){
+   const s=room(chapter,'fight',i,{biome,y:5}),b=s.battle
+   for(const e of b.enemies)assert.equal(ENEMIES[e.id].biome,biome)
+   if(b.enemies.length===3){
+    normals.set(b.squad,b.enemies.map(e=>e.id).sort().join(','))
+    for(let j=0;j<3;j++){
+     assert.equal(b.enemies.filter(e=>intent(s,e).type==='attack').length,2,b.squad)
+     b.enemies.forEach(e=>e.step++)
+    }
+   }else if(b.enemies[0].status.taunt){
+    const [guard,support]=b.enemies
+    assert.equal(ENEMIES[guard.id].pair,support.id)
+    assert(ENEMIES[support.id].support)
+    assert.equal(planFor(s,support).ally,0)
+    guarded=true
+   }
+   const elite=room(chapter,'elite',i,{biome,ascension:15,empowered:true}),patrol=elite.battle
+   assert(patrol.enemies.every(e=>ENEMIES[e.id].biome===biome))
+   if(patrol.enemies.length===1)solos.add(patrol.enemies[0].id)
+   else{
+    assert.equal(patrol.enemies.length,2)
+    duets.add(patrol.squad)
+    for(let j=0;j<4;j++){
+     assert.equal(patrol.enemies.filter(e=>intent(elite,e).type==='attack').length,1,patrol.squad)
+     patrol.enemies.forEach(e=>e.step++)
+    }
+   }
+   if(guarded&&normals.size===2&&solos.size===2&&duets.size)break
+  }
+  assert(guarded,biome)
+  assert.deepEqual([normals.size,new Set(normals.values()).size,solos.size,duets.size],[2,2,2,1],biome)
+ }
+})

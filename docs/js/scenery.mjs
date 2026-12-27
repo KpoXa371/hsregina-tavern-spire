@@ -1,6 +1,7 @@
+import {compact} from './display-budget.mjs'
 // Не строим оба SVG на телефоне. При смене ориентации обновляем только на границе ширины.
 export function mountScenery(){
- const compact=matchMedia('(max-width: 520px)')
+
  const room=document.getElementById('room')
  const walls=document.getElementById('walls')
  function sync(){

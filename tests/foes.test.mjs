@@ -1,3 +1,5 @@
+import {biomeFoes} from '../docs/js/biome-foes.mjs'
+import {CLASSIC} from '../docs/js/biomes.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createRun,makeMap,act,bossFor,canTarget,targetIndices,ENEMIES,intent} from '../docs/js/engine.mjs'
@@ -7,9 +9,10 @@ import {forecast,planFor} from '../docs/js/forecast.mjs'
 import {heroArt,enemyArt,icon} from '../docs/js/art.mjs'
 
 const run=seed=>createRun({runId:'tactics',seed,date:'2026-03-20',hero:'keeper'})
-function room(seed,chapter,type){
+function room(seed,chapter,type,biome=CLASSIC[chapter-1]){
  const s=run(seed)
  s.act=chapter
+ s.biomes=CLASSIC.map((id,i)=>i===chapter-1?biome:id)
  makeMap(s)
  const node=s.map.find(v=>v.y===(type==='boss'?15:8))
  node.type=type
@@ -22,7 +25,7 @@ function find(id){
  const def=ENEMIES[id]
  if(!cache.has(id)){
   for(let n=0;n<750&&!cache.has(id);n++){
-   const s=room('encounter-'+n,def.act,def.type)
+   const s=room('encounter-'+n,def.act,def.type,def.biome)
    for(const e of s.battle.enemies)cache.set(e.id,s)
   }
  }
@@ -39,7 +42,7 @@ const pass=s=>act(s,{type:'end'})
 test('У каждого нового противника есть встреча, рисунок и читаемые намерения',()=>{
  assert.ok(Object.keys(ENEMIES).length>=52)
  const images=new Set()
- for(const def of newcomers){
+ for(const def of [...newcomers,...biomeFoes]){
   const s=find(def.id),e=s.battle.enemies.find(v=>v.id===def.id)
   for(const [phase,seq] of [[1,def.seq],[2,def.second]]){
    if(!seq)continue
@@ -53,7 +56,7 @@ test('У каждого нового противника есть встреч�
   }
   images.add(enemyArt(def.id).replaceAll(/av\d+-/g,''))
  }
- assert.equal(images.size,newcomers.length)
+ assert.equal(images.size,newcomers.length+biomeFoes.length)
  assert.notEqual(heroArt('mech').replaceAll(/av\d+-/g,''),heroArt('keeper').replaceAll(/av\d+-/g,''))
 })
 test('Выбранный по сиду босс совпадает с вершиной и боем, сохранения v2 оставляют старых боссов',()=>{
@@ -315,9 +318,9 @@ const districts=[
  ['slagHound','coilPilot','reagentGolem','sparkLeech','manaDiver','rackWarden','smelter'],
  ['iceHerald','frostMage','bellBat','sleetCat','winterDame','avalanche','bellringer']
 ]
-test('В каждом акте шесть боссов и новые тактические пары. Старая вершина остаётся на карте',()=>{
- assert.equal(Object.keys(ENEMIES).length,115)
- assert.equal(Object.values(ENEMIES).filter(e=>e.type==='boss').length,19)
+test('В каждом классическом биоме шесть боссов и новые тактические пары. Старая вершина остаётся на карте',()=>{
+ assert.equal(Object.keys(ENEMIES).length,163)
+ assert.equal(Object.values(ENEMIES).filter(e=>e.type==='boss').length,27)
  for(const [actIx,row] of districts.entries()){
   const chapter=actIx+1
   assert.equal(bossPools[chapter].length,6)
@@ -496,4 +499,63 @@ test('Все новые боевые правила есть в словаре, 
    assert(notes.statuses.some(row=>row.values.some(([v])=>v===key)),key)
   }
  }
+})
+
+test('Восемь новых боссов · Яд переводит во вторую фазу до первого особого приёма IV',()=>{
+ for(const def of biomeFoes.filter(v=>v.type==='boss')){
+  const s=find(def.id),e=s.battle.enemies[0]
+  s.ascension=4
+  s.hp=s.maxHp=500
+  e.hp=Math.floor(e.maxHp/2)+1
+  e.status.poison=1
+  const projected=planFor(s,e)
+  assert.ok(projected.rider,def.id)
+  assert.equal(e.phase,1)
+  const turn=pass(s).find(f=>f.type==='enemy')
+  assert.equal(e.phase,2)
+  assert.notDeepEqual(def.seq,def.second,def.id)
+  for(const field of ['damage','hits','extras'])assert.deepEqual(turn.plan[field],projected[field],def.id)
+ }
+})
+
+test('Контригра у каждого нового босса отражается в намерениях и статусах',()=>{
+ for(const [id,prepare,respond] of [
+  ['tideQueen',s=>{s.battle.energy=0},s=>{s.battle.energy=1}],
+  ['leviathan',s=>{s.battle.enemies[0].step=3},s=>{s.battle.attacks=2}],
+  ['briarDuchess',s=>{s.potions=['fire']},s=>{s.potions=[]}],
+  ['goldSmith',s=>{s.battle.openingType='attack'},s=>{s.battle.openingType='skill'}]
+ ]){
+  const s=find(id),e=s.battle.enemies[0]
+  prepare(s)
+  const before=planFor(s,e)
+  respond(s)
+  assert.ok(before.damage>planFor(s,e).damage,id)
+ }
+ const hunter=find('orchidHunter')
+ hunter.battle.block=500
+ pass(hunter)
+ assert.equal(hunter.battle.enemies[0].status.str,2)
+ card(hunter,'strike')
+ pass(hunter)
+ assert.equal(hunter.battle.enemies[0].status.str,2)
+ const phoenix=find('emberPhoenix'),e=phoenix.battle.enemies[0]
+ e.phase=2
+ e.hp=1
+ phoenix.battle.hand=[{id:'strike',uid:phoenix.battle.nextUid++}]
+ assert.equal(forecast(phoenix,0)[0].revived,true)
+ act(phoenix,{type:'play',index:0,target:0})
+ assert.equal(e.status.revive,undefined)
+ assert.equal(e.hp,Math.ceil(e.maxHp/5))
+ const judge=find('inkJudge')
+ card(judge,'strike')
+ assert.equal(judge.battle.enemies[0].block,0)
+ card(judge,'haymaker')
+ assert.equal(judge.battle.enemies[0].block,8)
+ const reader=find('lastReader')
+ card(reader,'strike')
+ card(reader,'guard')
+ card(reader,'strike')
+ assert.equal(reader.battle.enemies[0].block,0)
+ card(reader,'strike')
+ assert.equal(reader.battle.enemies[0].block,9)
 })

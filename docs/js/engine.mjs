@@ -1,3 +1,6 @@
+import {biomeFor,biomeId,biomeScale,rotateBiomes} from './biomes.mjs'
+import {biomeBosses,biomeSquadAt,biomeTricks} from './biome-foes.mjs'
+import {eventPool} from './events.mjs'
 import {draftWeights,removeDeckCard,selectOffers,offerSlots,startingSlots} from './draft.mjs'
 export {buildAffinity,draftWeights,weightedPick} from './draft.mjs'
 import {discountOne,fifthRules,fifthBrief,fifthBuilds,fifthArea,fifthStrikes,fifthBonus,poisonTick} from './fifth.mjs'
@@ -60,6 +63,25 @@ const foes=values(ENEMIES)
 // для класса на весь поход. Ни состав колоды, ни серия побед на врагов не влияют.
 // Опорные ступени 0, V, X, XV. Между ними поправка к ХП меняется плавно.
 export const encounterHealth={
+  keeper:[1.029,0.955,1.018,0.96],
+  chrono:[0.973,0.912,0.93,0.951],
+  alchemist:[1.013,1.026,0.9,0.91],
+  mech:[0.9,1.005,1.035,1.034],
+  pack:[0.907,0.903,0.969,0.957],
+  pirate:[1.1,1.1,1.005,1.029],
+  dragon:[1.025,1.061,1.069,1.022]
+}
+export const encounterDamage={
+  keeper:[0.988,0.925,0.967,0.95],
+  chrono:[0.948,0.905,0.927,0.932],
+  alchemist:[0.973,0.978,0.9,0.9],
+  mech:[1.056,0.974,1.01,1.029],
+  pack:[0.908,0.9,0.929,0.937],
+  pirate:[1.1,1.096,0.965,0.988],
+  dragon:[1.047,1.018,1.013,0.977]
+}
+// Незавершённые классические походы продолжаются с исходными настройками.
+const classicHealth={
   keeper:[0.989,0.94,0.986,1.01],
   chrono:[0.982,0.92,0.952,1],
   alchemist:[1.007,1.035,0.9,0.9],
@@ -68,7 +90,7 @@ export const encounterHealth={
   pirate:[1.093,1.1,0.975,0.997],
   dragon:[1.066,1.093,1.07,1.092]
 }
-export const encounterDamage={
+const classicDamage={
   keeper:[0.949,0.914,0.943,0.98],
   chrono:[0.963,0.919,0.951,0.966],
   alchemist:[0.966,0.989,0.9,0.9],
@@ -79,7 +101,8 @@ export const encounterDamage={
 }
 export function encounterPace(s){
   if(!(s.version>=3)||(s.act!==2&&s.act!==3))return [1,1]
-  const rank=s.ascension||0,curve=encounterHealth[s.hero]
+  const classic=!s.biomes&&s.layout<=5
+  const rank=s.ascension||0,curve=(classic?classicHealth:encounterHealth)[s.hero]
   if(!curve)return [1,1]
   const i=Math.floor(rank/5),step=rank%5
   // Повышаем нагрузку равномерно. Смягчение приурочено к новым
@@ -89,11 +112,12 @@ export function encounterPace(s){
     const delta=a[i+1]-a[i],x=(step-1)/3
     return a[i]+delta*(delta<0?x*x*(3-2*x):step/5)
   }
-  return [value(curve),value(encounterDamage[s.hero])]
+  return [value(curve),value((classic?classicDamage:encounterDamage)[s.hero])]
 }
 export const enemyTuning={hp:[1.04,1.34,1.52,1.84],damage:[1.07,1.345,1.534,1.31]}
 export function bossFor(s,act=s.act){
-  const pool=bossPools[act]
+  const region=biomeFor(s,act)
+  const pool=biomeBosses[region.id]||bossPools[region.homeAct]
   if(!pool)return null
   if(!(s.version>=3))return pool[0]
   // Сохраняем показанного на карте босса даже после расширения пула.
@@ -191,7 +215,7 @@ function shopRelics(s,refresh){
   }
   return selected
 }
-const MAP_LAYOUT=5
+export const MAP_LAYOUT=6
 export function makeMap(s,layout=s.layout??MAP_LAYOUT){
   if(s.act===3&&risen(s,15)&&(s.floor===16||s.floor===15&&s.phase==='map')){
     s.map=[{id:'a3f16x2',x:2,y:16,type:'boss',next:[],bossId:bossFor({...s,floor:16})}]
@@ -220,7 +244,11 @@ export function makeMap(s,layout=s.layout??MAP_LAYOUT){
     if([5,9,12].includes(y))pick(row,r).type='elite'
     if(y===7)pick(row,r).type='shop'
     if(y===6)pick(row,r).type='rest'
-    if(y>4&&y<14&&row.every(n=>n.type!=='fight'))pick(row,r).type='fight'
+    if(y>4&&y<14&&row.every(n=>n.type!=='fight')){
+      const fight=pick(row,r)
+      fight.type='fight'
+      if(layout>=6&&y===6&&!row.some(n=>n.type==='rest'))row.find(n=>n!==fight).type='rest'
+    }
     // Сначала гарантируем входы и выходы, затем добавляем развилки без пересечений.
     const closest=(xs,x)=>xs.reduce((a,b)=>Math.abs(a.x-x)<=Math.abs(b.x-x)?a:b)
     if(prev.length){
@@ -239,11 +267,21 @@ export function makeMap(s,layout=s.layout??MAP_LAYOUT){
   }
   // Используем готовую геометрию, чтобы не менять пути и стартовые комнаты этого сида.
   // Карты старых походов сохраняют дополнительную элиту восьмого этажа.
-  if(risen(s,1))for(const y of layout>=5?[10,13]:[8,10,13]){
+  if(risen(s,1))for(const y of layout>=5&&!(layout>=6&&risen(s,11))?[10,13]:[8,10,13]){
     const row=map.filter(n=>n.y===y)
     const fight=row.find(n=>n.type==='fight')
     const extra=(layout>=4&&y!==10?row.find(n=>n!==fight&&n.type==='fight'):null)||row.find(n=>n!==fight&&n.type!=='elite')
     if(extra)extra.type='elite'
+  }
+  if(layout>=6&&risen(s,4)){
+    // Отдельный поток меняет риск в комнатах, но никогда не меняет связи дорог.
+    const risk=stream(s.seed+'/hazards/'+s.act)
+    for(const n of map){
+      if(n.y<=1||n.y>=14)continue
+      if(n.type==='rest'&&n.y!==6&&!(first&&n.x===0&&n.y<5)&&risk()<.39)
+        n.type=risk()<.5?'event':'fight'
+      if(n.type==='fight'&&n.y>=5&&risen(s,7)&&risk()<(risen(s,11)&&n.y>=8?.42:.22))n.hazard=true
+    }
   }
   if(s.version>=3)map.at(-1).bossId=bossFor(s)
   s.map=map
@@ -289,7 +327,7 @@ function takeRoadGift(s,index){
 export function createRun({runId,seed,date,mode='normal',hero,ascension=0,unlocks=[],roadGift=false}){
   need(Object.hasOwn(HEROES,hero)&&typeof seed==='string'&&Number.isInteger(ascension)&&ascension>=0&&ascension<=15)
   const h=HEROES[hero]
-  const s={version:3,layout:MAP_LAYOUT,rules:[],accessories:[],runId,seed,date,mode,hero,ascension:mode==='daily'?0:ascension,unlocks,
+  const s={version:3,layout:MAP_LAYOUT,biomes:rotateBiomes(stream(seed+'/biomes')),rules:[],accessories:[],runId,seed,date,mode,hero,ascension:mode==='daily'?0:ascension,unlocks,
     act:1,floor:0,totalFloor:0,phase:'map',won:false,trueEnding:false,shards:[],hp:h.hp,maxHp:h.hp,gold:100,
     deck:h.deck.map(id=>fresh(id)),relics:[h.relic],potions:[h.potion],path:[],history:[],
     battle:null,shop:null,frozenShopItem:null,event:null,reward:null,removals:0,log:[],
@@ -1012,7 +1050,7 @@ function bossChange(s,e){
     b.discard.push(...[1,2].map(()=>({...fresh('blank'),uid:b.nextUid++})))
     add(e.status,'shield',1)
   }else if(e.id==='baron'){
-    e.block+=20
+    e.block+=supportValue(e,20)
     add(e.status,'ritual',2)
   }else if(e.id==='archon'){
     add(e.status,'shield',1)
@@ -1020,7 +1058,7 @@ function bossChange(s,e){
     e.layers=0
   }else if(e.id==='lich'){
     b.draw.push(...[1,2].map(()=>({...fresh('frostbite'),uid:b.nextUid++})))
-    add(e.status,'shield',2)
+    add(e.status,'shield',supportValue(e,2))
     add(e.status,'ritual',3)
   }
   const def=ENEMIES[e.id]
@@ -1147,6 +1185,7 @@ function seq(e){
 }
 // Вторая часть приёма идёт за основным действием, не сдвигая таймер залпа или побега.
 const bossTricks={
+  ...biomeTricks,
   cooper:['Дубовый обруч','block',7],ledger:['Скрытый сбор','weak',1],
   loom:['Запасная нить','str',1],crucible:['Едкий пар','poison',2],
   falconer:['Когти сокола','vuln',1],glassQueen:['Ледяное стекло','block',15],
@@ -1175,7 +1214,8 @@ function extraIntent(s,e,plan){
   if(def.type==='boss'&&risen(s,4)&&e.step%(e.phase===2?def.second:def.seq).length===0)trick=bossTricks[e.id]
   if(!trick)return plan
   const [name,status,base]=trick
-  const value=e.phase===2?Math.ceil(base*1.5):base
+  const raw=e.phase===2?Math.ceil(base*1.5):base
+  const value=def.type==='boss'&&status==='block'?supportValue(e,raw):raw
   const againstHero=['weak','vuln','poison'].includes(status)
   const title=status==='block'?'Блок':STATUS[status].name
   plan.rider={name,status,value,againstHero}
@@ -1201,9 +1241,12 @@ export function intent(s,e,afterPoison=false){
   }
   return risen(s,4)?extraIntent(s,e,plan):plan
 }
+// В ранее начатых боях поля support нет, численные эффекты остаются прежними.
+const supportValue=(e,n)=>e.support?Math.max(1,Math.round(n*e.support)):n
 function baseIntent(s,e){
   const code=seq(e), key=code[0], arg=code.slice(1)
-  const [v,hits=1]=arg.split('x').map(Number)
+  const [baseValue,hits=1]=arg.split('x').map(Number)
+  const v='bhpugdsr'.includes(key)?supportValue(e,baseValue):baseValue
   const value=key==='c'?1:v
   const p={type:'buff',damage:0,hits:0,block:0,value,desc:'',label:'',status:null}
   const st=e.status
@@ -1344,6 +1387,7 @@ function magnet(s,n){
   const b=s.battle
   for(const d of b.drones||[])d.power=Math.min(droneLimit(d),d.power+n)
   add(b.status,'shield',1)
+  fx('magnet','hero',n)
   fx('divine','hero',1)
   if(!b.magnetized&&trigger(s,'horseshoe')){
     b.magnetized=true
@@ -1470,10 +1514,13 @@ function startBattle(s,node,empowered){
   // Первые 32% по-прежнему дают пару. Следующие 14% после четвёртого
   // этажа отведены тройкам. Выбор состава не сдвигает поток одиночных элит.
   const roll=node.type==='fight'&&!easy&&!node.gladiator?r():1
-  const duo=roll<.32
-  const squad=modern&&node.y>=5&&(node.type==='elite'||!duo&&roll<.46)
-    ?squadAt(s.act,node.type,rng(s,'squads')()):null
-  const candidates=foes.filter(e=>e.act===s.act&&e.type===node.type&&!e.formation&&(modern||!e.v3))
+  const region=biomeFor(s)
+  const duo=roll<(node.hazard?.56:.32)
+  const squadRoll=rng(s,'squads')()
+  const squad=modern&&node.y>=5&&(node.type==='elite'||!duo&&(node.hazard||roll<.46))
+    ?biomeBosses[region.id]?biomeSquadAt(region.id,node.type,squadRoll):squadAt(region.homeAct,node.type,squadRoll)
+    :null
+  const candidates=foes.filter(e=>e.biome===region.id&&e.type===node.type&&!e.formation&&(modern||!e.v3))
   let group
   if(squad)group=squad.slots.map(([id])=>ENEMIES[id])
   else if(node.type==='boss')group=[ENEMIES[node.bossId||bossFor(s)]]
@@ -1489,7 +1536,8 @@ function startBattle(s,node,empowered){
   const regular=node.type==='fight'
   const ranks=Math.max(0,Math.min(4,(s.ascension||0)-6))
   const toughness=modern?(risen(s,regular?7:8)?(s.act===1?1.01:s.act===2?1.03:1+.17*ranks/4):1):(asc(s,1)?1.1:1)*(asc(s,5)?1.14:1)
-  const power=modern?(regular&&risen(s,2)?1.025:node.type==='elite'&&risen(s,3)?1.01:1):(asc(s,2)?1.15:1)*(asc(s,5)?1.1:1)
+  const regularPower=risen(s,2)?1.025:s.layout>=6&&risen(s,1)?1.02:1
+  const power=modern?(regular?regularPower:node.type==='elite'&&risen(s,3)?1.01:1):(asc(s,2)?1.15:1)*(asc(s,5)?1.1:1)
   // Комнатный лимит до учёта числа замахов. Усиленная элита получает
   // прибавку к урону, но не второй лимит и не лишние Ритуалы.
   const size=group.length
@@ -1498,15 +1546,18 @@ function startBattle(s,node,empowered){
   const encore=s.act===3&&s.floor===16
   const limit=(risen(s,8)?[39,70,76,66]:[39,66,73,66])[s.act-1]
   const enemies=group.map((e,i)=>{
-    const rawHp=hpFactor*e.hp*(risen(s,1)&&s.act===2?1.011:1)*(easy&&s.act===1 ? 0.84:[2,2.4,2.55,1][s.act-1])*groupHealth*(empowered?1.15:1)*(encore?1.20:1)
+    const scale=biomeScale(e,s.act)
+    const rawHp=hpFactor*scale.hp*e.hp*(risen(s,1)&&s.act===2?1.011:1)*(easy&&s.act===1 ? 0.84:[2,2.4,2.55,1][s.act-1])*groupHealth*(empowered?1.15:1)*(encore?1.20:1)
     const hp=Math.max(Math.round(rawHp)+(toughness>1?1:0),Math.round(rawHp*toughness))
     return {id:e.id,phase:1,step:squad?squad.slots[i][1]:0,hp,maxHp:hp,block:0,status:{},
       attackLimit:modern?Math.floor(Math.min(limit,s.maxHp-1)/size*(encore?.90:1)):undefined,
-      scale:damageFactor*groupDamage*(e.id==='bouncer' ? 0.85:1)*(easy&&s.act===1 ? 0.6:1)*[2.2,2.65,2.85,1][s.act-1]*(empowered?1.1:1)*power}
+      ...(scale.support!==1?{support:scale.support}:{}),
+      scale:damageFactor*scale.damage*groupDamage*(e.id==='bouncer' ? 0.85:1)*(easy&&s.act===1 ? 0.6:1)*[2.2,2.65,2.85,1][s.act-1]*(empowered?1.1:1)*power}
   })
   const b=s.battle={enemies,type:node.type,turn:0,energy:0,block:0,status:{},chain:0,triplets:{},
     hand:[],draw:shuffle(s.deck.map((c,i)=>({...c,uid:i})),rng(s,'deck')),discard:[],exhaust:[],powers:[],random:0,nextUid:s.deck.length,tookDamage:false,skip:0}
   if(squad)b.squad=squad.name
+  if(node.hazard)b.hazard=true
   if(modern)for(const [i,e] of enemies.entries()){
     readyEnemy(e,ENEMIES[e.id])
     if(node.type==='elite'&&!i&&risen(s,3))add(e.status,'ritual',1)
@@ -1548,9 +1599,9 @@ function endTurn(s){
   b.responding=true
   if(b.pack)pack.hunt(s)
   if(s.hero==='pirate'&&b.attacks&&(b.compassTurn===b.turn||b.doubloons>=2)){
-    if(b.compassTurn!==b.turn)pirate.spend(s,'fireGuns',1)
-    pirate.barrels(b,s.act+1)
-    block(s,4*s.act)
+    const crew=()=>{pirate.barrels(b,s.act+1);block(s,4*s.act)}
+    if(b.compassTurn===b.turn)crew()
+    else pirate.spend(s,'fireGuns',1,crew)
   }
   if(b.kegs)pirate.detonate(s)
   sortie(s)
@@ -1996,7 +2047,7 @@ function afterHeroCard(s,type,cost){
         else amount=e.phase===2?18:def.plating
       }
     }
-    if(amount){e.block+=amount;fx('block',i,amount).block=e.block}
+    if(amount){amount=supportValue(e,amount);e.block+=amount;fx('block',i,amount).block=e.block}
   }
 }
 function archonLayer(s){
@@ -2210,7 +2261,7 @@ function victory(s){
   if(boss)s.stats.bosses++
   if(!b.tookDamage)s.stats.perfect++
   const r=rng(s,'loot')
-  const bounty=(boss?95:elite?42:16)+Math.floor(r()*14)+(trigger(s,'purse')?12:0)
+  const bounty=(boss?95:elite?42:b.hazard?24:16)+Math.floor(r()*14)+(trigger(s,'purse')?12:0)
   const share=s.hero==='pirate'?trophyGold(b):0
   if(share)log(s,'Доля капитана · +'+share+' монет')
   const gold=Math.floor(bounty*(boss&&risen(s,13) ? .75:1))*(b.gladiator?2:1)+share
@@ -2423,7 +2474,7 @@ function buy(s,index){
 // Пути, ведущие на один этаж, не меняют будущих встреч дня.
 export function eventAt(s){
   const r=stream(s.seed+'/events/'+s.act)
-  const list=values(EVENTS).filter(e=>e.act===s.act)
+  const list=eventPool(EVENTS,s)
   const common=shuffle(list.filter(e=>!e.rare),r),special=shuffle(list.filter(e=>e.rare),r)
   const index=Math.max(0,s.floor-2),scarce=risen(s,12)
   const schedule=[]

@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict')
 
 // Реальная стартовая колода и пояс. Меняем порядок добора и соперников,
-// чтобы на каждом кадре были видны обе карты и все шесть героев прошли одну сцену.
+// чтобы на каждом кадре были видны обе карты и все семь героев прошли одну сцену.
 module.exports=async function checkIdentity(open,snap){
  const {createRun,act,available,HEROES,POTIONS}=await import('../docs/js/engine.mjs')
  const {basics}=await import('../docs/js/arsenal.mjs')
@@ -9,6 +9,7 @@ module.exports=async function checkIdentity(open,snap){
  const one=cmd=>p.locator('[data-a="'+cmd+'"]').first()
  const tap=cmd=>one(cmd).tap()
  const ready=()=>p.waitForFunction(()=>!document.querySelector('#game').inert&&!document.querySelector('.dealt-back'))
+ const cues=()=>p.evaluate(()=>window.battleCues)
  const saved=()=>p.evaluate(()=>JSON.parse(localStorage['spire.game.v2.guest']).run)
  async function load(run){
   await p.evaluate(run=>{
@@ -34,6 +35,14 @@ module.exports=async function checkIdentity(open,snap){
   assert.equal(await p.locator('.sheet p').first().textContent(),brew.desc)
  }
  try{
+  await p.addInitScript(()=>{
+   window.battleCues=[]
+   new MutationObserver(records=>{
+    for(const entry of records)for(const el of entry.addedNodes){
+     if(el.classList?.contains('bfx-resource'))window.battleCues.push(el.textContent)
+    }
+   }).observe(document,{subtree:true,childList:true})
+  })
   for(const [hero,h] of Object.entries(HEROES)){
    const brew=POTIONS[h.potion],cards=basics[hero]
    await tap('hero:'+hero)
@@ -90,6 +99,7 @@ module.exports=async function checkIdentity(open,snap){
    act(run,{type:'potion',index:0})
    assert.deepEqual(await saved(),run)
    assert.equal(await p.locator('.bottle').count(),0)
+   if(hero==='mech')assert((await cues()).includes('Магнит +1'))
    if(hero==='pirate'){
     await tap('mechanic')
     assert.match(await p.locator('.salvo-dial').textContent(),/До залпа осталось потратить 4/)
@@ -99,6 +109,9 @@ module.exports=async function checkIdentity(open,snap){
     const actions=act(run,{type:'end'})
     assert(actions.some(e=>e.type==='detonate'))
     assert.equal(b.spentDoubloons,2)
+    const labels=await cues()
+    assert(labels.some(label=>/^\+\d+ Дубл\./.test(label)))
+    assert.deepEqual(labels.slice(-3),['−2 Дубл.','+2 боч.','Взрыв бочек!'])
     assert.deepEqual(await saved(),run)
     b.hand=[{id:'prizeRaid',uid:b.nextUid++},{id:'pocketMarket',uid:b.nextUid++,gold:true}]
     b.energy=3
@@ -111,6 +124,7 @@ module.exports=async function checkIdentity(open,snap){
     await tap('cast');await ready()
     const volley=act(run,{type:'play',index:0})
     assert.equal(volley.filter(e=>e.type==='salvo').length,1)
+    assert((await cues()).includes('Залп!'))
     assert.equal(b.hand.filter(c=>c.temp).length,2)
     assert.deepEqual(await saved(),run)
     await snap('v40-salvo',p)

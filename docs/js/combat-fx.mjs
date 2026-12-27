@@ -1,4 +1,5 @@
 // События ядра воспроизводятся над предыдущим кадром. Изменения шкал не меняют сохранение.
+import {compact,fxRatio} from './display-budget.mjs'
 import {combatPulse} from './haptics.mjs'
 import {CARDS,STATUS} from './content.mjs'
 import {icon,spiritArt} from './art.mjs'
@@ -22,16 +23,25 @@ const needsTime=e=>!['draw','drone','relic','gold','shard','victory'].includes(e
 let active=null,guide=null,memoTimer
 
 import {flashPhase} from './flight.mjs'
+const layers=new Map()
 function surface(stage,name){
  const rect=stage.getBoundingClientRect()
- const canvas=document.createElement('canvas'),ratio=Math.min(2,window.devicePixelRatio||1)
+ const canvas=layers.get(name)||document.createElement('canvas'),ratio=fxRatio()
+ layers.set(name,canvas)
+ canvas.hidden=false
  canvas.className=name
- canvas.width=Math.round(rect.width*ratio);canvas.height=Math.round(rect.height*ratio)
+ const w=Math.round(rect.width*ratio),h=Math.round(rect.height*ratio)
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
  canvas.setAttribute('aria-hidden','true')
  stage.append(canvas)
  const g=canvas.getContext('2d')
- g.scale(ratio,ratio)
+ g.setTransform(ratio,0,0,ratio,0,0)
  return {g,canvas,width:rect.width,height:rect.height,left:rect.left,top:rect.top}
+}
+function release(surface){
+ clear(surface)
+ surface.canvas.hidden=true
+ surface.canvas.remove()
 }
 function clear(surface){surface.g.clearRect(0,0,surface.width,surface.height)}
 
@@ -39,8 +49,15 @@ function curve(a,m,b,t){
  const u=1-t
  return {x:a.x*u*u+2*u*t*m.x+b.x*t*t,y:a.y*u*u+2*u*t*m.y+b.y*t*t}
 }
-function glow(g,color,size){
- g.shadowColor=color;g.shadowBlur=size
+// Два плоских полупрозрачных слоя вместо прохода размытия каждой линии.
+function glow(g,color,size,x=0,y=0){
+ g.save()
+ g.fillStyle=color
+ for(const radius of [size*3.4,size*2.1]){
+  g.globalAlpha*=.25
+  g.beginPath();g.arc(x,y,radius,0,TAU);g.fill()
+ }
+ g.restore()
 }
 function line(g,points,color,width){
  g.beginPath()
@@ -60,7 +77,7 @@ function star(g,x,y,size,color){
  g.closePath();g.fill()
 }
 export function clearAim(){
- guide?.canvas.remove()
+ if(guide)release(guide)
  guide=null
 }
 // Входные координаты принадлежат окну. На ПК игровая сцена центрирована.
@@ -81,7 +98,7 @@ export function aim(x1,y1,x2,y2,locked=false){
   g.strokeStyle=color;g.lineWidth=thick;g.stroke()
  }
  g.save();g.lineCap='round'
- arc('#1d0b38c7',10);glow(g,tone,13);arc(tone,6)
+ arc('#1d0b38c7',10);arc(tone+'40',15);arc(tone,6)
  g.setLineDash([9,12]);g.lineDashOffset=reduced()?0:-performance.now()*.065
  arc('#fffbcd',2.4);g.setLineDash([])
  for(let i=1;i<5;i++){
@@ -90,7 +107,6 @@ export function aim(x1,y1,x2,y2,locked=false){
  }
  // Не перекрываем прогноз и цифры здоровья яркой линией наведения.
  g.save()
- g.shadowBlur=0
  g.globalCompositeOperation='destination-out'
  g.fillStyle='rgba(0,0,0,.88)'
  for(const el of stage.querySelectorAll('.preview-note,.lifebar b,.foename,.self>b,.actionbar')){
@@ -106,6 +122,48 @@ export function aim(x1,y1,x2,y2,locked=false){
  g.beginPath();g.moveTo(5,0);g.lineTo(-18,-12);g.lineTo(-12,0);g.lineTo(-18,12);g.closePath()
  g.strokeStyle=tone;g.lineWidth=5;g.stroke();g.fillStyle='#fffbda';g.fill()
  g.restore()
+}
+
+// Карты могут вызвать несколько платежей и залпов подряд. При длинных
+// сериях сокращаем промежутки, не меняя порядок записей и точные суммы.
+function cueLabel({type,value:n}){
+ switch(type){
+  case 'doubloons':return (n<0?'−':'+')+Math.abs(n)+' Дубл.'
+  case 'kegs':return '+'+n+' боч.'
+  case 'magnet':return n>0?'Магнит +'+n:''
+  case 'salvo':return 'Залп!'
+  case 'detonate':return 'Взрыв бочек!'
+  default:return ''
+ }
+}
+function resourceBeat(events,start,base,enemies,attack){
+ const count=events.filter(cueLabel).length
+ const firstHit=attack?events.findIndex(hasImpact):-1
+ const lead=firstHit>=0&&firstHit<events.findIndex(cueLabel)?90:0
+ const duration=Math.max(base,Math.min(530,lead+230+100*(count-1)))
+ const gap=(duration-lead-230)/Math.max(1,count-1)
+ const cueAt=i=>i>=count?start+duration:start+12+lead+i*gap
+ const alive=new Set(enemies.flatMap((e,i)=>e.hp>0?[i]:[]))
+ let index=0,stamp=start+12+lead
+ const timed=events.map((e,i)=>{
+  const label=cueLabel(e)
+  if(label){
+   stamp=cueAt(index++)
+   const blast=e.type==='salvo'||e.type==='detonate'
+   const cue={...e,time:stamp,label,span:blast?215:205}
+   if(blast){
+    cue.victims=[...alive]
+    // Числа урона и обновление ХП появляются при контакте с целью.
+    stamp=Math.min(stamp+99,cueAt(index))
+   }
+   return cue
+  }
+  if(i===firstHit)stamp=Math.min(cueAt(index),Math.max(stamp,start+140))
+  if(e.type==='death')alive.delete(e.target)
+  if(e.type==='block'&&e.target==='hero'&&e.value>0&&index)stamp=Math.min(stamp+7,cueAt(index))
+  return {...e,time:stamp}
+ })
+ return {duration,timed}
 }
 
 // У Стаи одна серия может включать несколько смертей, возрождений и
@@ -215,7 +273,9 @@ export function choreography({before,action,fx}){
   const spirits=events.some(e=>e.target==='pack')?packBeat(events,elapsed,{direct:hero&&spell?.type==='attack',opening:kind==='opening'}):null
   const targets=[...new Set((spirits?.timed||events).filter(e=>e.fromSpirit==null&&typeof e.target==='number'&&(hasImpact(e)||e.type==='poison')).map(e=>e.target))]
   if(hero&&action.target!=null&&!targets.includes(action.target)&&(!spirits||spell?.type==='attack'))targets.unshift(action.target)
-  const offense=hero&&targets.length>0
+  const cue=events.some(cueLabel)
+  const artillery=events.some(e=>e.type==='salvo'||e.type==='detonate')
+  const offense=hero&&targets.length>0&&(!artillery||spell?.type==='attack')
   const arrows=targets.map(target=>{
    const own=events.filter(e=>e.target===target)
    const poison=own.some(e=>e.type==='poison')
@@ -224,7 +284,7 @@ export function choreography({before,action,fx}){
    if(before.hero==='dragon'&&events.some(e=>e.type==='breath'))style='dragonBreath'
    else if(spell?.hero==='dragon'&&spell.type==='attack')style='emberClaw'
    else if(basicStrikes[card?.id]&&target===(action.target??targets[0]))style=basicStrikes[card.id]
-   else if(before.hero==='pirate'&&(spell?.build==='broadside'||events.some(v=>['salvo','detonate'].includes(v.type))))style='cannon'
+   else if(before.hero==='pirate'&&spell?.build==='broadside'&&!artillery)style='cannon'
    else if(spell?.hero==='pirate'&&spell.type==='attack')style='sabre'
    else if(potion==='fire')style='fire'
    else if(spell?.hero==='pack'&&spell.type==='attack')style='talons'
@@ -240,6 +300,11 @@ export function choreography({before,action,fx}){
   const hitCount=hero?Math.max(1,...targets.map(id=>events.filter(e=>e.target===id&&(e.type==='damage'||e.type==='shield')).length)):swings
   const duration=hero?(events.some(e=>e.type==='breath')?440:offense?320:230)+Math.min(3,hitCount-1)*38:
    kind==='reward'?255:events.some(needsTime)?190:0
+  if(cue){
+   enqueue({...beat,start:elapsed,arrows:offense?arrows:[],swings,offense,
+    ...resourceBeat(events,elapsed,duration,before.battle.enemies,offense)})
+   continue
+  }
   const index={},lastImpact={}
   const timed=events.map(e=>{
    let t=.42
@@ -428,7 +493,7 @@ function bolt(g,a,b,t){
   const w=Math.sin(k*Math.PI)*(Math.sin(i*17+ph*38)*19+Math.sin(i*73+ph*8)*10)
   points.push({x:a.x+dx*k-dy*w/len,y:a.y+dy*k+dx*w/len})
  }
- glow(g,'#8162ff',13)
+ line(g,points,'#8162ff55',19)
  for(const i of [3,5,8,9]){
   const side=i%3===0?1:-1
   const branch=[points[i]]
@@ -494,7 +559,6 @@ function emblem(g,style,r,t){
   const points=Array.from({length:6},(_,i)=>({x:.9*r*Math.sin(i*TAU/6),y:.9*r*Math.cos(i*TAU/6)}))
   g.beginPath();for(const p of points)g.lineTo(p.x,p.y)
   g.closePath();g.fillStyle='#30295194';g.fill();g.strokeStyle='#ffdf99';g.lineWidth=4;g.stroke()
-  g.shadowBlur=0
   for(const p of points)ring(g,p.x*.82,p.y*.82,2,'#edeaff',2.2)
   for(let i=-1;i<=1;i++){
    const y=i*7
@@ -548,13 +612,14 @@ function ward(g,p,t,divine,style){
 function curse(g,a,dest,t,count){
  if(t<0||t>1)return
  const m={x:dest.x<180?12:dest.x+14,y:a.y+24}
- g.save();glow(g,'#994cff',13)
+ g.save()
  for(let i=0;i<8;i++){
   const p=curve(a,m,dest,Math.max(0,t-i*.05))
   star(g,p.x,p.y,9-i,'#b669fc')
  }
  const p=curve(a,m,dest,t)
  g.translate(p.x,p.y)
+ glow(g,'#994cff',13)
  g.rotate(.35+Math.sin(t*4)*.37)
  const scale=.62+Math.sin(Math.PI*t)*.67
  g.scale(scale,scale)
@@ -564,7 +629,6 @@ function curse(g,a,dest,t,count){
   g.fillStyle='#1b0c32';g.fillRect(-19,-28,38,56)
   g.lineWidth=3;g.strokeStyle='#cd8bff';g.strokeRect(-19,-28,38,56)
   g.lineWidth=1;g.strokeStyle='#7735a4';g.strokeRect(-15,-24,30,48)
-  g.shadowBlur=0
   g.fillStyle='#f1d8ff';g.beginPath();g.arc(0,-3,10,0,TAU);g.fill();g.fillRect(-6,2,12,8)
   g.fillStyle='#340e5b'
   for(const x of [-4,4]){g.beginPath();g.arc(x,-3,3,0,TAU);g.fill()}
@@ -613,6 +677,7 @@ function actor(ctx,who,model){
  const sprite=root.querySelector(who==='hero'?'#fighter':'.creature')
  const bar=root.querySelector('.lifebar')
  const at=place(ctx,sprite)
+ if(who==='hero')ctx.cueTop=bar.getBoundingClientRect().top-ctx.top-47
  ctx.actors[who]={...at,who,sprite,root,bar,at,hp:model.hp,max:model.maxHp,
   fill:bar.querySelector('i'),label:bar.querySelector('b'),guard:bar.querySelector('.barblock')}
 }
@@ -633,6 +698,23 @@ function setLife(ctx,p,hp){
  p.label.textContent=hp+' / '+p.max
  p.fill.style.width=clamp(hp/p.max)*100+'%'
  if(p.who==='hero'&&ctx.health)ctx.health.textContent=String(hp)
+}
+// Общая строка над героем сохраняет порядок команды, не закрывая шкалу ХП.
+function resourceLabel(ctx,text,color){
+ const row=ctx.cues??=document.createElement('div')
+ if(!row.isConnected){
+  row.className='bfx-resources'
+  row.style.top=ctx.cueTop+'px'
+  row.setAttribute('aria-hidden','true')
+  ctx.stage.append(row)
+ }
+ if(row.childElementCount===4)row.firstElementChild.remove()
+ const node=document.createElement('span')
+ node.className='bfx-resource'
+ node.textContent=text
+ node.style.color=color
+ row.append(node)
+ setTimeout(()=>{node.remove();if(!row.childElementCount)row.remove()},340)
 }
 function label(ctx,p,text,color,accent=false){
  if(!p||!text)return
@@ -728,7 +810,9 @@ function drawSpirit(ctx,e,age){
   const u=clamp(age/(125*e.rate))
   const arch={x:(p.x+q.x)/2,y:Math.min(p.y,q.y)-74}
   if(u<1){
-   g.save();glow(g,jade,10)
+   g.save()
+   const point=curve(p,arch,q,u)
+   glow(g,jade,10,point.x,point.y)
    for(let i=8;i>=0;i--){
     const v=curve(p,arch,q,Math.max(0,u-i*.043))
     star(g,v.x,v.y,12-i*1.3,i===0?'#ffffdd':i%2?green:jade)
@@ -750,7 +834,7 @@ function drawSpirit(ctx,e,age){
   const lift=k==='hunt'?-24:k==='intercept'?8:fire?-18:-10
   const scale=(k==='intercept'?-.25:.32)*pulse+(fire||k==='summon'?-.9*clamp(1-t*3):0)
   p.sprite.style.transform='translateY('+lift*pulse+'px) scale('+(1+scale)+')'
-  p.sprite.style.filter='brightness('+(1+pulse*.7)+') drop-shadow(0 0 '+6*pulse+'px '+(fire?gold:jade)+')'
+  if(!ctx.light)p.sprite.style.filter='brightness('+(1+pulse*.7)+') drop-shadow(0 0 '+6*pulse+'px '+(fire?gold:jade)+')'
  }
  if(k==='hunt'||t>=1)return
  if(k==='intercept'){
@@ -847,6 +931,9 @@ function trigger(ctx,beat,e){
  if(p&&e.block!=null)setBlock(p,e.block)
  if(p&&!ctx.reduced){
   let text='',color=violet,big=false
+  if(e.label){
+   resourceLabel(ctx,e.label,k==='magnet'?jade:k==='detonate'?'#ffb264':gold)
+  }
   if(k==='damage'||k==='lightning'||k==='poison'&&e.hp!=null){
    text='−'+v;color=k==='damage'?(e.thorns?green:red):k==='lightning'?sky:green;big=v>=18
   }else if(k==='poison'){text='Яд +'+v;color=green}
@@ -939,7 +1026,7 @@ function gesture(ctx,beat,t,now){
    x+=side*27*shock;y-=side*39*shock
    rotation+=side*16*shock
    scale-=.15*shock
-   p.sprite.style.filter='brightness('+(1+clamp(1-age/130)*2.65)+')'
+   if(!ctx.light)p.sprite.style.filter='brightness('+(1+clamp(1-age/130)*2.65)+')'
   }else if(p.sprite.style.filter)p.sprite.style.filter=''
   if(p.dead!=null){
    const d=clamp((now-p.dead)/185)
@@ -973,7 +1060,7 @@ function cannon(g,a,b,t){
  const u=clamp(t/.46),arc=k=>({x:lerp(a.x,b.x,k),y:lerp(a.y,b.y,k)-Math.sin(k*Math.PI)*42})
  g.save()
  const q=arc(u)
- glow(g,gold,8)
+ glow(g,gold,8,q.x,q.y)
  if(t<.46){
   line(g,[arc(Math.max(0,u-.22)),q],gold,6)
   g.fillStyle='#241831';g.beginPath();g.arc(q.x,q.y,9,0,TAU);g.fill()
@@ -1074,7 +1161,6 @@ function bossWave(g,center,t,eco){
  if(!eco)glow(g,'#ff912a',9)
  ring(g,0,0,r,gold,2+power*4)
  ring(g,0,0,r*.86,'#fff4c2',1.8)
- g.shadowBlur=0
  for(let i=0;i<8;i++){
   const a=TAU*i/8+t*.48
   ring(g,0,0,r*1.07,'#ffac34',2,a,a+.43)
@@ -1094,6 +1180,68 @@ function bossWave(g,center,t,eco){
  }
  g.restore()
 }
+function resourceEffect(ctx,e,at,t){
+ if(t<=0||t>=1)return
+ const g=ctx.g
+ if(e.victims){
+  for(const id of e.victims){
+   const dest=ctx.actors[id]?.at
+   if(!dest)continue
+   if(e.type==='salvo')cannon(g,at,dest,t)
+   else{
+    const u=clamp(t/.46),point=curve(at,{x:(at.x+dest.x)*.5+32,y:dest.y},dest,u)
+    g.save()
+    g.globalAlpha=clamp(2-t*2)
+    if(u<1){
+     const tail=curve(at,{x:(at.x+dest.x)*.5+32,y:dest.y},dest,clamp(u-.35))
+     line(g,[tail,point],'#ef5411bb',16);line(g,[tail,point],'#ffec8a',6)
+     star(g,point.x,point.y,14,gold)
+    }else{
+     const fade=(t-.46)/.54
+     ring(g,dest.x,dest.y,16+51*fade,'#ff5534',10)
+     ring(g,dest.x,dest.y,12+45*fade,'#ffdb76',3)
+     scatter(g,dest,fade,'#ff9944','spark')
+    }
+    g.restore()
+   }
+  }
+  return
+ }
+ g.save()
+ g.translate(at.x,at.y)
+ g.globalAlpha=Math.min(1,t*8,(1-t)*4)
+ const lift=Math.sin(t*Math.PI)
+ if(e.type==='magnet'){
+  for(const side of [0,Math.PI]){
+   const arc=side+4*t,r=at.radius+6+13*lift
+   ring(g,0,0,r,'#168aff77',11,arc,arc+2.7)
+   ring(g,0,0,r,jade,3,arc,arc+2.7)
+   star(g,r*Math.cos(arc),r*Math.sin(arc),11,'#ebffff')
+  }
+ }else if(e.type==='doubloons'){
+  for(let i=0;i<Math.min(3,Math.abs(e.value));i++){
+   g.save()
+   g.translate(7+t*34-i*15,3-36*lift+(e.value<0?22:-18)*t)
+   g.scale(.35+.65*Math.abs(Math.cos(t*TAU)),1)
+   g.beginPath();g.arc(0,0,10,0,TAU);g.fillStyle='#ffae18';g.fill()
+   ring(g,0,0,10,'#fff2a3',2);ring(g,0,0,6,'#a85b15',2)
+   star(g,6,-6,7*lift,'#fffdd6')
+   g.restore()
+  }
+ }else if(e.type==='kegs'){
+  g.translate(26,3-22*lift)
+  g.rotate(-.25+lift*.48)
+  g.fillStyle='#a9532e';g.strokeStyle='#ffce79';g.lineWidth=2
+  g.beginPath();g.moveTo(-12,-16);g.quadraticCurveTo(-17,0,-12,16)
+  g.lineTo(12,16);g.quadraticCurveTo(17,0,12,-16);g.closePath();g.fill();g.stroke()
+  for(const y of [-10,10])line(g,[{x:-14,y},{x:14,y}],'#ccc8e5',4)
+  line(g,[{x:0,y:-16},{x:3,y:-23},{x:10,y:-25}],gold,3)
+  star(g,10,-25,7+6*lift,'#ffdf69')
+  star(g,10,-25,5,'#fff')
+ }
+ g.restore()
+}
+
 function drawEvent(ctx,e,age){
  const p=ctx.actors[e.target],g=ctx.g
  if(e.target==='pack'){drawSpirit(ctx,e,age);return}
@@ -1125,7 +1273,7 @@ function drawEvent(ctx,e,age){
   ward(g,p.at,t,true)
   scatter(g,p,t*1.65,jade,'spark')
   g.save()
-  glow(g,gold,9)
+  glow(g,gold,9,p.x,p.y)
   g.globalAlpha=Math.sin(Math.PI*t)
   for(let i=0;i<14;i++){
    const x=p.x+Math.sin(i*3.8)*p.radius*1.12,y=p.y+p.radius*(1.1-t*2.35-(i%4)*.23)
@@ -1134,7 +1282,11 @@ function drawEvent(ctx,e,age){
   g.restore()
   return
  }
- if(k==='salvo'||k==='detonate'||k==='doubloons')scatter(g,p.at,age/300,gold,'spark')
+ if(e.label){
+  const progress=clamp(age/e.span)
+  if(k==='magnet')for(const drone of ctx.drones)drone.style.scale=String(1+.36*Math.sin(progress*Math.PI))
+  resourceEffect(ctx,e,p.at,progress)
+ }
  if(k==='block'&&e.value<0)scatter(g,p,age/307,sky,e.block===0?'shard':'spark')
  else if(k==='shield')scatter(g,p,age/342,gold,'shard')
  else if(k==='poison'||k==='heal')scatter(g,p,age/290,green,'drop')
@@ -1209,7 +1361,7 @@ export async function animateCombat({before,after,action,fx,buzz,sound}){
  if(document.hidden)return
  const stage=by('stage')
  const victoryPulse=before.battle.type==='boss'||after.relics.some(id=>!before.relics.includes(id))?'success':'heavy'
- const ctx={stage,after,victoryPulse,eco:document.documentElement.hasAttribute('data-power-saving'),actors:{},offset:{},relics:new Set(),speed:1,
+ const ctx={stage,after,victoryPulse,light:compact.matches||fxRatio()===1,eco:document.documentElement.hasAttribute('data-power-saving'),actors:{},offset:{},relics:new Set(),speed:1,
   timeline:choreography({before,action,fx}),says:reaction(fx),reduced:reduced(),buzz,sound}
  if(ctx.reduced){
   const {left,top,width,height}=stage.getBoundingClientRect()
@@ -1219,6 +1371,7 @@ export async function animateCombat({before,after,action,fx,buzz,sound}){
  active=ctx
  try{
   actor(ctx,'hero',before)
+  ctx.drones=stage.querySelectorAll('#fighter .drone')
   before.battle.enemies.forEach((e,i)=>actor(ctx,i,e))
   if(!ctx.reduced&&before.battle.pack)placePack(ctx)
   ctx.headerBottom=($('.hud')?.getBoundingClientRect().bottom||ctx.top+80)-ctx.top
@@ -1237,7 +1390,8 @@ export async function animateCombat({before,after,action,fx,buzz,sound}){
    })
   }
  }finally{
-  ctx.canvas?.remove()
+  if(ctx.canvas)release(ctx)
+  for(const drone of ctx.drones||[])drone.style.scale=''
   stage.classList.remove('bfx-running')
   for(const p of Object.values(ctx.actors)){
    p.root.classList.remove('bfx-active','boss-finish')

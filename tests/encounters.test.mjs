@@ -1,7 +1,9 @@
+import {biomeKeys,CLASSIC} from '../docs/js/biomes.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {eventAt,createRun,EVENTS,HEROES,CARDS,ENEMIES,RELICS,act,canChoose,eventTargets} from '../docs/js/engine.mjs'
 import {bossChapter,script,track,storyState,allChapters} from '../docs/js/story.mjs'
+import {eventPool} from '../docs/js/events.mjs'
 import {eventArt} from '../docs/js/event-art.mjs'
 import {bossLore} from '../docs/js/lore.mjs'
 const encounter=(id,hero='keeper')=>{
@@ -14,7 +16,7 @@ const encounter=(id,hero='keeper')=>{
 test('В каждом акте свой набор встреч без повторов и с редкими сюжетами',()=>{
  const gallery=new Set()
  for(const chapter of [1,2,3]){
-  const pool=Object.values(EVENTS).filter(e=>e.act===chapter)
+  const pool=eventPool(EVENTS,{act:chapter})
   assert.equal(pool.length,24)
   assert.equal(pool.filter(e=>e.rare).length,7)
   for(const event of pool){
@@ -225,4 +227,42 @@ test('Сюжетные встречи дают особые ответы, реа
   }
  }
  assert.deepEqual([...replies].sort(),Object.keys(HEROES).sort())
+})
+
+test('Встречи следуют за биомом, общие сцены остаются в своём акте, повторов в походе нет',()=>{
+ const pictures=new Set(),lines=new Set()
+ for(const biome of biomeKeys){
+  const local=Object.values(EVENTS).filter(e=>e.biome===biome)
+  if(!CLASSIC.includes(biome)){
+   assert.equal(local.length,4)
+   assert.equal(local.filter(e=>e.rare).length,1)
+   for(const e of local){
+    assert(e.lore.length>25&&e.pose&&e.aside.length>15)
+    assert(e.options.length>=3&&e.options.some(o=>!o.effect))
+    lines.add(e.aside)
+    pictures.add(eventArt(e.id).replaceAll(/evt\d+-/g,'evt-'))
+   }
+  }
+  for(const act of [1,2,3]){
+   const biomes=biomeKeys.filter(k=>k!==biome).slice(0,2)
+   biomes.splice(act-1,0,biome)
+   const pool=eventPool(EVENTS,{biomes,act})
+   assert.equal(pool.length,18+local.length)
+   assert(pool.every(e=>e.biome?e.biome===biome:e.act===act))
+   assert(local.every(e=>pool.includes(e)))
+   for(const ascension of [0,15]){
+    const seen=new Set()
+    for(let chapter=1;chapter<=3;chapter++)for(let floor=2;floor<=13;floor++){
+     const s={biomes,ascension,act:chapter,floor,seed:'event-routes',mode:'daily'}
+     const id=eventAt(s)
+     assert.equal(id,eventAt({...s,hero:'pack',gold:100}))
+     assert(!seen.has(id),id)
+     seen.add(id)
+     if(chapter===act)assert(pool.includes(EVENTS[id]))
+    }
+   }
+  }
+ }
+ assert.equal(lines.size,16)
+ assert.equal(pictures.size,16)
 })

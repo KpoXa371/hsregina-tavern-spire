@@ -1,3 +1,5 @@
+import {CLASSIC} from './biomes.mjs'
+import {biomeFoes} from './biome-foes.mjs'
 import {enemyStatuses,newcomers} from './foes.mjs'
 import {drake,captain,ranger,engineer,basics,startingDeck,arsenal,equipment,newEffects,brews} from './arsenal.mjs'
 export {builds} from './arsenal.mjs'
@@ -239,7 +241,11 @@ export const ENEMIES=index([
   ['archon','Архонт Слойного Рандома (1.6%)',880,'a16x3 a24x2 a54 cblank w1 a21x2','a15x3 cscam a47 a25x2 a13x3','Каждая четвёртая карта даёт Архонту слой блока в 1,6% его максимума здоровья. Молния сжигает весь блок Архонта перед ударом. На половине здоровья он получает щит и 2 Ритуала. Во второй фазе слой возникает на каждой третьей карте и подмешивает случайную помеху в сброс.']
 ].map(([id,name,hp,seq,second,desc],i)=>({id,name,hp,seq:seq.split(' '),second:second?.split(' '),desc,act:1+Math.floor(i/9),type:second?'boss':i%9>=6?'elite':'fight'})))
 
-Object.assign(ENEMIES,index(newcomers))
+Object.assign(ENEMIES,index(newcomers),index(biomeFoes))
+for(const enemy of Object.values(ENEMIES)){
+  enemy.homeAct=enemy.act
+  enemy.biome??=CLASSIC[enemy.act-1]||'vault'
+}
 
 import {eventBook} from './events.mjs'
 export const EVENTS=eventBook([

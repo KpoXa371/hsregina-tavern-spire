@@ -67,7 +67,8 @@ module.exports=async function checkPack(open,snap){
  const card=(id,i)=>({id,uid:i+21,gold:false})
  Object.assign(b,{
   energy:5,nextUid:40,hand:['leapSpirit','ashBird','boneBear','falseDeath','feastSpirit'].map(card),
-  enemies:['goblin','barrel'].map((id,i)=>({id,hp:i?spirits.phoenix.power+1:190,maxHp:i?38:190,step:0,phase:1,scale:1,block:0,status:{}}))
+  // Два прыжка после настойки поднимают ХП Феникса до 9. Удар на 10 проверит ещё и остаток в Блок.
+  enemies:['goblin','barrel'].map((id,i)=>({id,hp:i?spirits.phoenix.power+1:190,maxHp:i?38:190,step:0,phase:1,scale:i?1:1.4,block:0,status:{}}))
  })
  b.draw.push(card('echoAltar',8),card('rebirth',7),card('rakingClaw',6))
  s.potions=['rivender']

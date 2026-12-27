@@ -1,8 +1,10 @@
+import {BIOMES,biomeKeys} from '../docs/js/biomes.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {HEROES,ENEMIES} from '../docs/js/content.mjs'
+import {biomeBosses} from '../docs/js/biome-foes.mjs'
 import {bossPools} from '../docs/js/foes.mjs'
-import {allChapters,bossChapter,script,fireside,invite,storyState,merchant,migrateStory,track,chooseStory,storyPerk,perkLabel,storyFrame,prizeAside} from '../docs/js/story.mjs'
+import {allChapters,biomeAside,chapterTitle,followUp,bossChapter,script,fireside,invite,storyState,merchant,migrateStory,track,chooseStory,storyPerk,perkLabel,storyFrame,prizeAside} from '../docs/js/story.mjs'
 import {createRun} from '../docs/js/engine.mjs'
 import {manga} from '../docs/js/comic.mjs'
 import {bossLore} from '../docs/js/lore.mjs'
@@ -18,12 +20,16 @@ const tipWords={
  cooper:/начинай ход с атаки.+сильнее/iu,ledger:/оставь 1 энергию.+урона/iu,
  loom:/первым сыграй навык.+сильнее/iu,crucible:/две карты.+ослабит удар/iu,
  falconer:/сыграй атаку.+сокол/iu,glassQueen:/третья и четвёртая.+хватит и двух/iu,
+ tideQueen:/1 энергию.+Блоком/iu,leviathan:/залпа.+две атаки/iu,
+ briarDuchess:/зелье на поясе.+удар/iu,orchidHunter:/атаку.+силу/iu,
+ goldSmith:/начни ход навыком/iu,emberPhoenix:/воскреснет.+удар/iu,
+ inkJudge:/карты ценой от 2.+блок/iu,lastReader:/чередуй атаки.+навыки/iu,
  archon:/четвёртая карта.+молния/iu
 }
 
-test('В 330 записях все реплики, ответы и итоги умещаются в два коротких предложения',()=>{
+test('В 442 записях все реплики, ответы и итоги умещаются в два коротких предложения',()=>{
  assert.equal(cast.length,7)
- assert.equal(allChapters.length,330)
+ assert.equal(allChapters.length,442)
  const check=phrase=>{
   assert.equal(typeof phrase,'string')
   assert(phrase.trim()===phrase&&phrase.length>0&&phrase.length<=92,phrase)
@@ -40,8 +46,8 @@ test('В 330 записях все реплики, ответы и итоги у
  for(const hero of cast)for(let part=1;part<=3;part++)for(const floor of [3,4,5])fireside(hero,part,floor).forEach(check)
 })
 
-test('У каждого из 19 боссов своя подсказка и семь разных ответов героя до и после боя',()=>{
- const ids=bossPools.flat()
+test('У каждого из 27 боссов своя подсказка и семь разных ответов героя до и после боя',()=>{
+ const ids=[...bossPools.flat(),...Object.values(biomeBosses).flat()]
  assert.deepEqual(ids.sort(),Object.keys(tipWords).sort())
  const distinct=new Set()
  for(const id of ids){
@@ -69,7 +75,7 @@ test('У каждого из 19 боссов своя подсказка и се
    }
   }
  }
- assert.equal(distinct.size,19*7*3)
+ assert.equal(distinct.size,27*7*3)
 })
 
 test('Капитан видит свои реликвии и реплики, старые записи доступны под прежними ключами',()=>{
@@ -238,4 +244,82 @@ test('Упомянутые в диалогах суммы совпадают с 
   assert.equal(perkLabel(s,key,index),'+'+gold+' монет'+(key==='enter2'?' · +6 к макс. ХП':''))
  }
  assert(script('mid1','keeper').at(-1).lines.some(l=>l.text.includes('двадцать монет')))
+})
+
+test('Все 210 маршрутов ведут от кражи к нужному адресу, Короне и трём осколкам',()=>{
+ const shops=new Set(),camps=new Set(),arrivals=[new Set(),new Set(),new Set()]
+ let routes=0
+ for(const a of biomeKeys)for(const b of biomeKeys)for(const c of biomeKeys){
+  const biomes=[a,b,c]
+  if(new Set(biomes).size<3)continue
+  routes++
+  for(const [index,biome] of biomes.entries()){
+   const act=index+1,s={act,biomes}
+   shops.add(biomeAside(s,'shop'));camps.add(biomeAside(s,'rest'))
+   const intro=script('enter'+act,'mech',null,s)
+   const mid=script('mid'+act,'mech',null,s)
+   arrivals[index].add(intro[act===1?1:0].lines[0].text)
+   assert.equal(intro[0].title,BIOMES[biome].name)
+   assert.equal(chapterTitle('enter'+act,s),BIOMES[biome].name)
+   if(act===2){
+    assert.match(intro[1].lines[0].text,/исчезает/)
+    assert(mid[0].lines[0].text.includes(BIOMES[c].name))
+   }
+   for(const {id} of Object.values(ENEMIES).filter(e=>e.type==='boss'&&e.biome===biome)){
+    const before=script(bossChapter('before',act,id),'mech',0,s)
+    const after=script(bossChapter('after',act,id),'mech',0,s)
+    for(const page of [...intro,...mid,...before,...after]){
+     assert.equal(page.part,act)
+     assert.equal(page.art,biome)
+     for(const {text} of page.lines)assert(text.length<=92&&text.split(/[!?.]+/u).filter(Boolean).length<=2,text)
+    }
+    const exit=after.at(-1).lines.map(l=>l.text).join(' ')
+    if(act<3){
+     assert(exit.includes(BIOMES[biomes[act]].name),exit)
+     assert.doesNotMatch(exit,/Корона у нас/)
+    }else assert.match(exit,/Корона у нас.+Архонт.+три осколка/u)
+   }
+  }
+ }
+ assert.equal(routes,210)
+ for(const set of [...arrivals,shops,camps])assert.equal(set.size,7)
+ assert.deepEqual(script('after1','mech',0,{}),script('after1','mech',0))
+})
+
+test('На XV Корону отдаёт только второй босс биома, Летопись сохраняет этот маршрут и выбор',()=>{
+ for(const biome of biomeKeys){
+  const ids=Object.values(ENEMIES).filter(e=>e.type==='boss'&&e.biome===biome).map(e=>e.id)
+  assert(ids.length>=2)
+  const tale=storyState(),s=createRun({seed:'double-story',hero:'mech',ascension:15})
+  s.biomes=[...biomeKeys.filter(k=>k!==biome).slice(0,2),biome]
+  s.act=3;s.stats.bosses=2;s.storyChoices={enter3:1,enter2:0,enter1:0}
+  for(const [i,id] of ids.slice(0,2).entries()){
+   s.floor=15+i;s.phase='battle';s.battle={enemies:[{id}],type:'boss'}
+   track(tale,s,{phase:'map',act:3,bosses:2+i},{type:'node'})
+   const before=bossChapter('before',3,id)
+   assert.equal(tale.current.key,before)
+   assert.equal(tale.openings[before+'-mech'],1)
+   tale.current=null
+   s.battle=null;s.phase='map';s.stats.bosses++
+   s.map=[{y:16,type:'boss',bossId:ids[1]}]
+   if(i)s.act=4
+   track(tale,s,{phase:'battle',act:3,bosses:2+i},{type:'play'})
+   if(!i){
+    assert.equal(tale.current,null)
+    assert(!tale.seen.some(mark=>mark.startsWith('after')))
+   }
+  }
+  const key=bossChapter('after',3,ids[1])
+  assert.equal(tale.current.key,key)
+  assert.deepEqual(tale.bosses,ids.slice(0,2))
+  const pages=script(key,'mech',null,s)
+  assert(pages.every(v=>v.part===3&&v.art===biome))
+  assert.match(pages.at(-1).lines[1].text,/Корона у нас!/)
+  tale.current=null
+  followUp(tale,s)
+  assert.equal(tale.current.key,'enter4')
+  // Другой поход не должен перезаписать место уже прочитанной главы.
+  s.biomes.reverse()
+  assert.deepEqual(script(key,'mech',null,JSON.parse(JSON.stringify(tale)).routes[key+'-mech']),pages)
+ }
 })

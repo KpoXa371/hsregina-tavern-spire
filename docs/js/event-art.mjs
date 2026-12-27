@@ -40,8 +40,8 @@ const gradient=(id,colors,radial=false)=>{
  return `<${type} id="ev-${id}"${radial?'':' x2="25%" y2="100%"'}>`+
  colors.split(' ').map((color,i,arr)=>`<stop offset="${i/(arr.length-1)}" stop-color="#${color}"/>`).join('')+`</${type}>`
 }
-function pigments(act){
- const scene=[null,['452339 9a4f3a 36192c','6b3140 270f2c'],['2b1933 8b382b 26152b','6d3542 180e25'],['28225f 579ed9 a597f4','5582b1 211c4f']][act]
+function pigments(act,venue){
+ const scene=venue?.hues||[null,['452339 9a4f3a 36192c','6b3140 270f2c'],['2b1933 8b382b 26152b','6d3542 180e25'],['28225f 579ed9 a597f4','5582b1 211c4f']][act]
  const tones={wall:scene[0],floor:scene[1],au:'fff6ac f6b63c b75621 f8c459',ag:'ffffff c7e7fa 62628d a6cfe9',oak:'d78c47 713542 462332',red:'ff8466 e3375a 711a52',plum:'ec94ff 994bef 361b7a',glass:'c3ffff 4bbaf6 5446a5',paper:'fff9cd f8d598 c68249'}
  return Object.entries(tones).map(([id,t])=>gradient(id,t)).join('')+
  gradient('amber','fff9a4ee ff99268c ff562100',true)+gradient('frost','f8ffffee 52ecf994 398fff00',true)+
@@ -70,8 +70,8 @@ function ground(act){
  l('M0 127H360M0 142H360M0 172H360M145 126 80 200M84 126 0 159M215 126 280 200M276 126 360 159M180 144V171','#21122d8f',2)+
  l('M0 129H360M0 174H360M148 126 85 200M216 126 283 200',act===3?'#97edff59':'#ffb85d45',1.3)
 }
-function frame(act,rare){
- const trim=rare?gold:[null,'#e6a668','#fa954e','#a6ecff'][act]
+function frame(act,rare,venue){
+ const trim=rare?gold:venue?.rim||[null,'#e6a668','#fa954e','#a6ecff'][act]
  const corner=act===1?p('M0 0H40L17 14 0 37Z',wood,2)+p('M4 4H26L11 12 4 25Z',trim,1):
  act===2?p('M0 0H38L33 8H16L11 23 0 29Z',wood)+dot(7,7,5,gold,1)+dot(7,7,2,ink):
  p('M0 0H45L22 7 14 26 11 14 1 41Z',steel,1,'#655580')+p('M0 0 16 4 4 14Z',trim,1)
@@ -665,16 +665,162 @@ Object.assign(scenes,{
   pairEyes(-30,-30,.49,sky))+g(252,143,-11,.92,r(-46,-22,92,44,parchment,4,3)+write(0,8,'1,6%',24))+feather(305,127,25,1.06,glass)
 })
 
+// Четыре вида окружения в комнатах и отдельный сюжет на переднем плане.
+// У миниатюр остаются палитра и предметы, архитектура нужна только для разворота.
+const venues={
+ harbor:{
+  hues:['0b1c37 25838a 1c4066','26747d 131534'],rim:mint,glow:'frost',
+  draw:()=>pair(l('M46 0V129M16 43H84',ink,5)+p('M42 14 29 89H9ZM50 14Q77 46 90 89H50Z','#4ab2af',2)+
+   p('M2 91Q49 103 104 90L82 112H16Z',wood)+r(4,77,6,54,wood)+l('M18 116H50M55 121H116',sky,1.2))+
+   l('M0 12Q170 82 360 12',ink,3)+pair(g(91,43,16,.62,chime(0,0,0)))
+ },
+ greenhouse:{
+  hues:['183440 19785d a1c949','317853 151b36'],rim:'#c4f972',glow:'magic',
+  draw:()=>pair(l('M0 38H180M0 88H180M155 0Q41 35 26 126M166 0Q90 50 89 126',ink,5)+
+   l('M5 0Q77 48 32 102L25 123','#194338',9)+
+   many(4,i=>g(36+i%2*13,23+i*28,i%2?53:-110,1.1,sprout)))
+ },
+ hearth:{
+  hues:['170e23 952834 ffb448','7e2a38 270d20'],rim:'#ffb158',glow:'amber',
+  draw:()=>pair(p('M0 0H142L93 36 66 40 56 85 3 126Z',night)+
+   p('M9 10 54 20 52 39 22 31 39 72 12 111 19 70Z',red)+
+   p('M3 130 26 74 33 115 56 61 54 95 83 65 91 130Z',wood,3)+
+   l('M12 116 25 86 31 124M44 120 51 98 68 93 79 74M73 122 90 102',peach,3)+flame(61,124,.78))
+ },
+ library:{
+  hues:['180f39 574fa0 321a69','53266c 1b1229'],rim:'#ceb5ff',glow:'magic',
+  draw:()=>pair(many(3,j=>g(6,5+j*42,0,1,
+   many(6,i=>g(7+i*13,39,i===4?-13:0,1,r(-6,-32-i%3*3,11,32+i%3*3,[red,purple,wood,glass][(i+j)%4])+r(-6,-9,11,4,gold,0,1)))+r(-4,39,89,6,wood)))+candle(92,126,.86))
+ }
+}
+const poolEyes=(x,y,n=1)=>g(x,y,0,n,reflect(o(10,0,5,8,ink)+dot(8,-3,1.8,paper)))
+const nest=(x,y,s=1)=>g(x,y,0,s,p('M-51-7Q-34 34 8 24Q47 27 57-7Q5 6-51-7Z',wood,3)+
+ l('M-52-6 28 20M-43 13 54-7M-32 19 51 2M-46 6 36 21','#ffd275',3))
+const leaf=(x,y,a,s=1)=>g(x,y,a,s,sprout)
+const blossom=(x,y,s=1,c=purple)=>g(x,y,0,s,
+ many(6,i=>g(0,0,i*60,1,p('M0 1Q-28-29-3-39Q23-30 0 1Z',c,2)+l('M-1-8-4-29','#fff3bd9e',2.2)))+dot(0,0,12,gold,2.4))
+const openBook=(x,y,s=1)=>g(x,y,0,s,p('M-91-35-16-18H16L91-35V46L0 61-91 46Z',red,4)+
+ reflect(p('M0-28Q30-52 82-45V37Q38 33 0 53Z',parchment,3)+l('M8-17Q42-35 77-31M8-8Q49-24 73-21M8 36Q35 21 73 24','#944624',2)))
+const waves=y=>many(2,i=>g(-14,y+i*9,0,1,l('M0 0q20-9 40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0',i?mint:sky,3)))
+const buoy=(x,y,s)=>g(x,y,-4,s,r(-4,-91,8,54,steel)+light(0,-95,65,56)+r(-15,-109,30,29,gold,5,3)+
+ p('M-18-110 0-127 18-110Z',red)+r(-8,-105,16,19,paper,2,1.7)+
+ p('M-46 0-24-58H24L46 0Z',red,4)+p('M-30-43H30L35-29H-36Z',steel,2)+r(-56,-13,112,23,wood,10,3)+
+ l('M-17-33-10-49M0-108V-81',ink,3)+glint(0,-94,1.6))
+const droplets=(x,y)=>many(7,i=>dot(x+Math.cos(i*3)*13,y-i*12,2+i%4,'#9bffff60',1,sky))
+Object.assign(scenes,{
+ lowTide:()=>shadow()+droplets(80,131)+droplets(238,77)+
+  g(175,99,10,1,l('M52 5Q126 36 99-21T139-92',ink,17)+l('M52 5Q126 36 99-21T139-92',wood,10)+
+   r(-43,-79,79,20,steel,4,3)+r(-71,-20,143,41,steel,4,3)+dot(0,0,61,gold,4)+dot(0,0,48,steel,3)+
+   dot(0,0,40,night,3)+pairEyes(0,-2,.81,sky)+pile(4,32,5)+l('M-30-22V24M27-26V25M-38 2H39',steel,3)+
+   many(10,i=>g(0,0,36*i,1,dot(0,-54,3,steel,1)))+r(-62,46,124,17,gold,6,3)+glint(-43,-34,1.2))+
+  waves(154)+coin(224,167,1.14),
+ crabInn:()=>shadow(184,161,135)+
+  g(173,112,0,1,reflect(l('M22-5 72-18 83 27M31 19 65 13 77 43M31 27 57 29 63 47',ink,13)+
+   l('M22-5 72-18 83 27M31 19 65 13 77 43M31 27 57 29 63 47',wine,7)+
+   p('M69-14Q31-44 66-60L70-36 88-56Q99-29 69-14Z',red,3))+
+   o(0,4,56,40,red,4)+p('M-31-31V-57Q-59-75-28-79Q-5-101 15-84Q59-86 36-56V-31Z',steel,3)+
+   r(-32,-47,69,14,paper,3,2)+poolEyes(0,-7,1.3)+l('M-9 8Q0 21 12 7',ink,3))+
+  g(73,98,-35,.82,r(-4,-68,9,91,steel,5)+o(1,21,24,17,steel,3)+o(0,15,20,9,wood,1))+
+  pair(o(80,163,45,11,steel,2.7)+o(80,159,35,7,gold,1.7))+
+  l('M197 128Q245 144 211 162',ink,12)+l('M197 128Q245 144 211 162',red,7)+
+  p('M217 158Q203 144 177 147L194 159 175 168Q198 182 217 158Z',red,3)+
+  g(160,160,6,.68,p('M-16-16-22-35 2-29 19-36 13-16Q48 17 10 29Q-47 34-16-16Z',wood,4)+r(-17,-18,32,8,gold,3,2)+coin(-1,8,1.2)),
+ signalBuoy:()=>buoy(283,107,.48)+waves(110)+shadow(147,154,90)+buoy(146,155,1.05)+
+  l('M90 69Q51 44 87 27M66 79Q17 44 59 17M190 27Q225 37 210 66M217 18Q248 34 230 76',paper,3)+
+  waves(156)+glint(118,60,1.29),
+ pearlCourt:()=>halo(180,101,sky)+shadow()+
+  p('M156 144Q46 58 104 47Q99 14 150 31Q177 3 205 31Q251 12 253 49Q310 64 203 144Z',purple,4)+
+  l('M105 48 180 140 252 49M149 32 180 142 206 30',paper,3)+light(180,109,91,79,'frost')+
+  dot(180,109,42,steel,3)+dot(167,93,12,paper)+g(180,112,0,.68,royal)+
+  p('M93 134Q175 169 270 133Q251 183 180 176Q108 182 93 134Z',red,3)+
+  pair(g(58,111,-8,.88,p('M-15-2-42-20-35 8-46 30-10 14Z',glass)+o(0,0,34,25,glass,2.8)+
+   many(5,i=>dot(-23+i*12,-20-(i%2)*5,12,steel,2))+dot(19,-2,5,ink)+l('M24 7H33',ink,2))),
+ seedClock:()=>shadow()+dot(181,100,75,wood,4)+dot(181,100,66,parchment,3)+
+  many(12,i=>g(181,100,i*30,1,r(-2,-62,5,11,gold)))+
+  l('M181 100Q168 61 181 49M181 100Q214 92 218 64','#116c3c',7)+
+  leaf(195,41,6,.86)+leaf(231,66,43,.74)+
+  o(166,49,15,17,red,2)+o(183,49,14,17,red,2)+dot(181,100,8,gold,2)+
+  g(182,140,0,.8,o(0,0,13,16,wood,2)+leaf(14,-18,0,.68))+glint(161,42)+
+  leaf(78,139,220,1.6)+leaf(276,142,40,1.4),
+ sleepyVine:()=>shadow(180,164,92)+l('M86 0Q44 38 86 79C123 111 86 176 188 164Q263 161 267 105T317 0',ink,19)+
+  l('M86 0Q44 38 86 79C123 111 86 176 188 164Q263 161 267 105T317 0','#5baf5e',12)+
+  leaf(85,57,195,1.5)+leaf(258,85,200,1.3)+blossom(299,45,.82)+
+  many(3,i=>g(143+i*38,i===1?83:96,i*13-13,1,
+   o(0,15,25,28,i===1?purple:glass,2.6)+dot(0,-4,21,gold,2.8)+l('M-14-6Q-10-1-6-6M6-6Q10-1 14-6',ink,2)+
+   p('M-6-2H6L0 5Z',red,1.5)+p('M-14-22 -8-32 0-22Z',gold,2)))+
+  nest(180,123,1.36)+key(222,144,-53,.72),
+ orchidStill:()=>shadow()+l('M86 157Q115 16 180 53L189 75','#165042',10)+leaf(108,105,4,1.6)+
+  blossom(176,63,1.06)+p('M184 81Q161 99 183 103Q194 97 184 81Z',mint,2)+
+  g(188,135,0,1,p('M-18-28H18L10-21V-9L36 24H-34L-10-9V-21Z',glass,3)+p('M-17 5H17L29 20H-29Z',mint,1))+
+  bottle(96,128,-12,1.27,purple)+bottle(268,129,17,1.4,mint)+
+  r(65,132,52,21,parchment,1)+write(91,147,'ЯД',14)+r(237,132,71,21,parchment,1)+write(272,147,'НЕ ЯД',14),
+ thornOpera:()=>shadow()+l('M181 160Q201 129 174 77',ink,14)+l('M181 160Q201 129 174 77','#73c650',8)+
+  leaf(138,113,-79,1.4)+leaf(220,115,8,1.37)+blossom(173,76,1.38,red)+
+  dot(173,76,24,gold,3)+l('M157 66Q163 61 167 67M178 66Q184 61 190 66',ink,2)+
+  o(174,81,8,10,ink)+o(174,87,5,2,wine)+
+  g(89,80,-13,.8,note(sky))+g(260,87,12,1,note(paper))+
+  pair(p('M40 43 62 61 38 78ZM82 115 63 154 42 129ZM103 46 117 17 130 33Z',glass,2)),
+ coinMould:()=>shadow(184,156,132)+anvil(180,137,1.04)+
+  pair(g(115,89,-10,1,dot(0,0,57,gold,4)+dot(0,0,47,wood,3)+
+   p('M-16 29Q-22 26-9 21L-9 9Q-25 4-23-14Q-19-40 8-26L20-10 26-2H18Q17 10 6 10V20L21 29Z',gold,2.2)+
+   many(16,i=>g(0,0,22.5*i,1,dot(0,-51,2.5,paper,0)))+glint(-34,-37,1.2)))+
+  g(241,62,7,.71,royal)+pile(176,168,4)+coin(204,166),
+ coalNest:()=>shadow()+l('M260 118 355 46',ink,20)+l('M260 118 355 46',wood,12)+
+  light(167,91,122,98)+many(6,i=>flame(99+i*28,128,1+i%3*.45))+
+  p('M123 95Q124 52 169 20Q207 31 218 94L201 128H140Z',red,4)+
+  p('M128 81 158 69 168 81 185 63 211 72 209 101 186 91 162 106 139 98Z',night,2)+
+  dot(158,82,6,paper)+dot(160,84,3,ink)+p('M175 81 211 85 181 98Z',gold,2.4)+
+  p('M74 111H275Q261 174 180 172Q94 175 74 111Z',steel,4)+r(70,108,211,12,wood,4,3)+
+  many(6,i=>dot(109+i*25,131,4,gold,1.6)),
+ ashBellows:()=>shadow(168,167,145)+
+  g(129,132,-7,1,p('M-35-24 148-8V8L-35 24Z',red,3)+
+   many(6,i=>l(`M${-17+i*17} -18v35`,'#8d503c',6))+r(-83,-28,173,10,wood,4)+r(-83,17,173,10,wood,4)+
+   p('M95-13H142L161-4V4L139 13H95Z',gold,2.2))+
+  g(118,81,5,.9,r(-56,-23,106,43,purple,20,3)+dot(29,-3,29,peach,3)+
+   p('M58-16Q53-51-1-39L-32-14Q-2-25 14-13Z',red,2)+dot(-30,-16,10,paper,2)+
+   l('M22-5Q28-1 32-6M39-7Q43-3 48-6',ink,2.5)+o(38,8,6,8,ink))+
+  flame(287,140,2.13)+g(286,75,0,.8,p('M0 3Q-14-11-55-8L-45-24-59-45Q-25-38 0-11Q31-35 49-41L37-14 51-6Q24-7 0 3Z',gold,2)+dot(0,-12,8,red,2)),
+ riverGold:()=>p('M55 124 99 56 140 75 174 26 210 54 255 40 300 120Z',night,4)+
+  p('M88 127 119 89 154 95 204 56 227 91 267 80 220 121 335 159 181 195 31 170Z',gold,3)+
+  l('M191 72 166 124 126 145 236 168M244 98 185 129 292 160',paper,3)+
+  g(94,103,34,1.2,r(-6,-39,12,105,wood,4,2.8)+p('M-60-26Q-11-59 56-23Q13-30 0-18Q-19-33-60-26Z',steel,3))+
+  g(246,139,-7,.89,r(-57,-20,114,40,wood,5,3)+write(0,7,'ЖАДИНА',19,paper))+
+  glint(216,88,1.51)+glint(174,140,1.1),
+ marginFox:()=>shadow(175,157,138)+openBook(174,94,1.41)+
+  g(138,84,12,.89,p('M1 34Q-56 49-59 7Q-26 22-41-34Q-4-27-12 9Z','#f57b38',3)+
+   p('M-43-32Q-36-13-41-3L-23-8-17-4Q-23-29-43-32Z',paper,2)+
+   p('M-18 43-16-8-26-41-3-23 27-40 21-7 41 2 17 11 22 39Z','#ff8838',3)+
+   p('M-20-9 3 1 31-4 39 3 13 14 3 36-9 10Z',paper,1.6)+dot(35,0,5,ink)+poolEyes(0,-10,.7))+
+  g(244,99,-11,.86,r(-20,-13,42,38,wood)+p('M-31-9 0-36 31-9Z',red,3)+dot(0,6,12,parchment,2)+
+   p('M6 4 17 7 6 10Z',gold)+dot(3,3,2,ink))+feather(296,76,25,.75),
+ bookReturn:()=>shadow(180,164,130)+r(84,36,195,126,wood,10,4)+r(101,59,161,43,gold,3,3)+r(110,66,142,29,ink,6,2)+
+  write(180,129,'ВОЗВРАТ',16,paper)+l('M132 80Q60 178 257 141',ink,26)+l('M132 80Q60 178 257 141',wine,19)+
+  g(257,116,8,1,p('M-32 15Q-45-8-38-57L-11-42 32-59Q43-23 34 17Q30 49-4 48Q-31 45-32 15Z',wood,3.8)+
+   reflect(dot(17,-17,21,parchment,3))+poolEyes(-2,-16,1.18)+p('M-6-5H8L0 11Z',gold)+
+   p('M-23 34 22 35 10 17-11 17Z',red))+g(83,161,-8,1,r(-37,-28,74,27,glass,2)+r(-41,-10,81,18,purple)),
+ inkWell:()=>shadow(180,158,137)+openBook(143,102,1.18)+feather(211,105,28,1.31,gold)+
+  l('M72 105Q81 85 79 119Q130 69 116 115Q100 128 81 102M156 126Q168 92 193 111T205 103M181 123H220',ink,3.4)+
+  dot(213,107,4,ink)+g(269,126,0,1,
+   p('M-19-26H19L29-8 26 33H-25L-29-8Z',purple,3)+r(-19,-29,38,11,gold,3)+o(0,-28,18,4,ink)+
+   r(-23,-5,46,24,parchment,5,1.7)+diamond(0,7,ink,.65))+glint(257,55,1.36),
+ foldedStair:()=>shadow(176,161,143)+
+  many(5,i=>g(64+i*59,155-i*25,-6,1,l('M-38 0H36V7H-38Z',ink,7)+
+   p('M-37-23H37V10H-37Z',parchment,2.4)+p('M-37-23 0 0 37-23Z',paper,2)+
+   dot(0,-2,7,red,1)+coin(18,-32,.63,i*19)))+
+  g(156,57,-12,.87,r(-39,-28,78,56,parchment,3,3)+g(0,4,0,.72,royal))+
+  feather(264,149,44,.68,glass)+glint(111,42,1.2)+glint(204,75)
+})
+
 let serial=0
 function illustrate(id,compact){
- const {act,rare}=EVENTS[id]
- const palette=act===3?'frost':'amber'
+ const {act,rare,biome}=EVENTS[id],venue=venues[biome]
+ const palette=venue?.glow||(act===3?'frost':'amber')
  const body=r(0,0,360,200,'url(#ev-wall)',0,0)+
-  (compact?'':fade(.76,backdrop(act)))+ground(act)+light(180,87,164,103,palette)+
-  '<g class="ev-subject">'+scenes[id]()+'</g>'+(compact?'':motes(act))+frame(act,rare)
+  (compact?'':fade(.76,venue?venue.draw():backdrop(act)))+ground(act)+light(180,87,164,103,palette)+
+  '<g class="ev-subject">'+scenes[id]()+'</g>'+(compact?'':motes(act))+frame(act,rare,venue)
  // В списке и открытой поверх него главе ссылки на градиенты не должны пересекаться.
  const uid='evt'+(++serial)+'-'
- const defs=pigments(act)
+ const defs=pigments(act,venue)
  return `<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 360 200" stroke-linejoin="round" stroke-linecap="round"><defs>${defs}</defs>${body}</svg>`
   .replace(/(id="|#)ev-/g,'$1'+uid)
 }

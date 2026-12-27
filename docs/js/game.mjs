@@ -1,3 +1,5 @@
+import {BIOMES,biomeFor,biomeId,biomeKeys} from './biomes.mjs'
+import {PATCH_NOTES,markPatchSeen,shouldShowPatchNote} from './changelog.mjs'
 import {heroGuides,heroBuildTips as plans} from './hero-guide.mjs'
 import {poisonTick} from './fifth.mjs'
 import {heroBuilds} from './synergy.mjs'
@@ -9,10 +11,10 @@ import {handState} from './hand.mjs'
 import {turnGuard,busyPresses} from './turn-guard.mjs'
 import {deckView} from './deck-view.mjs'
 import {challengeFriend,sendFeedback} from './telegram.mjs'
-import {form} from './words.mjs'
+import {form,tradeCaption} from './words.mjs'
 import {coach,heroLessons,lessons,newLevel,restartTutorial} from './tutorial.mjs'
 import {eventArt,eventSceneArt} from './event-art.mjs'
-import {acts,bosses,allChapters,specific,storyState,invite,track,followUp,merchant,script,chapters,fireside,chooseStory,perkLabel,storyPerk,storyFrame,migrateStory} from './story.mjs'
+import {acts,bosses,allChapters,specific,storyState,invite,track,followUp,merchant,script,chapterTitle,chapterPart,fireside,biomeAside,chooseStory,perkLabel,storyPerk,storyFrame,migrateStory} from './story.mjs'
 import {spiritNames,spirits,spiritInfo,huntPower,leaps,needsSpirit,echoFactor} from './pack.mjs'
 import {spiritLore,cardLore,relicLore,bossLore} from './lore.mjs'
 import {manga, counterScene} from './comic.mjs'
@@ -63,7 +65,7 @@ let tale,review=null,codexTab='chapters'
 const cut=()=>review||tale?.current
 function scene(){
  const {key,hero:who,page,reply,prize}=cut(),mark=specific(key,who)
- const slides=script(key,who,tale.openings?.[mark])
+ const slides=script(key,who,tale.openings?.[mark],review?tale.routes?.[mark]:s)
  const v=review?slides[page]:storyFrame(s,cut(),slides[page])
  const boss=v.boss||bosses[v.part],prologue=key==='prologue',last=page===slides.length-1
  const choices=v.options.length&&reply==null
@@ -102,13 +104,31 @@ let branchFilter='',codexHero='any'
 const schools=[['all','Общие'],['keeper','Кубок'],['chrono','Время'],['alchemist','Яд'],['mech','Мехи'],['pack','Стая'],['pirate','Флот'],['dragon','Пламя'],['any','Все']]
 const schoolTabs=(current,action)=>'<div class="tabs schools">'+schools.map(([id,n])=>
  btn(action+':'+id,n,current===id?'active':'',HEROES[id]?'aria-label="'+HEROES[id].name+'"':'')).join('')+'</div>'
+const codexTabs=(lists,tab)=>'<div class="tabs">'+Object.entries({...lists,biomes:['Биомы'],builds:['Сборки']}).map(([id,t])=>btn('codextab:'+id,t[0],tab===id?'active':'')).join('')+'</div>'
+function biomePage(id){
+ const biome=BIOMES[id]
+ const locals=Object.values(ENEMIES).filter(e=>e.biome===id)
+ const rooms=Object.values(EVENTS).filter(e=>e.biome===id)
+ const group=(type,label)=>banner(label)+locals.filter(e=>e.type===type).map(e=>
+   line(enemyArt(e.id),e.name,esc(e.desc||bossLore[e.id]||'Следите за намерением над противником.'))).join('')
+ layer(biome.name,'<p>'+biome.detail+'</p>'+group('boss','Боссы')+group('elite','Элита')+group('fight','Обитатели')+
+  banner('События')+rooms.map(e=>tale.events?.includes(e.id)?eventCodex(e.id):line(eventArt(e.id),e.name,esc(e.desc))).join(''),'atlas-page')
+}
 function codex(){
  const tab=codexTab
  const lists={chapters:['Летопись',allChapters,tale.seen],cards:['Карты',Object.keys(CARDS),tale.cards],relics:['Реликвии',Object.keys(RELICS),tale.relics],bosses:['Боссы',Object.keys(bossLore),tale.bosses],events:['События',Object.keys(EVENTS),tale.events||[]],brews:['Зелья',Object.keys(POTIONS),tale.potions||[]],spirits:['Духи',Object.keys(spirits),tale.spirits||[]]}
+ if(tab==='biomes'){
+  layer('Атлас Шпиля',codexTabs(lists,tab)+biomeKeys.map(id=>{
+   const biome=BIOMES[id]
+   const locals=Object.values(ENEMIES).filter(e=>e.biome===id)
+   return btn('biome:'+id,`<div class="grow"><b>${biome.name}</b><small>${biome.detail}</small></div>`+enemyArt(locals.find(e=>e.type==='boss').id)+I('right'),'service wide region-row '+id)
+  }).join(''))
+  return
+ }
  const total=Object.values(lists).reduce((a,l)=>a+l[1].length,0)
  const done=Object.values(lists).reduce((a,l)=>a+l[2].length,0)
  if(tab==='builds'){
-  layer('Кодекс Таверны',`<div class="tabs">${Object.entries(lists).map(([id,t])=>btn('codextab:'+id,t[0])).join('')}${btn('codextab:builds','Сборки','active')}</div>
+  layer('Кодекс Таверны',`${codexTabs(lists,tab)}
   <h2>Сборки · ${Object.keys(builds).length}</h2><small>Выберите направление, чтобы изучить карты. Счётчик показывает, сколько вы уже открыли.</small>${buildIndex()}`)
   return
  }
@@ -124,8 +144,8 @@ function codex(){
    const [key,h]=id.split('-')
    const choice=tale.choices[id]
    let desc=h?HEROES[h].name:'Завязка истории'
-   if(choice!=null)desc+=' · «'+script(key,h).at(-1).options[choice]+'»'
-   return btn('replay:'+id,line(h?heroArt(h):icon('book'),chapters[key],esc(desc))+I('play'),'service wide')
+   if(choice!=null)desc+=' · «'+script(key,h,undefined,tale.routes?.[id]).at(-1).options[choice]+'»'
+   return btn('replay:'+id,line(h?heroArt(h):icon('book'),chapterTitle(key,tale.routes?.[id]),esc(desc))+I('play'),'service wide')
   }
   if(tab==='spirits')return line(spiritArt(id),spirits[id].name,esc(spiritLore[id]))
   if(tab==='events')return eventCodex(id)
@@ -135,7 +155,7 @@ function codex(){
   return line(enemyArt(id),ENEMIES[id].name,esc(bossLore[id]))
  }).join('')
  layer('Кодекс Таверны',`<div class="codexbar"><b>${done} / ${total}</b><progress value="${done}" max="${total}"></progress><b class="yellow">${Math.floor(done*100/total)}%</b></div>
- <div class="tabs">${Object.entries(lists).map(([id,t])=>btn('codextab:'+id,t[0],tab===id?'active':'')).join('')}${btn('codextab:builds','Сборки')}</div>
+ ${codexTabs(lists,tab)}
  ${tab==='cards'?schoolTabs(codexHero,'school'):''}
  ${tab==='chapters'?btn('autoskip',I(tale.auto?'check':'play')+(tale.auto?'Автопропуск просмотренных включён':'Показывать все сцены'),'quiet wide'):''}
  <small>Открыто ${unlocked.length} из ${all.length}. ${label}</small>
@@ -143,12 +163,15 @@ function codex(){
 }
 function seal(){
  const details={rest:'На привале откажитесь от лечения и ковки.',elite:'На узле элиты выберите усиленный бой. Вместо реликвии получите осколок.',shop:'Выкупите осколок в лавке за '+shardPrice(s)+' монет.'}
- layer('Печать Таверны',`<p>Все три осколка нужно собрать в одном забеге до победы над боссом Цитадели. Тогда за троном откроется тайный четвёртый акт.</p>
+ layer('Печать Таверны',`<p>Все три осколка нужно собрать в одном забеге до победы над последним боссом III акта. Тогда за троном откроется тайный четвёртый акт.</p>
  ${Object.entries(details).map(([k,t])=>line(nodeArt(k),names[k]+(s.shards.includes(k)?' · Получен':''),t,s.shards.includes(k)?'earned':'')).join('')}
  ${s.shards.length===3?line(icon('crown'),'Ключ Таверны собран','Путь за трон открыт.','earned'):''}`)
 }
 function faceNode(id){
  const n=s.map.find(v=>v.id===id)
+ if(n?.hazard)return layer('Засада · этаж '+n.y,`<div class="sceneicon">${nodeArt('fight')}</div>
+  <h2>Враги идут отрядом</h2><p>Здесь вас ждут два или три противника. За победу получите на 8 монет больше обычного.</p>
+  ${btn('regular:'+id,'Вступить в бой','goldBtn')}${btn('back','Выбрать другой путь','quiet wide')}`)
  if(n?.type==='elite'&&canShard(s,'elite'))return layer('Испытание Печати',`<div class="sceneicon">${nodeArt('elite')}</div>
  <p>Усиленная элита получает ещё 15% здоровья и 10% урона. За победу вы заберёте осколок вместо реликвии.</p>
  ${btn('elite:'+id,'Сразиться за осколок','goldBtn')}${btn('regular:'+id,'Обычная элита · реликвия','purpleBtn')}`)
@@ -168,6 +191,13 @@ function vibrationSwitch(){
   'vibration-switch wide','role="switch" aria-label="Вибрация" aria-checked="'+on+'"')
 }
 const feedbackButton=()=>btn('feedback','💬 Отзыв / Баг','quiet feedback-btn wide')
+function showPatchNotes(){
+ const patch=PATCH_NOTES[0]
+ const items=patch.items.map(item=>`<li>${I(item.icon)}<div><b>${item.title}</b><p>${item.text}</p></div></li>`).join('')
+ layer(patch.title,`<div class="reaction">${mascot('victory-wheel')}<div><small>Леди HSRegina</small><p>${patch.greeting}</p></div></div>
+  <ul class="patch-notes-list scroll" tabindex="0">${items}</ul>
+  ${btn('back','Вперёд в Шпиль!','goldBtn')}`,'patch-notes-sheet')
+}
 function soundMenu(){
  const current=by('mixer')
  if(current)return dismissMix()
@@ -180,7 +210,8 @@ function soundMenu(){
     '<input aria-label="'+name+'" type="range" id="vol-'+id+'" min="0" max="100" step="1" value="'+mix()[id]+'">'
   }).join('')+btn('mute','','quiet wide')+vibrationSwitch()+
   btn('powerSaving',I('energy')+'Экономия заряда<span aria-hidden="true"></span>','eco-switch wide','role="switch" aria-describedby="eco-hint"')+
-  '<small id="eco-hint">Убирает фоновые частицы и покачивание. Удары и розыгрыш карт остаются.</small>'+btn('learn','🎓 Обучение','quiet wide')+feedbackButton()
+  '<small id="eco-hint">Убирает фоновые частицы и покачивание. Удары и розыгрыш карт остаются.</small>'+btn('learn','🎓 Обучение','quiet wide')+
+  btn('patchNotes',I('book')+PATCH_NOTES[0].title,'quiet wide')+feedbackButton()
  const btnRect=$('[data-a="sound"]').getBoundingClientRect()
  el.style.top=(btnRect.bottom-stage.getBoundingClientRect().top+7)+'px'
  stage.append(el)
@@ -293,12 +324,19 @@ function showForecast(index,potion,focus=null){
   }
  })
 }
-function updateTheme(page){
+// После победы движок уже может вести к Архонту, пока в кадре ещё босс III акта.
+// В Летописи берём путь записанного похода, даже если на фоне сейчас идёт другой.
+function themeRoute(page){
  const v=cut()
- if(!v)return soundtrack(page==='result'?'home':page,page==='home'?{hero}:s)
- if(v.key==='prologue'||v.key==='ending'||v.key==='secret')return soundtrack('home',{hero:v.hero})
- if(!review&&v.key.startsWith('before'))return soundtrack('battle',s)
- soundtrack('map',review?{hero:v.hero}:s,Number(v.key.split('_')[0].at(-1)))
+ if(!v)return page==='home'||page==='result'?{hero:s?.hero&&!home?s.hero:hero}:s
+ if(['prologue','ending','secret'].includes(v.key))return {hero:v.hero}
+ const route=review?tale.routes?.[specific(v.key,v.hero)]:s
+ return {hero:v.hero,biomes:route?.biomes,act:chapterPart(v.key,route)}
+}
+function updateTheme(page,route){
+ if(!route?.act)return soundtrack('home',route)
+ if(!review&&cut()?.key.startsWith('before'))return soundtrack('battle',s)
+ soundtrack(page==='scene'?'map':page,route)
 }
 
 function toast(msg){
@@ -338,9 +376,15 @@ function back(){
  if(busy)return rushForge()||rush()
  if(by('mixer'))return dismissMix()
  if($('.png-preview'))return $('.png-preview').close()
- if(layers.length){layers.pop();drawPopup();return}
+ if(layers.length){
+  if(layers.pop().kind==='patch-notes-sheet'){
+   account.profile=markPatchSeen(account.profile)
+   persist(true)
+  }
+  drawPopup();return
+ }
  if(cut())return advanceScene(true)
- if(selected>=0||pot>=0){clearSelection();render();return}
+ if(selected>=0||pot>=0){clearSelection();updateSelection();return}
  if(home)return
  if(s.phase==='result'){home=true;render();return}
  pause()
@@ -506,11 +550,11 @@ function atlas(){
  }).join('')).join('')
  const nodes=s.map.map(n=>{
   const current=n===cur,live=next.includes(n),done=track.includes(n)
-  return btn(live?'node:'+n.id:'nodeInfo:'+n.id,(n.type==='boss'?enemyArt(bossFor(s)):nodeArt(n.type))+(done?I('check'):''),
-   `node ${n.type} ${live?'live':current?'current':done?'visited':n.y<=s.floor?'missed':''}`,`aria-label="${names[n.type]} · этаж ${n.y}" style="top:${mapY(n)}px;left:${mapX(n)/3.72}%"`)
+  return btn(live?'node:'+n.id:'nodeInfo:'+n.id,(n.type==='boss'?enemyArt(bossFor(s)):nodeArt(n.type))+(done?I('check'):n.hazard?'<span class="hazard-mark">!</span>':''),
+   `node ${n.type}${n.hazard?' hazard':''} ${live?'live':current?'current':done?'visited':n.y<=s.floor?'missed':''}`,`aria-label="${n.hazard?'Засада':names[n.type]} · этаж ${n.y}" style="top:${mapY(n)}px;left:${mapX(n)/3.72}%"`)
  }).join('')
  return `<section class="atlas"><div class="maphead">
- <div><small>${s.mode==='daily'?'Забег дня · ':''}Акт ${s.act} из 3${s.ascension?' · Возвышение '+rank[s.ascension]:''}</small><h2>${acts[s.act]}</h2></div>
+ <div><small>${s.mode==='daily'?'Забег дня · ':''}Акт ${s.act} из 3${s.ascension?' · Возвышение '+rank[s.ascension]:''}</small><h2>${biomeFor(s).name}</h2></div>
  ${ib('guide','map','Легенда карты')}</div>
  ${btn('bossPanel',enemyArt(bossFor(s))+I('crown')+ENEMIES[bossFor(s)].name+I('right'),'summit-btn')}
  <div class="scroll route"><div class="trail">
@@ -548,9 +592,9 @@ function card(c,mode='mini',live=false,v=cardInfo(c,live?s:undefined,live?enemyF
  <div class="card-kind">${typeMark(v.type)}${mode==='full'?'<span class="kind-rarity" aria-label="Редкость '+rarity[v.rarity].toLowerCase()+'">'+rarity[v.rarity]+'</span>':''}</div>
  <div class="card-desc">${cardText(v,mode==='inhand')}</div></div>`
 }
-function listing(c,cmd,detail='',extra='',live=false,badge=''){
+function listing(c,cmd,detail='',extra='',live=false,badge='',trade=''){
  const v=cardInfo(c,live?s:undefined,live?enemyFocus:null)
- return btn(cmd,`<div class="thumbnail">${cardArt(c.id)}${jewel(v)}<i class="${costStyle(v)}">${v.cost}</i></div><div class="grow"><b>${v.name}${v.gold?' ★':''}</b><span class="list-meta">${typeMark(v.type)}${badge}</span><small>${detail||cardText(v)}</small></div>${extra}${foil(v)}`,`listcard ${v.rarity} ${v.type==='status'?'burnt-status':v.type} ${v.gold?'upgraded':''}`)
+ return btn(cmd,`<div class="thumbnail">${cardArt(c.id)}${jewel(v)}<i class="${costStyle(v)}">${v.cost}</i></div><div class="grow"><b>${v.name}${v.gold?' ★':''}</b><span class="list-meta">${typeMark(v.type)}${badge}</span><small>${detail||cardText(v)}</small>${trade?'<strong class="trade-quote">'+esc(tradeCaption(trade))+'</strong>':''}</div>${extra}${foil(v)}`,`listcard ${v.rarity} ${v.type==='status'?'burnt-status':v.type} ${v.gold?'upgraded':''}`)
 }
 function intentButton(i,plan,crowded,trio){
  // На третьей колонке для составного приёма остаются оба значка и числа.
@@ -619,6 +663,7 @@ let enemyFocus=null
 function focusNumbers(index){
  if(index===enemyFocus||busy||!s?.battle||home||!$('.battle'))return
  enemyFocus=index
+ // Оставляем прогноз у всех доступных целей. Привязка только к одной нужна при броске карты.
  if(!drag&&selected>=0&&s.battle.hand[selected]?.id==='lastChorus')showForecast(selected,pot,index)
  for(const el of root.querySelectorAll('[data-hand]')){
   const i=+el.dataset.hand,{info:v,combo}=handState(s,i,index)
@@ -654,7 +699,7 @@ function viewSpirit(i){
  const b=s.battle,d=b.pack[i]
  if(!d)return
  if(selected>=0&&needsSpirit(CARDS[b.hand[selected].id])){
-   spiritFocus=i;buzz();render();return
+   spiritFocus=i;buzz();updateSelection();return
  }
  const tags=['pack','rattle',...(d.fused?['twinSpirit']:[]),...(d.reborn?['reborn']:[]),...(leaps(d)?['leaps']:[]),'rattleEcho']
  layer(spirits[d.kind].name+(d.gold?' ★':''),'<div class="spirit-card">'+spiritArt(d)+
@@ -681,6 +726,64 @@ function fleetBook(b){
  const crew='<p><b>'+watch+'</b>. После атаки в конце хода команда за 2 Дублона даст '+s.act*4+' Блока и взорвёт ещё '+(s.act+1)+(s.act<4?' бочки':' бочек')+'. Если вы уже потратили Дублоны с Компасом, команда снарядится бесплатно.</p>'
  return '<div class="salvo-dial">'+I('gold')+' Дублоны · '+b.doubloons+'<div>'+[0,1,2,3].map(i=>'<b class="'+(i<n?'charged':'')+'"></b>').join('')+'</div>До залпа осталось потратить '+(4-n)+'</div>'+crew+'<p>Каждые 4 потраченных Дублона наносят '+(7+(b.status.salvo||0))+' урона всем врагам. Залпов за бой — '+b.salvos+'. Бочек на палубе — '+b.kegs+'.</p><p>Получено Дублонов — '+b.earnedDoubloons+'. После победы каждые три принесут монету, до 12 за бой.</p>'+chips(['doubloons','salvo','smuggling','kegs'])
 }
+function handLayout(count){
+ // Приподнятая карта занимает целую ширину. Соседи сохраняют видимые цену и тип.
+ const expanded=count>=6&&selected>=0&&selected<count-1
+ const focusWidth=22
+ const spread=expanded?(75-focusWidth)/(count-2):count>=5?75/(count-1):Math.min(25,70/Math.max(1,count-1))
+ const offsetAt=i=>expanded?-37.5+i*spread+(i>selected?focusWidth-spread:0):(i-(count-1)/2)*spread
+ return {spread,offsetAt}
+}
+function actionBar(b,chosen,potion){
+ const v=chosen?.info??potion
+ if(!v)return `<div class="hint">${I('up')}<span>${crewHint(b)}</span></div>${ib('hand','cards','Все карты в руке')}`
+ const spirit=v.spirit?(b.pack.length?' → '+spiritNames[b.pack[spiritFocus]?.kind]:' · Нет духов'):''
+ const zoom=chosen?btn('zoom',I('search')+'Осмотр','round card-zoom','aria-label="Осмотреть карту и её свойства" title="Открыть карту и теги"'):''
+ return `<div><strong>${chosen?typeMark(v.type,'action'):''}${esc(v.name)}${v.gold?' ★':''}${spirit}</strong><small class="action-text">${cardText(v)}</small></div>${zoom}${ib('cancel','close','Отменить выбор')}`
+}
+function playButtons(b,chosen,potion){
+ const v=chosen?.info??potion,aim=v?.target,count=b.hand.length
+ return `<div class="mana">${I('energy')}${b.energy}</div>
+ ${v?aim?`<span class="targetprompt${chosen?.reason?' unavailable':''}">${chosen?.reason||'Укажите врага'}</span>`:btn('cast',potion?'Применить':chosen.reason||(cardOptions(s,selected)?'Выбрать':'Сыграть'),'goldBtn',chosen?.reason?'disabled':''):`<span class="dim">${count} / 10 в руке</span>`}
+ ${btn('end','Конец хода','endbtn',endGuard.blocked(b)?'disabled':'')}`
+}
+
+// Переключение выбора не меняет ни колоду, ни состояние противников.
+// Сохраняем исходные кнопки, захват указателя, SVG и ход CSS-анимаций.
+function updateSelection(){
+ const b=s?.battle,hand=root.querySelector('.hand')
+ if(!b||!hand||currentPage()!=='battle')return render()
+ focusNumbers(null)
+ const chosen=selected>=0?handState(s,selected):null,potion=POTIONS[s.potions[pot]]
+ const v=chosen?.info??potion
+ const {spread,offsetAt}=handLayout(b.hand.length)
+ hand.classList.toggle('packed',spread<10)
+ hand.style.setProperty('--peek',spread+'cqw')
+ for(const el of hand.querySelectorAll('[data-hand]')){
+  const i=+el.dataset.hand,offset=offsetAt(i)
+  el.classList.remove('aim-source')
+  el.classList.toggle('chosen',i===selected)
+  el.style.setProperty('--dx',offset+'%')
+  el.style.setProperty('--dy',offset*offset*.009+'px')
+  el.style.setProperty('--rot',offset*.117+'deg')
+ }
+ for(const foe of root.querySelectorAll('.foe')){
+  const valid=canTarget(s,+foe.id.slice(3))
+  foe.classList.toggle('guarded',!!v?.target&&!valid)
+  foe.classList.toggle('aim',!!v?.target&&!chosen?.reason&&valid)
+ }
+ for(const el of root.querySelectorAll('[data-spirit]')){
+  el.classList.toggle('choose',!!v?.spirit)
+  el.classList.toggle('picked',!!v?.spirit&&spiritFocus===+el.dataset.slot)
+ }
+ for(const el of root.querySelectorAll('.potions .bottle'))el.classList.toggle('on',el.dataset.a==='potion:'+pot)
+ if(s.hero==='keeper')root.querySelector('.self .mechanic').lastChild.textContent=chosen?(b.triplets[v.id]||0)+'/3':'Триплет'
+ root.querySelector('.actionbar').innerHTML=actionBar(b,chosen,potion)
+ root.querySelector('.rowplay').innerHTML=playButtons(b,chosen,potion)
+ if(v)showForecast(selected,pot)
+ else clearForecast()
+ updateBack()
+}
 function battle(){
  const cover=protection??=defenseForecast(s)
  const warning=cover.directDamage?btn('defense','−'+cover.directDamage+' ХП мимо Блока'+
@@ -699,18 +802,15 @@ function battle(){
   </section>`
  }).join('')
  const count=b.hand.length
- // Приподнятая карта занимает целую ширину. Соседи сохраняют видимые цену и тип.
- const expanded=count>=6&&selected>=0&&selected<count-1
- const focusWidth=22
- const spread=expanded?(75-focusWidth)/(count-2):count>=5?75/(count-1):Math.min(25,70/Math.max(1,count-1))
+ const {spread,offsetAt}=handLayout(count)
  const hand=b.hand.map((c,i)=>{
-  const offset=expanded?-37.5+i*spread+(i>selected?focusWidth-spread:0):(i-(count-1)/2)*spread
+  const offset=offsetAt(i)
   const {info,className,reason,combo}=cards[i]
   return btn('select:'+i,card(c,'inhand',true,info),className+(selected===i?' chosen':''),`aria-description="${handDescription(info,combo)}" aria-label="${esc(info.name)}${info.triplet?' · Триплет, дважды':''}${reason?' · '+reason:''}" style="--dx:${offset}%;--rot:${offset*.117}deg;--dy:${offset*offset*.009}px;--z:${i+1}" data-hand="${i}"`)
  }).join('')
  const counter=s.hero==='dragon'?drakeGauge(b):s.hero==='pirate'?b.doubloons+' · '+b.spentDoubloons%4+'/4'+(b.kegs?' · '+b.kegs+' боч.':''):b.pack?b.pack.reduce((sum,d)=>sum+huntPower(b,d),0):s.hero==='mech'?((b.drones||[]).length+'/5'):s.hero==='keeper'?(chosen?`${b.triplets[v.id]||0}/3`:'Триплет'):`${b.chain%3}/3`
  return `<section class="battle${b.pack?' with-pack':''}${cover.defended?' defended':''}">
- <div class="turnhead">${btn('log',I('clock')+'Ход '+b.turn,'turnlog','aria-label="Журнал боя, ход '+b.turn+'"')}<span>${b.empowered?'Усиленная элита':names[s.history.at(-1)?.type]||'Бой'} · ${s.act}.${s.floor}</span>${btn('dictionary',I('book')+'Словарь','dictionary-btn')}${ib('help','help','Правила боя')}</div>
+ <div class="turnhead">${btn('log',I('clock')+'Ход '+b.turn,'turnlog','aria-label="Журнал боя, ход '+b.turn+'"')}<span>${b.hazard?'Засада':b.empowered?'Усиленная элита':names[s.history.at(-1)?.type]||'Бой'} · ${s.act}.${s.floor}</span>${btn('dictionary',I('book')+'Словарь','dictionary-btn')}${ib('help','help','Правила боя')}</div>
  <div class="enemyrow many${living}">${foes}</div>
  ${spiritRow(b,v?.spirit)}
  <div class="player">
@@ -718,13 +818,8 @@ function battle(){
  <div class="self"><b>${HEROES[s.hero].name}</b>${life({...s,block:b.block},cover)}
  <div class="statuses">${btn('mechanic',I(s.hero==='dragon'?(b.form==='fire'?'fire':'shield'):s.hero==='pirate'?'gold':b.pack?'sword':s.hero==='keeper'?'star':s.hero==='chrono'?'lightning':s.hero==='mech'?'settings':'poison')+counter,'status mechanic'+(s.hero==='dragon'?' drake-meter':''),'aria-label="Памятка героя · '+guideLabels[s.hero]+' · '+counter+'"')}${statuses(b.status)}</div>${warning}</div>
  </div>
- <div class="actionbar">
- ${v?`<div><strong>${chosen?typeMark(v.type,'action'):''}${esc(v.name)}${v.gold?' ★':''}${v.spirit?(b.pack.length?' → '+spiritNames[b.pack[spiritFocus]?.kind]:' · Нет духов'):''}</strong><small class="action-text">${cardText(v)}</small></div>${chosen?btn('zoom',I('search')+'Осмотр','round card-zoom','aria-label="Осмотреть карту и её свойства" title="Открыть карту и теги"'):''}${ib('cancel','close','Отменить выбор')}`:`<div class="hint">${I('up')}<span>${crewHint(b)}</span></div>${ib('hand','cards','Все карты в руке')}`}
- </div>
- <div class="rowplay">
- <div class="mana">${I('energy')}${b.energy}</div>
- ${v?aim?`<span class="targetprompt${chosen?.reason?' unavailable':''}">${chosen?.reason||'Укажите врага'}</span>`:btn('cast',potion?'Применить':chosen.reason||(cardOptions(s,selected)?'Выбрать':'Сыграть'),'goldBtn',chosen?.reason?'disabled':''):`<span class="dim">${count} / 10 в руке</span>`}
- ${btn('end','Конец хода','endbtn',endGuard.blocked(b)?'disabled':'')}</div>
+ <div class="actionbar">${actionBar(b,chosen,potion)}</div>
+ <div class="rowplay">${playButtons(b,chosen,potion)}</div>
  <div class="hand ${count>=5?'fan':''}${count>=6?' dense':''}${spread<10?' packed':''}" style="--peek:${spread}cqw">${hand||'<p class="dim">Рука пуста</p>'}</div>
  <div class="piles">
  ${btn('pile:draw',`${backArt(look(account.profile,'back'))} Добор ${b.draw.length}`)}
@@ -804,7 +899,7 @@ function shop(){
  const marked=m.items.findIndex(g=>!g.sold&&(held?g.id===held.id&&g.type===held.type:g.reserved))
  const notice=marked<0?'':btn('locate:'+marked,I('ice')+'<span>'+(held?'До следующей Лавки':'С прошлой Лавки')+' · '+esc(goods(m.items[marked]).name)+'</span>'+I('search'),'market-mark')
  return `<div class="scroll view shop">
- ${counterScene(s,{title:'Лавка Леди HSRegina',pose:shopPose,phrase:phrase||'Подкрутку заказывали?'})}
+ ${counterScene(s,{title:'Лавка Леди HSRegina',pose:shopPose,phrase:phrase||biomeAside(s,'shop')||'Подкрутку заказывали?'})}
  ${!s.shards.includes('shop')?btn('shard',line(icon('relic'),'Осколок лавки','Часть Печати Таверны')+stat('gold',shardPrice(s),'yellow'),'service glass wide shardshop',canShard(s)?'':'disabled'):''}
  ${btn('remove',line(icon('trash'),'Убрать карту',rm==null?'Услуга оказана':'Один раз за визит')+(rm==null?I('check'):stat('gold',rm,'yellow')),'service glass wide',rm==null||s.gold<rm||s.deck.length<=1?'disabled':'')}
  ${m.items.map((g,i)=>`${m.items[i-1]?.type!==g.type?banner({card:goldenWindow(s)?'Карты · первая покупка ★':'Карты',relic:'Реликвии',potion:'Зелья'}[g.type])+(g.type==='potion'?fullBelt(s):''):''}
@@ -814,7 +909,7 @@ function shop(){
 function rest(){
  const amount=restAmount(s),[question,answer]=fireside(s.hero,s.act,s.floor,s)
  return `<div class="scroll view encounter campfire"><div class="sceneicon">${nodeArt('rest')}</div>${banner('Беседы у огня')}<h2>Привал в Таверне</h2>
- <div class="camp-lines"><div><span>${mascotArt(s.act===3?'sad':'love','face')}</span><p><b>Леди HSRegina</b>${esc(question)}</p></div>
+ <div class="camp-lines"><div><span>${mascotArt(s.act===3?'sad':'love','face')}</span><p><b>Леди HSRegina</b>${esc([biomeAside(s,'rest'),question].filter(Boolean).join(' '))}</p></div>
  <div><p><b>${HEROES[s.hero].name}</b>${esc(answer)}</p><span>${heroArt(s.hero)}</span></div></div>
  ${btn('rest',line(icon('hp'),'Отдохнуть',s.hp===s.maxHp?'Здоровье уже на максимуме':`Вернуть ${Math.min(amount,s.maxHp-s.hp)} здоровья · ${(s.relics.includes('pillow')?45:30)-(rule(s,'camp')?10:0)}% от максимума`),'glass option wide',s.hp===s.maxHp&&s.deck.some(c=>!c.gold)?'disabled':'')}
  ${btn('forge',line(icon('star'),'Выковать золотую карту','Улучшить одну карту до конца забега.'),'glass option wide',s.deck.some(c=>!c.gold)?'':'disabled')}
@@ -823,12 +918,12 @@ function rest(){
 }
 function eventCodex(id){
  const e=EVENTS[id]
- return btn('eventLore:'+id,line(eventArt(id),e.name,'Акт '+e.act+(e.rare?' · Редкая встреча':'')+' · '+e.lore)+I('right'),'service wide codex-event')
+ return btn('eventLore:'+id,line(eventArt(id),e.name,(e.biome?BIOMES[e.biome].name:'Акт '+e.act)+(e.rare?' · Редкая встреча':'')+' · '+e.lore)+I('right'),'service wide codex-event')
 }
 function eventLore(id){
  const e=EVENTS[id]
  if(!e||!tale.events?.includes(id))return
- layer(e.name,`<div class="event-scene">${eventSceneArt(id)}</div>${banner('Акт '+e.act+(e.rare?' · Редкая встреча':''))}
+ layer(e.name,`<div class="event-scene">${eventSceneArt(id)}</div>${banner((e.biome?BIOMES[e.biome].name:'Акт '+e.act)+(e.rare?' · Редкая встреча':''))}
  <p>${esc(e.lore)}</p><p>${esc(e.desc)}</p>
  ${e.options.filter(o=>o.effect).map(o=>line(o.hero?heroArt(o.hero):icon('book'),esc(o.label),esc(o.hero?HEROES[o.hero].name+' · '+o.desc:o.desc))).join('')}`)
 }
@@ -858,7 +953,7 @@ function eventPicker(i,encoded){
    banner(count===1?'Выберите карту':'Карта '+(selected.length+1)+' из '+count)+
    list.map(index=>{
      const picks=[...selected,index],offer=quote(picks)
-     return listing(s.deck[index],step(picks),'',I('plus'),false,offer?'<strong class="trade-quote">'+esc(offer)+'</strong>':'')
+     return listing(s.deck[index],step(picks),'',I('plus'),false,'',offer)
     }).join(''))
   return
  }
@@ -876,7 +971,7 @@ function eventPicker(i,encoded){
  const action={copy:'Копировать',goldcopy:'Создать копию ★',convert:'Преобразовать',cull:'Отдать',cleanbad:'Очистить',cleanse:'Сжечь',temper:'Улучшить',upgrade:'Улучшить ★',drink:'Обменять',specialize:'Преобразовать'}[kind]
  layer(opt.label,desc+payment+selected.map(index=>listing(s.deck[index],'look:deck:'+index)).join('')+
   (build?banner('Направление · '+builds[build]):'')+
-  (result?'<p class="trade-quote final" aria-live="polite">'+esc(result)+'</p>':'')+
+  (result?'<p class="trade-quote final" aria-live="polite">'+esc(tradeCaption(result))+'</p>':'')+
   btn('eventApply:'+i+':'+encoded,result?'Подтвердить':action,'goldBtn')+btn('back','Изменить выбор','quiet wide'))
 }
 function eventPreviews(o){
@@ -938,8 +1033,8 @@ function inspectDrop(index){
 }
 function eventRoom(){
  const {id,outcome,loot=[]}=s.event,e=EVENTS[id]
- const head=`<header class="event-head act-${e.act}${e.rare?' rare-meeting':''}">
- <div class="event-caption"><small>${e.rare?'Редкая встреча':'Событие'} · Акт ${e.act}</small>
+ const head=`<header class="event-head act-${s.act}${e.rare?' rare-meeting':''}">
+ <div class="event-caption"><small>${e.rare?'Редкая встреча':'Событие'} · Акт ${s.act}</small>
  <h2>${esc(e.name)}</h2></div>
  <div class="event-scene">${eventSceneArt(id)}</div></header>`
  if(outcome!==null){
@@ -947,7 +1042,7 @@ function eventRoom(){
   return `<div class="scroll view encounter comic-event resolved">${head}<div class="outcome" role="status">${esc(outcome)}</div>${loot.some(x=>x.type==='potion'&&x.change!=='removed')?fullBelt(s):''}${drops}</div>
    <div class="sticky">${btn('continue','Продолжить'+I('right'),'goldBtn')}</div>`
  }
- return `<div class="scroll view encounter comic-event">${head}<p>${esc(e.desc)}</p>${fullBelt(s)}
+ return `<div class="scroll view encounter comic-event">${head}<p>${esc(e.desc)}</p>${e.biome&&e.aside?'<p class="lady-aside"><b>Леди HSRegina</b> · '+esc(e.aside)+'</p>':''}${fullBelt(s)}
  ${e.options.map((o,i)=>({o,i})).sort((a,b)=>Number(!!b.o.hero)-Number(!!a.o.hero))
    .map(({o,i})=>eventOption(o,i)).join('')}</div>`
 }
@@ -1004,10 +1099,13 @@ function render(prepared){
  const scroll=shopView?.scrollTop||0
  const oldBar=shopView?.querySelector('.comic-counter')?.offsetHeight||0
  const offset=!changed?$('.relics')?.scrollLeft:0
- updateTheme(page)
+ const route=themeRoute(page)
+ updateTheme(page,route)
+ if(route?.act)document.documentElement.dataset.biome=biomeId(route)
+ else delete document.documentElement.dataset.biome
  stage.dataset.page=page
  root.innerHTML=prepared??pageMarkup(page)
- ambient(page,s)
+ ambient(page,route)
  if(page==='battle'&&changed)deal(s)
  if(page==='battle'&&(selected>=0||pot>=0))showForecast(selected,pot)
  previous=page
@@ -1156,7 +1254,7 @@ function stack(name='deck',op='look'){
   (name==='draw'?'<p>Карты показаны без учёта порядка добора.</p>':'')+(options.map(({c,i})=>listing(c,op+':'+name+':'+i,op==='smith'?'★ '+cardInfo({...c,gold:true}).desc:'','',name==='hand')).join('')||'<p>Здесь пока пусто.</p>'))
 }
 function pause(){
- layer('Меню похода',`<div class="resumeLine">${line(heroArt(s.hero),HEROES[s.hero].name,`Акт ${s.act} · Этаж ${s.totalFloor} · ${score(s)} очков`)}</div>
+ layer('Меню похода',`<div class="resumeLine">${line(heroArt(s.hero),HEROES[s.hero].name,`Акт ${s.act} · ${biomeFor(s).name}<br>Этаж ${s.totalFloor} · ${score(s)} очков`)}</div>
  ${btn('back','Вернуться в игру','goldBtn')}${vibrationSwitch()}${s.ascension?btn('inRunLevels',I('fire')+'Возвышение '+rank[s.ascension],'quiet wide'):''}${s.rules?.length?btn('rules',I('daily')+'Правила дня','quiet wide'):''}${btn('help','Как играть','purpleBtn')}${btn('relics',I('collection')+relicTitle(),'quiet wide pause-relics')}${btn('codex','Кодекс Таверны','quiet wide')}${feedbackButton()}${btn('home','Сохранить и выйти в Таверну','quiet wide')}${btn('giveup','Завершить забег','quiet health wide')}<small id="sync">${dirty()}</small>`)
 }
 const guideLabels={keeper:'Золотые Триплеты',chrono:'Цепной разряд',alchemist:'Кровавые самоцветы',mech:'Дроны и Магнетизм',pack:'Стая духов',pirate:'Дублоны и бортовые пушки',dragon:'Облики и Дыхание Дракона'}
@@ -1339,7 +1437,7 @@ function journal(){
  const rows=items.map((t,i)=>{
   const badge=t.win?I(t.crown?'crown':'trophy')+(t.crown?'Истинный финал':'Победа'):'Этаж '+t.floor
   return btn('loadout:'+i,heroArt(t.hero)+`<div class="grow">
-   <small>${journalDate(t)}</small><b>${HEROES[t.hero].name}</b>
+   <small>${journalDate(t)}${t.act?' · '+biomeFor(t).name:''}</small><b>${HEROES[t.hero].name}</b>
    <span class="journal-meta">${badge}${t.ascension?' · '+recordRank(t):''}</span></div>
    <div class="journal-score">${t.score}<small>${form(t.score,'очко','очка','очков')}</small>
    ${t.streak>=2?'<span class="journal-flame" aria-label="Серия побед '+t.streak+'">'+I('fire')+t.streak+'</span>':''}</div>${I('right')}`,'journal-row wide'+(t.win?' won':''))
@@ -1350,7 +1448,7 @@ function journal(){
 }
 function recordRow(t,i,local){
  const flags=(t.crown?'<span class="crown">'+I('crown')+'</span> ':'')+(t.peak?'<span class="peak">🔥 XV</span> ':'')
- const caption=(!local&&!t.verified?'Без проверки · ':'')+(t.win?'Победа':'Этаж '+t.floor)+(t.ascension?' · '+recordRank(t):'')
+ const caption=(t.win?'Победа':'Этаж '+t.floor)+(t.ascension?' · '+recordRank(t):'')
  return btn('loadout:'+i,'<b>'+(i+1)+'</b>'+heroArt(t.hero)+'<div class="grow">'+flags+esc(recordName(t,local,account.profile.name))+recordTitle(t)+'<small>'+caption+'</small></div><b class="yellow">'+t.score+'</b>'+I('right'),'ranking wide'+(t.me?' me':''))
 }
 function showLoadout(i){
@@ -1359,7 +1457,7 @@ function showLoadout(i){
  const data=readLoadout(t.loadout,t.hero)
  const title=t.crown?'<span class="crown" aria-label="Истинный финал">'+I('crown')+'</span> ':''
  const archive=source.journal
- const lead=archive?journalDate(t):'Место '+(i+1)+' · '+(t.win?'Победа':'Этаж '+t.floor)
+ const lead=archive?journalDate(t)+(t.act?' · '+biomeFor(t).name:''):'Место '+(i+1)+' · '+(t.win?'Победа':'Этаж '+t.floor)
  const stats=`<div class="record-summary glass">${heroArt(t.hero)}
   <div class="grow"><small>${lead}</small>
   <h3>${title}${esc(recordName(t,source.local,account.profile.name))}</h3>${recordTitle(t)}<span>${HEROES[t.hero].name}</span></div></div>
@@ -1410,7 +1508,7 @@ async function begin(mode){
 function selectCard(i){
  if(!s.battle.hand[i])return
  if(i===selected&&canPlay(s,i)&&!cardInfo(s.battle.hand[i],s).target){cast();return}
- selected=i;pot=-1;spiritFocus=0;buzz();render()
+ selected=i;pot=-1;spiritFocus=0;buzz();updateSelection()
 }
 function cast(target,choice){
  if(selected>=0&&needsSpirit(CARDS[s.battle.hand[selected].id])&&!s.battle.pack?.length)return toast('Сначала призовите духа')
@@ -1418,10 +1516,10 @@ function cast(target,choice){
  if(selected>=0&&['signetMark','fuelBolt'].includes(s.battle.hand[selected].id)&&!cardOptions(s,selected).items.length)return toast('В руке нет подходящей карты')
  if(selected>=0&&!canPlay(s,selected))return toast(handState(s,selected).reason)
  const v=pot>=0?POTIONS[s.potions[pot]]:cardInfo(s.battle.hand[selected],s)
- if(v.target&&target!=null&&!canTarget(s,target)){render();return toast('Провокация! Сначала одолейте защитника')}
+ if(v.target&&target!=null&&!canTarget(s,target)){updateSelection();return toast('Провокация! Сначала одолейте защитника')}
  if(v.target&&target==null){
   const enemies=targetIndices(s)
-  if(enemies.length>1){render();return toast('Укажите врага')}
+  if(enemies.length>1){updateSelection();return toast('Укажите врага')}
   target=enemies[0]
  }
  const options=selected>=0&&choice===undefined?cardOptions(s,selected):null
@@ -1449,7 +1547,7 @@ function showLevels(){
 function secondBoss(){
  const n=s.map[0],id=n.bossId
  return `<div class="scroll view second-duel">${banner('Возвышение XV · Второй бой')}
- <div class="boss-portrait">${enemyArt(id)}</div><h2>${ENEMIES[id].name}</h2><p>Первый страж повержен. Прежде чем забрать Корону, одолейте ещё одного босса Цитадели. Здоровье и зелья остались с прошлого боя.</p>
+ <div class="boss-portrait">${enemyArt(id)}</div><h2>${ENEMIES[id].name}</h2><p>Первый страж повержен. Прежде чем забрать Корону, одолейте ещё одного босса в локации «${biomeFor(s).name}». Здоровье и зелья остались с прошлого боя.</p>
  ${btn('node:'+n.id,I('sword')+'Второй поединок','goldBtn')}</div>`
 }
 async function handle(command,source){
@@ -1473,6 +1571,7 @@ async function handle(command,source){
  case 'gift':buzz('success');return runAction({type:a,index:i})
  case 'accessory':return runAction({type:a,index:i})
  case 'sound':return soundMenu()
+ case 'patchNotes':dismissMix();return showPatchNotes()
  case 'mute':toggleSound();refreshMix();return
  case 'mixclose':return dismissMix()
  case 'haptics':{
@@ -1492,7 +1591,7 @@ async function handle(command,source){
  case 'dictionary':return dictionary()
  case 'explain':return explain(k,source)
  case 'back':return back()
- case 'home':closeAll();home=true;clearSelection();render();return
+ case 'home':closeAll();home=true;clearSelection();return render()
  case 'resume':home=false;hero=s.hero;render();return
  case 'prev':case 'next':case 'hero':
   hero=a==='hero'?k:heroes[(heroes.indexOf(hero)+(a==='next'?1:heroes.length-1))%heroes.length];buzz();render();return
@@ -1598,12 +1697,12 @@ async function handle(command,source){
   $('.sheet-body').scrollTop=sheet.top;return
  }
  case 'recast':case 'unearth':return runAction({type:'potion',index:i,choice:a==='unearth'?+j:j.split(',').map(Number)})
- case 'use':spiritFocus=0;if(apothecary(i))return;closeAll();selected=-1;pot=i;if(POTIONS[s.potions[i]].target||previewBrews.has(s.potions[i]))return render();return cast()
+ case 'use':spiritFocus=0;if(apothecary(i))return;closeAll();selected=-1;pot=i;if(POTIONS[s.potions[i]].target||previewBrews.has(s.potions[i]))return updateSelection();return cast()
  case 'focus':return focusPath(true)
- case 'guide':return layer('Узлы Шпиля',Object.entries(names).map(([id,name])=>line(nodeArt(id),name,({fight:'Награда за победу и выбор карты.',elite:'Опасный противник. Реликвия гарантирована.',event:'Риск, выбор и неожиданные находки.',rest:'Лечение или золотая карта.',shop:'Карты, реликвии, зелья и удаление карт.',boss:'Две фазы боя. Открывает следующий акт.'})[id])).join(''))
+ case 'guide':return layer('Узлы Шпиля',(s.ascension>=7&&s.layout>=6?line(nodeArt('fight'),'! Засада','Бой с двумя или тремя врагами. За победу ещё 8 монет.'):'')+Object.entries(names).map(([id,name])=>line(nodeArt(id),name,({fight:'Награда за победу и выбор карты.',elite:'Опасный противник. Реликвия гарантирована.',event:'Риск, выбор и неожиданные находки.',rest:'Лечение или золотая карта.',shop:'Карты, реликвии, зелья и удаление карт.',boss:'Две фазы боя. Открывает следующий акт.'})[id])).join(''))
  case 'nodeInfo':{
   const n=s.map.find(v=>v.id===k)
-  return toast(`${names[n.type]} · Этаж ${n.y}${s.path.includes(k)?' · Пройдено':' · Выберите сияющий узел'}`)
+  return toast(`${n.hazard?'Засада · 2–3 врага · +8 монет':names[n.type]} · Этаж ${n.y}${s.path.includes(k)?' · Пройдено':' · Выберите сияющий узел'}`)
  }
  case 'node':return faceNode(k)
  case 'regular':case 'elite':return runAction({type:'node',id:k,empowered:a==='elite'})
@@ -1611,6 +1710,7 @@ async function handle(command,source){
  case 'seal':return seal()
  case 'codex':codexTab='chapters';codexHero=hero;return codex()
  case 'school':codexHero=k;layers.pop();return codex()
+ case 'biome':return biomePage(k)
  case 'codextab':codexTab=k;layers.pop();return codex()
  case 'autoskip':tale.auto=!tale.auto;persist();layers.pop();return codex()
  case 'replay':{
@@ -1628,7 +1728,7 @@ async function handle(command,source){
   return
  }
  case 'select':return selectCard(i)
- case 'cancel':clearSelection();return render()
+ case 'cancel':clearSelection();return updateSelection()
  case 'zoom':return inspect(s.battle.hand[selected],'',true)
  case 'chooseCard':return cast(j?Number(j):undefined,i)
  case 'cast':return cast()
@@ -1786,19 +1886,19 @@ function release(e){
   selected=d.i;pot=-1
   if(d.beast){
    const slot=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-spirit]')
-   if(!slot){spiritFocus=0;render();toast(s.battle.pack.length?'Выберите духа и нажмите «Сыграть»':'Сначала призовите духа');return}
+   if(!slot){spiritFocus=0;updateSelection();toast(s.battle.pack.length?'Выберите духа и нажмите «Сыграть»':'Сначала призовите духа');return}
    spiritFocus=+slot.dataset.slot
   }
-  if(!canPlay(s,selected)){render();toast(d.reason);return}
+  if(!canPlay(s,selected)){updateSelection();toast(d.reason);return}
   const job=cast(target?+target.id.slice(3):undefined)
   job?.catch(recover)
- }else render()
+ }else updateSelection()
 }
 window.addEventListener('blur',()=>{
  cancelStoreHold()
  if(!drag){focusNumbers(null);return}
  const {timer,moved}=drag;drag=null;clearTimeout(timer);clearAim()
- if(moved)render()
+ if(moved)updateSelection()
 })
 document.addEventListener('pointerup',release)
 document.addEventListener('pointercancel',release)
@@ -1836,7 +1936,10 @@ async function init(){
   tale=account.story??=storyState()
   migrateStory(tale)
   tale.choices??={}
-  if(!tale.seen.includes('prologue')){invite(tale,'prologue',hero);persist(true)}
+  const firstVisit=!tale.seen.includes('prologue')
+  const isNewPlayer=firstVisit&&account.profile.runs===0&&!account.run
+  if(isNewPlayer)account.profile=markPatchSeen(account.profile)
+  if(firstVisit){invite(tale,'prologue',hero);persist(true)}
   if(s){s.shards??=[];s.trueEnding??=false}
   home=!s||(s.phase==='result'&&!tale.current)
   const frame=pageMarkup(currentPage())
@@ -1846,6 +1949,7 @@ async function init(){
    await new Promise(guestBook)
   }
   if(!previous)render(frame)
+  if(!$('.coach')&&shouldShowPatchNote(account,{isNewPlayer,hasStory:!!tale.current}))showPatchNotes()
  }catch(err){
   root.innerHTML=`<div class="loading"><h2>Шпиль Таверны</h2><p>${esc(err.status?err.message:'Не удалось загрузить профиль. Проверьте соединение и работу сервера.')}</p>${btn('reload','Повторить','purpleBtn')}</div>`
   if(!err.status)console.error(err)

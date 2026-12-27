@@ -1,6 +1,7 @@
 import {readFileSync,writeFileSync} from 'node:fs'
 import {dirname,relative,resolve,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {BIOMES} from '../docs/js/biomes.mjs'
 import {HEROES,CARDS,ENEMIES,builds} from '../docs/js/content.mjs'
 import {heroBuilds,cardBranches} from '../docs/js/synergy.mjs'
 import {rules} from '../docs/js/season.mjs'
@@ -44,7 +45,8 @@ const total=results(groups.map(g=>g.total))
 const base=id=>groups.map(g=>g.heroes[id])
 const keys=ids.flatMap(id=>heroBuilds[id])
 const branchBase=key=>results(groups.map(g=>g.branches[key]))
-const v531=data.version==='5.3.1'
+const v54=data.version==='5.4'
+const v531=data.version==='5.3.1'||v54
 const v53=data.version==='5.3'||v531
 if(v53||['5.0','5.2'].includes(data.version)){
  if(ids.length!==7||new Set(keys).size!==35||keys.length!==coverage.builds||ids.some(id=>heroBuilds[id].length!==5))throw Error('Проверьте состав веток в каталоге и отчёте')
@@ -136,10 +138,10 @@ function alchemistComparison(audit){
   ['rubyAlembic','acidBatch','Урон всем','11 / 17'],
   ['royalWater','poisonAll','Яд всем','6 / 9']
  ]
- table(['Карта','Эффект','v5.3','v5.3.1'],adjustments.map(([id,key,what,was])=>[CARDS[id].name,what,was,op(id,key).join(' / ')]))
+ table(['Карта','Эффект','v5.3','v'+data.version],adjustments.map(([id,key,what,was])=>[CARDS[id].name,what,was,op(id,key).join(' / ')]))
  paragraph('Обычная «Ядовитая игла» теперь стоит 1 энергию вместо 2. Стоимость золотой версии и прибавки к урону за Яд, Шипы и Микстуры сохранились.')
  paragraph('Для обеих версий в каждой ячейке указаны место среди пяти веток и доля побед. При равной доле ветки делят место. Разрыв между первой и последней рассчитан по неокруглённым значениям. Сравнение учитывает все правки патча, включая выдачу карт и настройку боёв.')
- table(['Ветка','0 · v5.3','0 · v5.3.1','XV · v5.3','XV · v5.3.1'],[
+ table(['Ветка','0 · v5.3','0 · v'+data.version,'XV · v5.3','XV · v'+data.version],[
   ...names.map(k=>[builds[k],...columns.map(col=>place(col,k)+' · '+rate(col[k]))]),
   ['**Разрыв, п. п.**',...columns.map(spread)]
  ])
@@ -274,6 +276,27 @@ table(['Герой','Победы в серии 1','Победы в серии 2
  const g=base(id),t=results(g)
  return [HEROES[id].name,...g.map(wins),rate(t),ratio(sum(g,'floor'),t.runs)]
 }))
+if(v54){
+ paragraph('## Семь биомов в актах I–III')
+ paragraph('На ступени 0 каждый поход начинается в одном из семи биомов и может посетить ещё два без повторов. В ячейке указаны **победы над боссом / входы в акт**, затем доля прошедших этот акт. Знаменатель учитывает только добравшихся до локации. Колода и остаток здоровья зависят и от предыдущих актов.')
+ const stats=(id,i)=>{
+  const rows=groups.map(g=>g.biomes[i][id])
+  const counts=Object.fromEntries(['entered','cleared','wins','bossLoss'].map(k=>[k,sum(rows,k)]))
+  if(!counts.entered||counts.cleared>counts.entered||counts.wins>counts.cleared)throw Error('Проверьте статистику '+id+' · '+i)
+  return counts
+ }
+ const biomes=Object.entries(BIOMES).map(([id,b])=>[b.name,...[0,1,2].map(i=>stats(id,i))])
+ const labels=['Биом','I','II','III']
+ table(labels,biomes.map(([name,...acts])=>[name,...acts.map(r=>number(r.cleared)+' / '+number(r.entered)+' · '+percent(r.cleared,r.entered))]))
+ for(let i=1;i<=3;i++){
+  const previous=i===1?total.runs:sum(biomes.map(row=>row[i-1]),'cleared')
+  if(previous!==sum(biomes.map(row=>row[i]),'entered'))throw Error('Не сходятся входы в акт '+i)
+ }
+ if(sum(biomes.map(row=>row[3]),'cleared')!==total.wins)throw Error('Не сходятся победы III акта')
+ paragraph('Далее в каждой ячейке две доли от числа вошедших в биом. Первая показывает, сколько игроков **выиграли весь поход**, вторая — сколько **погибли на боссе именно этого акта**. При сравнении локаций учитывайте размер выборки и разное число героев, переживших предыдущий акт.')
+ table(labels,biomes.map(([name,...acts])=>[name,...acts.map(r=>percent(r.wins,r.entered)+' / '+percent(r.bossLoss,r.entered))]))
+ paragraph('У каждого врага есть родной акт. Для остальных актов отдельно масштабируются здоровье, сила ударов и поддержка. В родном акте все три коэффициента равны единице. Ротация использует отдельный поток сида. Старые сохранения продолжают классический маршрут.')
+}
 paragraph('### Как устроена проверка')
 paragraph('В основной проверке бот провёл '+number(sum(all,'runs'))+' походов, сделал '+number(sum(all,'actions'))+' действий и выиграл '+number(sum(all,'fights'))+' боёв. В обычных сериях и на лестнице доступ к открываемым картам героя включается через один поход. Бот выбирает маршрут по видимым развилкам и разыгрывает карты с учётом намерений противников. Будущий добор ему неизвестен.')
 paragraph('Подбор карт учитывает состав колоды и реликвии. На старте у веток равные веса. По мере развития сборки игра чаще предлагает карты одной или двух ведущих веток. При одинаковом начальном значении генератора для повторения предложений нужны те же решения игрока. Результат бота зависит от его правил выбора и не предсказывает долю побед у живых игроков.')

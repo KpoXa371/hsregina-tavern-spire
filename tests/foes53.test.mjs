@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {act,createRun,makeMap,ENEMIES,HEROES,intent} from '../docs/js/engine.mjs'
-import {bossPools,readyEnemy,updateClock} from '../docs/js/foes.mjs'
+import {CLASSIC} from '../docs/js/biomes.mjs'
+import {readyEnemy,updateClock} from '../docs/js/foes.mjs'
 
 test('Отсчёт до залпа или побега совпадает с реальным ходом на каждом шаге обеих фаз',()=>{
  for(const foe of Object.values(ENEMIES)){
@@ -24,10 +25,11 @@ test('Отсчёт до залпа или побега совпадает с р�
 
 test('Одна серия босса не отнимает всё максимальное здоровье ни у одного героя на 0–XV',()=>{
  for(const hero of Object.keys(HEROES))for(let ascension=0;ascension<=15;ascension++){
-  for(const id of bossPools.flat()){
-   const foe=ENEMIES[id]
+  for(const foe of Object.values(ENEMIES).filter(e=>e.type==='boss')){
+   const id=foe.id
    const s=createRun({runId:'audit',seed:'boss-pressure',date:'2026-12-27',hero,ascension})
    s.act=foe.act
+   s.biomes=CLASSIC.map((id,i)=>i===s.act-1?foe.biome:id)
    makeMap(s)
    const node=s.map.at(-1)
    node.bossId=id

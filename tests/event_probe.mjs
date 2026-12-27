@@ -18,13 +18,14 @@ function samples(){
   let needed=Object.values(EVENTS).filter(e=>e.act===act).length*trials
   for(let n=0;needed&&n<5000;n++){
    const seed='event-probe-v53-'+n
-   const map={seed,act,version:3,ascension:0}
-   makeMap(map)
+   const map=createRun({seed,hero:'keeper',date:'2026-12-27',runId:'probe'})
+   if(act!==1){map.act=act;makeMap(map)}
    const used=new Set()
    for(const node of map.map){
     if(node.type!=='event')continue
     const id=eventAt({...map,floor:node.y})
-    if(sets[id].length>=trials||used.has(id))continue
+    // Измеряем все события в родном акте на реальных маршрутах, включая ротацию.
+    if(EVENTS[id].act!==act||sets[id].length>=trials||used.has(id))continue
     used.add(id)
     sets[id].push({seed,node:node.id})
     needed--
@@ -185,7 +186,8 @@ function attempt(before,index,j){
   const cards=loot.filter(x=>x.type==='card'&&x.change==='added')
   check(cards.every(c=>CARDS[c.id].rarity==='rare'),'Карта за дуэль не редкая')
   const wager=o.effect.includes('duel')
-  check(d.gold>=32-(wager?15:0),'Не выдано двойное золото')
+  const paid=Number(o.effect.match(/\bpay(\d+)/)?.[1]||0)
+  check(d.gold+paid>=32,'Не выдано двойное золото')
   if(wager)check(cards.length===2&&cards[0].id!==cards[1].id,'Не выданы две разные карты за ставку')
   else check(cards.length===1&&CARDS[cards[0].id].hero===s.hero&&loot.some(c=>c.type==='relic'&&c.change==='added'),'Нет классовой карты или реликвии')
   return {d,branch:0}
@@ -288,7 +290,7 @@ export function eventReport(result){
  const out=[
   '## Проверка всех вариантов событий',
   'Чтобы проверить и ответы, которых бот избегал, каждый допустимый выбор выполнялся отдельно через движок игры. В проверку вошли все герои ('+heroes+'), события ('+events+') и ответы ('+options+'). Для каждой допустимой пары «герой и ответ» использовались разные сиды. Число пар — '+pairs+', сидов на пару — '+seeds+'. Всего выполнено '+attempts.toLocaleString('ru-RU')+' выборов.',
-  'События открывались на своих этажах. У каждого героя была стартовая колода с одной картой ★, дополнительно «Скам» и «Пустой ролл», стартовое зелье, 180 монет и на 20 ХП меньше максимума. Это даёт условия для очистки, лечения, сделок и преобразований. У '+risky.length+' вариантов несколько случайных исходов. Пар с непроверенным исходом — '+missing.length+'. Сиды одинаковы для героев, поэтому частоты бросков не являются независимыми.',
+  'Для каждого события подобраны реальные маршруты в его родном акте с учётом ротации биомов. У каждого героя была стартовая колода с одной картой ★, дополнительно «Скам» и «Пустой ролл», стартовое зелье, 180 монет и на 20 ХП меньше максимума. Это даёт условия для очистки, лечения, сделок и преобразований. У '+risky.length+' вариантов несколько случайных исходов. Пар с непроверенным исходом — '+missing.length+'. Сиды одинаковы для героев, поэтому частоты бросков не являются независимыми.',
   'После выбора сверялись изменения ресурсов, качество наград и журнал добычи с фактическим содержимым колоды, пояса и списка реликвий. Отдельно проверялись доступность классовых ответов и запуск испытаний. Выявлено расхождений — '+issues.reduce((n,x)=>n+x.n,0)+'.'
  ]
  if(issues.length)out.push(table(['Вариант','Герой первой пробы','Сид','Расхождение','Число'],issues.map(i=>[name(i),HEROES[i.hero].name,i.seed,i.reason.replaceAll('|','/'),i.n])))

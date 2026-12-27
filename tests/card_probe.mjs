@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {writeFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {act,createRun,makeMap,HEROES,CARDS,pool} from '../docs/js/engine.mjs'
+import {CLASSIC} from '../docs/js/biomes.mjs'
 import {heroBuilds,cardBranches} from '../docs/js/synergy.mjs'
 import {decide} from './simulate_balance.mjs'
 
@@ -18,6 +19,10 @@ const enter=s=>act(s,{type:'node',id:s.probeNode})
 function prepare(hero,{seed,chapter,type}){
  const s=createRun({hero,seed,date:'2026-12-27',runId:'probe',unlocks:[hero]})
  s.potions=[]
+ // Только для парного сравнения с v5.2 фиксируем её 21 встречу.
+ // Сохраняем современную силу врагов и не переносим босса из случайной первой карты.
+ s.biomes=[...CLASSIC]
+ s.map=[]
  s.act=chapter
  makeMap(s)
  const node=s.map.find(v=>v.y===(type==='boss'?15:8))

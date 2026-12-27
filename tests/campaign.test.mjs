@@ -303,7 +303,7 @@ test('Стая · все реплики, развилки, Летопись и �
    assert.equal(script(key,'pack').at(-1).outcomes[saved],text)
   }
  }
- assert.equal(lines.size,86)
+ assert.equal(lines.size,86+8*3)
  assert.deepEqual(Object.keys(spiritLore).sort(),['bear','frog','phoenix','wolf'])
  assert(Object.values(spiritLore).every(text=>text.length>35))
  assert.match(spiritLore.wolf,/Уголёк/)

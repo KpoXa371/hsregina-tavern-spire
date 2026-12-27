@@ -1,0 +1,21 @@
+/* Карта, атлас и сделки. Цвета следуют за палитрой локации. */
+.node.hazard{border-color:#ff8457;background:radial-gradient(ellipse at top,#9b432f,#281928)}
+.node.hazard.live{border-color:#ffe567}
+.hazard-mark{position:absolute;top:-7px;right:-5px;color:#271223;font:1000 17px/19px Inter,sans-serif;background:#ffb15e;border-radius:50%;border:2px solid #3c1324;width:22px;box-shadow:0 1px 0 #ffda84}
+.region-row{display:flex;align-items:center;text-align:left;border-left:3px solid var(--tint,#f6bd78);background:linear-gradient(95deg,#352644,#20192d);padding:11px 9px;gap:6px;border-radius:11px;margin:6px 0}
+.region-row>b,.region-row .grow b{color:var(--tint,#ffcf86)}
+.region-row .grow small,.region-row .grow b{display:block}
+.region-row>svg:not(.ico){flex:0 0 66px;width:66px;height:76px}
+.region-row.harbor{--tint:#78eadd}.region-row.greenhouse{--tint:#c4ea7b}.region-row.hearth{--tint:#ff9761}.region-row.library{--tint:#c49bff}.region-row.citadel{--tint:#a0dbff}
+.lady-aside{color:var(--rune,#e6bbfc);border-left:2px solid currentColor;text-align:left;font-size:13px;padding:4px 10px}
+.listcard .trade-quote{display:block;width:fit-content;margin-top:6px;line-height:1.35;text-align:left}
+.patch-notes-sheet .reaction{margin:0;border-radius:16px;background:linear-gradient(110deg,#723b71aa,transparent);padding-right:10px}
+.patch-notes-sheet .mascot{width:26%;height:104px}
+.patch-notes-sheet :is(.tavern-sprite,.tavern-emotion,.tavern-sparks),.patch-notes-sheet .goldBtn:after{animation:none}
+.patch-notes-list{flex-shrink:1;list-style:none;padding:0;margin:0;border-block:1px solid var(--rim)}
+.patch-notes-list li{display:flex;gap:10px;padding:12px 4px;color:#ffe28d}
+.patch-notes-list li+li{border-top:1px solid var(--rim)}
+.patch-notes-list p{margin:4px 0 0;font-size:13px;line-height:1.45}
+@supports(content-visibility:auto){
+ .sheet-body .listcard,.collection .listcard,.encounter .listcard,.sheet-body .codex-event{content-visibility:auto;contain-intrinsic-block-size:auto 103px}
+}

@@ -156,17 +156,26 @@ export async function audit({plain=500,build=350,summit=0,secret=200,daily=80,hi
  const out={},todo=jobs.filter(t=>t.n>0)
  for(const j of todo)(out[j.kind]??={})[j.branch||j.hero]=null
  async function run(){
-  while(todo.length){
-   const t=todo.shift(),w=new Worker(new URL(import.meta.url),{workerData:{audit:t}})
-   const v=await new Promise((ok,no)=>{w.once('message',ok);w.once('error',no);w.once('exit',code=>{if(code)no(Error(String(code)))})})
-   out[t.kind][t.branch||t.hero]=v
-   if(!process.env.QUIET)console.log(t.kind,t.branch||t.hero,v.runs,v.wins,v.trueWins||0)
-  }
+  // Один импорт движка на рабочий поток. У каждой серии свои забеги и счётчики.
+  const worker=new Worker(new URL(import.meta.url),{workerData:{audit:true}})
+  try{
+   while(todo.length){
+    const t=todo.shift()
+    const v=await new Promise((ok,no)=>{
+     worker.once('message',ok)
+     worker.once('error',no)
+     worker.postMessage(t)
+    })
+    worker.removeAllListeners('error')
+    out[t.kind][t.branch||t.hero]=v
+    if(!process.env.QUIET)console.log(t.kind,t.branch||t.hero,v.runs,v.wins,v.trueWins||0)
+   }
+  }finally{await worker.terminate()}
  }
  await Promise.all(Array.from({length:Math.min(12,todo.length)},run))
  return out
 }
-if(!isMainThread&&workerData?.audit)parentPort.postMessage(diagnose(workerData.audit))
+if(!isMainThread&&workerData?.audit)parentPort.on('message',task=>parentPort.postMessage(diagnose(task)))
 else if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const data=await audit(process.argv[3]?JSON.parse(process.argv[3]):{})
  writeFileSync(process.argv[2]||'tests/diagnostic.json',JSON.stringify(data)+'\n')

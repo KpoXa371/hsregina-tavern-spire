@@ -124,7 +124,7 @@ module.exports=async function gestures(open,snap){
  assert(normal.elapsed>=710,JSON.stringify(normal))
  const outcome=await read()
  assert.equal(outcome.hp,s.hp-5)
- assert.equal(outcome.battle.enemies[1].block,8)
+ assert.equal(outcome.battle.enemies[1].block,7)
  await start(s)
  const fast=await timing(true)
  assert(fast.elapsed<normal.elapsed,JSON.stringify({normal,fast}))
@@ -154,15 +154,19 @@ module.exports=async function gestures(open,snap){
  act(herbs,{type:'node',id:'a1f1x0'})
  herbs.battle.hand=['slice','guard','gem','jolt','strike'].map((id,i)=>({id,uid:i+21,gold:false}))
  herbs.battle.enemies=[foe('rat',40,{vuln:2})]
+ // Огранка даёт Силу только до конца хода и Блок самому камню, не Ловкость.
+ herbs.battle.status.enrich=1
  await start(herbs)
  assert.equal(await value(buff),'10')
- assert.equal(await value('[data-hand="2"] .live-num.up'),'4')
+ assert.deepEqual(await p.locator('[data-hand="2"] .live-num.up').allTextContents(),['1','6'])
  await tap('select:2')
- assert.match(await value('.actionbar .action-text'),/4 Блока/)
+ assert.match(await value('.actionbar .action-text'),/1 Силы до конца хода.*6 Блока/)
  await snap('gem-small',p)
  await tap('cast');await ready()
- await p.waitForFunction(()=>document.querySelector('[data-hand="1"] .live-num.up')?.textContent==='6')
- assert.equal(await value(buff),'12')
- assert.equal(await value('[data-hand="3"] .live-num.up'),'10')
+ assert.equal((await read()).battle.block,6)
+ assert.equal(await p.locator('[data-hand="1"] .live-num.up').count(),0)
+ assert.equal(await value('[data-hand="1"] .card-desc'),'+5 Блока.')
+ assert.equal(await value(buff),'13')
+ assert.equal(await value('[data-hand="3"] .live-num.up'),'12')
  await p.close()
 }

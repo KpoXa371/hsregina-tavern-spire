@@ -99,7 +99,7 @@ export function pirateRules({fx,add,dec,block,draw,give,trigger,aoe,log,shuffle,
   if(trigger(s,'brassFuse'))barrels(b,1)
   log(s,'Бортовой залп · '+n+' урона всем')
  }
- function spend(s,k,n){
+ function spend(s,k,n,afterPayment){
   const b=s.battle,paid=payment(b,k,n)
   if(paid){
    b.doubloons-=paid
@@ -108,6 +108,7 @@ export function pirateRules({fx,add,dec,block,draw,give,trigger,aoe,log,shuffle,
     b.compassTurn=b.turn
     block(s,3)
    }
+   afterPayment?.()
    const progress=(b.spentDoubloons||0)%4+paid
    b.spentDoubloons=(b.spentDoubloons||0)+paid
    for(let i=4;i<=progress;i+=4)salvo(s)

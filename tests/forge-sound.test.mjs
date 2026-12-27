@@ -27,8 +27,12 @@ function audioGraph(){
 }
 
 test('Ковка · удар и звон металла, искры, затем аккорд появления ★ на шине эффектов',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']})
  const {ctx,voices}=audioGraph()
- const window=new EventTarget()
+ ctx.suspend=async()=>{ctx.state='suspended'}
+ ctx.resume=async()=>{ctx.state='running'}
+ const window=new EventTarget(),events={}
+ window.Telegram={WebApp:{onEvent(name,fn){events[name]=fn}}}
  window.AudioContext=class{constructor(){return ctx}}
  const localStorage={getItem:()=>null,setItem(){}}
  for(const [key,value] of Object.entries({window,localStorage,document:new EventTarget(),matchMedia:()=>({matches:false})})){
@@ -72,6 +76,22 @@ test('Ковка · удар и звон металла, искры, затем 
   assert.equal(voice.output,null)
   assert.equal(envelope.output,null)
  }
+ t.mock.timers.tick(2400)
+ assert.equal(ctx.state,'running')
+ t.mock.timers.tick(101)
+ assert.equal(ctx.state,'suspended')
+ sound('forge','right')
+ assert.equal(ctx.state,'running')
+ events.deactivated()
+ assert.equal(ctx.state,'suspended')
+ const inBackground=voices.length
+ sound('magnet')
+ assert.equal(voices.length,inBackground)
+ events.activated()
+ assert.equal(ctx.state,'suspended','Возврат без музыки не будит аудиопоток до первого эффекта')
+ sound('doubloons')
+ assert.equal(ctx.state,'running')
+ assert(voices.length>inBackground)
  const count=voices.length
  document.hidden=true
  sound('forge')

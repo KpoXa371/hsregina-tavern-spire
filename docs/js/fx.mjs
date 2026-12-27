@@ -1,3 +1,5 @@
+import {compact,fxRatio,saving,observeActivity} from './display-budget.mjs'
+import {biomeId} from './biomes.mjs'
 import {createMusic} from './music.mjs'
 
 const get = id=> document.getElementById(id)
@@ -10,7 +12,21 @@ for(const key of Object.keys(defaults)){
  if(v>=0&&v<=100)levels[key]=v
 }
 let muted=read('muted','0')==='1', ctx, bus, musicBus, music, wind
-let scene={place:'home',act:1}
+let scene={place:'home',act:1},sleepTimer=0,foreground=true
+const light=()=>compact.matches||saving()
+function budget(){music?.setLight(light())}
+compact.addEventListener?.('change',budget)
+document.addEventListener('spire-power',budget)
+function deferSleep(){
+ clearTimeout(sleepTimer)
+ if(!ctx||(!muted&&levels.music))return
+ sleepTimer=setTimeout(()=>{
+  if(muted||!levels.music)ctx.suspend?.().catch(()=>{})
+ },2500)
+}
+function resume(){
+ if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{})
+}
 export const isMuted=()=>muted||!(levels.music||levels.effects)
 export const mix=()=>({...levels,muted})
 function applyMix(){
@@ -24,6 +40,7 @@ function applyMix(){
  ramp(musicBus,levels.music*.01)
  if(levels.music&&!muted)music.set(scene)
  else music.stop()
+ deferSleep()
 }
 export function setLevel(channel,value){
  if(!Object.hasOwn(levels,channel)||!Number.isFinite(value))return
@@ -50,10 +67,11 @@ export function soundtrack(place,s,chapter=0){
  scene=lead?{place:'battle',type:battle.type,enemy:lead.id,phase:lead.phase,act:s.act,seed:s.seed+'-'+s.path.at(-1)}:
   {place:['home','shop'].includes(place)?place:'map',act:chapter||s?.act||1}
  scene.hero=s?.hero
+ scene.biome=biomeId(s||{},scene.act)
  if(music&&!muted&&levels.music)music.set(scene)
 }
 export function wake(){
- if(isMuted()||document.hidden)return
+ if(isMuted()||document.hidden||!foreground)return
  if(!ctx){
   const Audio=window.AudioContext||window.webkitAudioContext
   if(!Audio)return
@@ -66,15 +84,12 @@ export function wake(){
   wind=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
   const data=wind.getChannelData(0)
   for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
-  music=createMusic(ctx,musicBus)
+  music=createMusic(ctx,musicBus,light())
   applyMix()
  }
- if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{})
+ // После тишины без музыки контекст возобновляет сам эффект.
+ if(levels.music)resume()
 }
-document.addEventListener('visibilitychange',()=>{
- if(document.hidden)ctx?.suspend().catch(()=>{})
- else if(ctx)wake()
-})
 function env(src,duration,volume,delay,output=src){
  const at=ctx.currentTime+delay, v=ctx.createGain()
  v.gain.setValueAtTime(.0001,at)
@@ -125,9 +140,18 @@ function forge(cue){
  return ()=>tails.forEach(stop=>stop())
 }
 export function sound(type,cue){
- if(!ctx||muted||!levels.effects||document.hidden)return
+ if(!ctx||muted||!levels.effects||document.hidden||!foreground)return
+ if(!levels.music){resume();deferSleep()}
  switch(type){
   case 'forge':return forge(cue||'center')
+  case 'doubloons':
+   note(1150,.12,.08,'sine',0,1460);note(1770,.19,.055,'sine',.04);break
+  case 'kegs':
+   note(260,.105,.15,'triangle',0,74);noise(.075,2230,.05,.05);break
+  case 'magnet':
+   note(282,.21,.115,'sine',0,863);note(483,.18,.05,'triangle',.04,732);break
+  case 'salvo':case 'detonate':
+   note(type==='salvo'?142:94,.29,.26,'triangle',0,36);noise(.22,610,.23);break
   case 'bossFinish':
    // Низкий раскат, удар металла и короткий стеклянный хвост перед фанфарами.
    noise(.18,720,.44);noise(.2,4100,.18,.018)
@@ -173,13 +197,21 @@ export function sound(type,cue){
 const parts=[], reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
 let raf=0, layer, pen, w,h,ratio
 function size(){
- layer=get('particles')
+ if(!layer?.hasAttribute('data-active'))return
  const r=layer.getBoundingClientRect()
- w=r.width; h=r.height;ratio=Math.min(2,window.devicePixelRatio||1)
+ w=r.width; h=r.height;ratio=fxRatio()
  layer.width=Math.round(w*ratio);layer.height=Math.round(h*ratio)
  pen=layer.getContext('2d');pen.scale(ratio,ratio)
 }
 window.addEventListener('resize',size)
+document.addEventListener('spire-power',size)
+function stopParticles(){
+ if(!layer)return
+ cancelAnimationFrame(raf)
+ raf=parts.length=0
+ layer.removeAttribute('data-active')
+ layer.width=layer.height=0
+}
 function point(selector){
  const el=document.querySelector(selector)
  if(!el)return null
@@ -212,10 +244,16 @@ function frame(t){
   pen.restore()
  }
  if(parts.length)raf=requestAnimationFrame(frame)
- else raf=0
+ else stopParticles()
 }
 export function burst(fx, buzz){
- if(!layer || w!==layer.clientWidth || h!==layer.clientHeight)size()
+ if(!foreground||!fx.length)return
+ layer??=get('particles')
+ if(!layer.hasAttribute('data-active')){
+  layer.setAttribute('data-active','')
+  size()
+ }
+ const eco=saving()
  let impact=0
  const played=new Set(),offset={}
  for(const e of fx){
@@ -251,7 +289,7 @@ export function burst(fx, buzz){
    const [sx,sy]=point('#fighter')||[x-60,y-140]
    parts.push({x:sx,y:sy,vx:0,vy:0,g:0,t,life:225,bolt:[x-sx,y-sy],color})
   }
-  for(let n=0;n<(big?35:13)&&parts.length<360;n++){
+  for(let n=0;n<(eco?6:big?35:13)&&parts.length<360;n++){
    const a=Math.random()*Math.PI*2,r=35+Math.random()*(big?160:65)
    parts.push({x,y,t,life:290+Math.random()*490,vx:Math.cos(a)*r,vy:Math.sin(a)*r-55,g:93,rot:a,size:Math.random()*(k==='shield'?14:6)+2,circle:['poison','heal'].includes(k),color:n%4?color:'#fff6dc'})
   }
@@ -260,6 +298,16 @@ export function burst(fx, buzz){
   buzz(impact===2?'heavy':'medium')
   if(!reduce)get('game').animate([0,1,-1,.45,-.3,0].map(n=>({transform:'translate('+n*impact*2+'px,'+n*impact+'px)'})),180)
  }
- if(parts.length&&!raf)raf=requestAnimationFrame(frame)
+ if(!parts.length)stopParticles()
+ else if(!raf)raf=requestAnimationFrame(frame)
 }
 
+observeActivity(active=>{
+ foreground=active
+ if(active){if(ctx)wake()}
+ else{
+  clearTimeout(sleepTimer)
+  stopParticles()
+  ctx?.suspend?.().catch(()=>{})
+ }
+})

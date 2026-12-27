@@ -1,6 +1,18 @@
 import {CARDS,RELICS,HEROES} from './content.mjs'
 import {cardLore as entries,relicLore as legends} from './flavor.mjs'
-export {bossLore,spiritLore} from './flavor.mjs'
+import {bossLore as classicBossLore} from './flavor.mjs'
+export {spiritLore} from './flavor.mjs'
+export const bossLore=Object.freeze({
+ ...classicBossLore,
+ tideQueen:'В детстве утопила в бухте счастливую монету. Каждую ночь отводит воду от причала на три шага и продолжает искать.',
+ leviathan:'На дне бухты не осталось ни одной пушки. С тех пор при каждом чихе Левиафана у лодочников начинается обеденный перерыв.',
+ briarDuchess:'Вышила на бальном платье карту сада. По весне приходится распускать подол, чтобы дать место новой клумбе.',
+ orchidHunter:'За каждой орхидеей он отправлялся в полночь. Однажды цветы пошли за ним и к утру окружили его дом.',
+ goldSmith:'Его первое солнце поместилось на детской ладони. Сейчас оно горит над стойкой и освещает меню.',
+ emberPhoenix:'В золе догоравшего очага повар нашёл яйцо. С тех пор Птица каждое утро будит его за минуту до готовности хлеба.',
+ inkJudge:'В его личном деле всего три слова. Остальное судья зачеркнул за неуважение к суду.',
+ lastReader:'Библиотекарь запер башню и ушёл ещё до первого турнира. Она всё ждёт, когда можно будет сдать книгу и выйти.'
+})
 const expand=(defs,originals)=>Object.freeze(Object.fromEntries(Object.values(defs).map(v=>[v.id,v.lore||originals[v.id]])))
 export const cardLore=expand(CARDS,entries)
 export const relicLore=expand(RELICS,legends)
@@ -13,6 +25,10 @@ function sceneArt(id){
   cellar:['#201127','#893347','#f4ac53','#ffdf89'],
   forge:['#240d29','#aa394e','#ff8848','#ffe190'],
   citadel:['#0b1c42','#4d61a1','#95dbfc','#e4fbff'],
+  harbor:['#091b38','#17647b','#66e4ce','#ffde87'],
+  greenhouse:['#102237','#167056','#a9da40','#fff3bd'],
+  hearth:['#200e25','#952137','#ff733c','#ffde67'],
+  library:['#1b103d','#453b96','#b788fc','#ffda91'],
   vault:['#180b35','#7130a0','#dd76fb','#ffe892']
  }[id]
  const [dark,mid,hot,bright]=colors,tag='chap'+counter++
@@ -66,6 +82,41 @@ function sceneArt(id){
    towers(204,45,.88)+towers(228,71,1)+towers(271,72,.72)+
    path('M0 96 65 84 96 101 153 89 198 110 236 84 320 95V140H0Z',dark,bright,3)+
    repeat(12,i=>group(`translate(${i<6?i*14:216+i*8} ${104+i%4*6})`,path('M0-43-13-21-6-23-19-9-11-11-24 10H24L11-11 19-9 6-23 13-21Z','#19204a',hot,1)))+floor
+ }else if(id==='harbor'){
+  const ship=(x,y,n)=>group(`translate(${x} ${y})scale(${n})`,
+   path('M-51-10 48-7 32 6H-33Z')+path('M0-64V-8M-31-54H31','none',dark,2)+
+   path('M-29-53H28L36-15H-36Z',mid,dark,2)+path('M-25-49-33-18H32L19-21Z',hot)+
+   windows(-23,-2,7)+path('M0-64H19L15-60 19-57H0Z',bright))
+  scene=skies+mountains+glow(112,38,53)+circle(112,38,19,bright)+
+   path('M0 85H320V140H0Z','#146283')+ship(88,80,.79)+ship(236,85,1.08)+
+   repeat(33,i=>path(`M${(i*53)%312} ${87+i*17%43}h${7+i%9}`,'none',i%3?hot:bright,1.2))+
+   path('M0 116H320V126H0ZM8 140V71H21V140ZM277 140V64H290V140Z',dark)+
+   path('M17 75Q141 139 284 69','none',dark,3)+lamp(47,46)+lamp(295,22)+barrel(244,103,.8)
+ }else if(id==='greenhouse'){
+  const vine=(x,y,a)=>group(`translate(${x} ${y})rotate(${a})`,
+   path('M0 8Q28-26 8-59','none',dark,4)+
+   path('M16-15Q-7-17-12-47Q12-47 16-15ZM16-36Q21-54 42-56Q38-36 16-36Z',mid,dark,2)+
+   rays(6,7,-62,path('M7-62Q-4-85 8-84Q20-81 7-62Z','#ca77fd',dark,1.5))+circle(7,-62,7,bright,dark,2))
+  scene=glow(160,27,84)+repeat(7,i=>path(`M160 0Q${i*80-80} 4 ${i*72-56} 118`,'none',dark,3))+
+   path('M0 47H320M0 87H320','none',dark,3)+floor+
+   repeat(8,i=>vine(8+44*i,136+i%3*8,-23+i*39%45))+
+   lamp(32,27)+lamp(287,51)
+ }else if(id==='hearth'){
+  scene=mountains+repeat(7,i=>path(`M${i*53} 0l17 ${11+i*23%39}l20 -75Z`,dark))+
+   path('M0 89Q90 66 137 99L194 104 318 68V140H0Z',hot,bright,3)+
+   path('M0 111L88 92 126 116 184 121 263 102 320 91V140H0Z',dark)+
+   repeat(3,i=>group(`translate(${62+100*i} ${88+i%2*22})`,
+    glow(0,-12,56)+path('M-28 0H28V8Q10 10 8 26H-8Q-12 11-27 8Z',dark,bright,1.5)+
+    path('M-9-1Q-20-19-3-31L1-17Q10-29 8-41Q28-16 13-1Z',bright)))+
+   repeat(16,i=>star(i*33%320,17+i*29%64,.8,bright))
+ }else if(id==='library'){
+  const volume=path('M0 0 -19-7V13L0 22 19 13V-7Z',bright,dark,2)+
+   path('M0 0V21M-16-3-4 2M4 3 16-2M-16 2-4 7M4 8 16 3','none',mid,1.4)
+  scene=skies+glow(160,66,100)+repeat(2,j=>group('translate('+(j?232:0)+' 0)',
+   repeat(3,i=>group('translate(0 '+(28+35*i)+')',path('M0 0H88V6H0Z')+
+    repeat(8,n=>path(`M${n*10+4} 0v-${13+(n*7+i)%13}h8V0Z`,(n+i)%3?mid:hot,dark,2))))))+
+   floor+lamp(62,34)+lamp(273,52)+
+   repeat(4,i=>group(`translate(${103+i*36} ${58+i*47%51})rotate(${i*25-42})`,volume))
  }else{
   scene=skies+circle(160,70,62,'#1f113c',hot,1)+circle(160,70,53,'none',bright,1)+
    rays(24,160,70,path('M160 4 163 11 160 19 157 11Z',hot))+

@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'node:fs'
@@ -75,4 +76,23 @@ test('На первом кадре ждём decode нужной позы. Мед
  await waitForSprites(files[4])
  assert.equal(late.onload,null)
  assert.equal(late.onerror,null)
+})
+
+test('Портрет на телефоне и при экономии заряда обходится статичным светом без SVG-фильтра',()=>{
+ // Свежий модуль получает тот же объект MediaQueryList, что в настоящем браузере.
+ const program=`
+  const media={matches:true}
+  globalThis.matchMedia=()=>media
+  const {mascotArt}=await import('./docs/js/art.mjs')
+  const compact=mascotArt('follow')
+  media.matches=false
+  globalThis.document={documentElement:{hasAttribute:name=>name==='data-power-saving'}}
+  console.log(JSON.stringify([compact,mascotArt('follow')]))
+ `
+ const result=execFileSync(process.execPath,['--input-type=module','-e',program],{cwd:new URL('../',import.meta.url),encoding:'utf8'})
+ for(const art of JSON.parse(result)){
+  assert.match(art,/tavernGlow/)
+  assert.match(art,/pose-follow.png/)
+  assert.doesNotMatch(art,/<filter|feDropShadow/)
+ }
 })

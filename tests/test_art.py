@@ -11,7 +11,9 @@ SCRIPT = """
 import * as C from './docs/js/content.mjs'
 import * as art from './docs/js/art.mjs'
 import {sceneArt} from './docs/js/lore.mjs'
-const images = Object.fromEntries(['cellar','forge','citadel','vault'].map(name=>[name,sceneArt(name)]))
+import {biomeKeys} from './docs/js/biomes.mjs'
+import {biomeFoes} from './docs/js/biome-foes.mjs'
+const images = Object.fromEntries([...biomeKeys,'vault'].map(name=>[name,sceneArt(name)]))
 images['shop/shelf']=art.tavernShelf()
 images['shop/counter']=art.counterArt()
 for (const [fn,catalogue] of [
@@ -29,6 +31,9 @@ for (const [fn,catalogue] of [
     images[fn+'/'+id]=svg
   }
 }
+const scenes=new Set([...biomeKeys,'vault'].map(k=>images[k].replaceAll(/av[0-9]+-/g,'art-')))
+if(scenes.size!==8)throw Error('У биома нет собственной сцены')
+if(!biomeFoes.every(({id})=>images['enemyArt/'+id]))throw Error('Неполный бестиарий')
 for(const mode of ['portrait','waist','face','full']){
   for(const pose of ['base','shop','follow','love','shock','smug','walk','victory-wheel','positive-finish','rage','sad','sit-grounded'])
     images['mascot/'+pose+'/'+mode]=art.mascotArt(pose,mode)

@@ -2,6 +2,7 @@ const assert=require('node:assert/strict')
 
 module.exports=async function checkIntents(open,snap){
  const {createRun,makeMap,act,available,ENEMIES}=await import('../docs/js/engine.mjs')
+ const {CLASSIC}=await import('../docs/js/biomes.mjs')
  const {planFor}=await import('../docs/js/forecast.mjs')
  const {terms}=await import('../docs/js/glossary.mjs')
  const {heroLessons}=await import('../docs/js/tutorial.mjs')
@@ -11,6 +12,7 @@ module.exports=async function checkIntents(open,snap){
  function encounter(id){
   const pair=id==='pickpocket'
   const s=createRun({hero:'keeper',seed:'read-intents',runId:'effects-'+id,ascension:pair?7:4,date:'2026-12-27'})
+  s.biomes=CLASSIC
   s.act=ENEMIES[id].act
   makeMap(s)
   let node=available(s)[0]

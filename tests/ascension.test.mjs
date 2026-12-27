@@ -67,11 +67,16 @@ test('I. Больше элиты без потери маршрутов, обы�
     assert.ok(added>0)
   }
 })
-test('II, VII. Усиленный удар, защита и слабость совпадают с намерением',()=>{
+test('I, II, VII. Усиленный удар, защита и слабость совпадают с намерением',()=>{
+  const base=enter(run(0),'fight').battle.enemies[0]
   const [a,b,c]=[1,2,7].map(n=>enter(run(n),'fight'))
   const [x,y,z]=[a,b,c].map(s=>s.battle.enemies[0])
   assert.equal(x.id,y.id);assert.equal(x.hp,y.hp);assert.ok(z.hp>y.hp)
-  assert.ok(Math.abs(y.scale/x.scale-1.025)<1e-8)
+  assert.equal(base.id,x.id)
+  assert.ok(Math.abs(x.scale/base.scale-1.02)<1e-8)
+  assert.ok(Math.abs(y.scale/base.scale-1.025)<1e-8)
+  const classic=n=>enter({...run(n),layout:5,biomes:undefined},'fight').battle.enemies[0]
+  assert.equal(classic(1).scale,classic(0).scale)
   for(const e of [x,y,z])Object.assign(e,{id:'rat',status:{},step:0})
   assert.equal(intent(a,x).hits,1)
   assert.equal(intent(b,y).hits,2)
@@ -250,7 +255,7 @@ test('XV. Два разных босса, отдельный узел, пере�
     assert.equal(available(s)[0].id,'a3f16x2')
     const second=s.map[0].bossId
     assert.notEqual(first,second)
-    assert.equal(ENEMIES[second].act,3)
+    assert.equal(ENEMIES[second].biome,s.biomes[2])
     const copy=reload(s)
     makeMap(copy)
     assert.deepEqual(copy.map,s.map)
@@ -281,10 +286,11 @@ test('XV. Два разных босса, отдельный узел, пере�
 })
 test('Старое сохранение v2 использует прежний предел пояса, лечение, колоду и раскладку карты',()=>{
   const s=run(0)
-  s.version=2;s.ascension=5;s.deck.push({id:'debt',gold:false})
+  delete s.biomes;delete s.layout;s.version=2;s.ascension=5;s.deck.push({id:'debt',gold:false})
   makeMap(s)
   assert.equal(potionSlots(s),3)
-  assert.deepEqual(s.map.map(n=>n.type),run(0).map.map(n=>n.type))
+  const reference=run(0);makeMap(reference,3)
+  assert.deepEqual(s.map.map(n=>n.type),reference.map.map(n=>n.type))
   s.floor=14;s.path=[s.map.find(n=>n.y===14).id];s.hp=10
   act(s,{type:'node',id:available(s)[0].id})
   assert.equal(s.battle.enemies[0].id,'keeperVoid')
@@ -308,6 +314,7 @@ test('Автопоходы за всех героев на всех уровня
 test('XII. Хрономант выходит из цикла «Разлома секунд» с полной рукой и запасом скидок',()=>{
   const seed=createHash('sha256').update('tavern-test-5').digest('hex')
   const s=createRun({runId:'5',seed,date:'2026-01-01',hero:'chrono',ascension:12,unlocks:['chrono']})
+  delete s.biomes;s.layout=5;makeMap(s)
   let steps=0
   while(s.phase!=='result'){
     assert(++steps<=5500)
@@ -317,7 +324,7 @@ test('XII. Хрономант выходит из цикла «Разлома с
 })
 
 test('XV. Каждый герой проходит оба боя III акта без подмены колоды, здоровья и наград',()=>{
-  const paths={keeper:1,chrono:5,alchemist:13,mech:7,pack:0,pirate:0,dragon:0}
+  const paths={keeper:4,chrono:5,alchemist:0,mech:7,pack:0,pirate:0,dragon:0}
   assert.deepEqual(Object.keys(paths).sort(),Object.keys(HEROES).sort())
   for(const [hero,id] of Object.entries(paths)){
     const s=createRun({runId:'engine-check',seed:'highest-'+id,date:'2026-01-02',hero,ascension:15,unlocks:[hero]})
@@ -339,7 +346,7 @@ test('XV. Каждый герой проходит оба боя III акта б
 })
 
 test('XV. Все герои побеждают Архонта на 47-м этаже в пределах лимитов рейтинга',()=>{
-  const paths={keeper:2014,chrono:2019,alchemist:2005,mech:2018,pack:2014,pirate:2012,dragon:2015}
+  const paths={keeper:2006,chrono:2006,alchemist:2027,mech:2015,pack:2003,pirate:2000,dragon:2005}
   for(const [hero,id] of Object.entries(paths)){
     const seed=createHash('sha256').update('tavern-test-'+id).digest('hex')
     const s=createRun({seed,hero,ascension:15,unlocks:[hero]})
@@ -358,7 +365,7 @@ test('XV. Все герои побеждают Архонта на 47-м эта�
 test('У сохранения v3.7 и нового похода разные комнаты после первого босса, путь остаётся прежним',()=>{
  const next=legacy=>{
   const s=boss(1,1,'regress0')
-  assert.equal(s.layout,5)
+  assert.equal(s.layout,6)
   if(legacy)delete s.layout
   clear(s)
   const copy=reload(s)
@@ -370,4 +377,54 @@ test('У сохранения v3.7 и нового похода разные к�
  assert.equal(previous.type,'elite')
  assert.equal(current.type,'event')
  assert.deepEqual(previous.next,current.next)
+})
+
+test('Раскладка 6 · IV бережёт обязательные привалы, VII добавляет засады, XI усиливает верхние этажи',()=>{
+  let removed=0,ambush=0,deep=0
+  for(let i=0;i<96;i++){
+    const floorplan=level=>{
+      const s=run(level,'threat-'+i)
+      s.act=i%3+1
+      makeMap(s)
+      return s.map
+    }
+    const [early,rest,risk,late]=[1,4,7,11].map(floorplan)
+    for(const map of [early,rest,risk,late]){
+      assert.deepEqual(map.map(n=>n.next),early.map(n=>n.next))
+      assert.ok(map.some(n=>n.y===6&&n.type==='rest'))
+      for(const n of map){
+        if(n.y===1)assert.equal(n.type,'fight')
+        if(n.y===14||i%3===0&&n.x===0&&n.y===3)assert.equal(n.type,'rest')
+        if(n.type==='elite')assert(n.y>=5&&n.y<=13)
+        if(n.hazard)assert(n.y>=5&&n.y<=13&&n.type==='fight')
+      }
+    }
+    assert.ok(!rest.some(n=>n.hazard))
+    assert.ok(late.some(n=>n.y===8&&n.type==='elite'))
+    removed+=early.filter(n=>n.type==='rest').length-rest.filter(n=>n.type==='rest').length
+    ambush+=risk.filter(n=>n.hazard&&n.y>=8).length
+    deep+=late.filter(n=>n.hazard&&n.y>=8).length
+  }
+  assert(removed>0&&deep>ambush&&ambush>0)
+})
+
+test('Засада всегда даёт двух или трёх противников и восемь дополнительных монет',()=>{
+  const sizes=new Set()
+  for(let i=0;i<80;i++){
+    const s=run(11,'patrol-'+i)
+    const n=s.map.find(v=>v.hazard)
+    if(!n)continue
+    s.floor=n.y-1
+    s.path=[s.map.find(v=>v.next.includes(n.id)).id]
+    act(s,{type:'node',id:n.id})
+    assert.equal(s.battle.hazard,true)
+    sizes.add(s.battle.enemies.length)
+    for(const e of s.battle.enemies){e.hp=0;e.status={}}
+    s.battle.enemies[0].hp=1
+    const ordinary=reload(s)
+    delete ordinary.battle.hazard
+    clear(ordinary);clear(s)
+    assert.equal(s.reward.gold-ordinary.reward.gold,8)
+  }
+  assert.deepEqual(sizes,new Set([2,3]))
 })

@@ -77,3 +77,11 @@
 #stage[data-page="reward"] .bfx-comment{top:var(--reaction-heading);left:46%;right:auto;width:25cqw}
 #stage[data-page="reward"] .bfx-face,#stage[data-page="reward"] .bfx-comment b:before{display:none}
 #stage[data-page="reward"] .bfx-comment b{margin:0;transform:rotate(-3deg)}
+.bfx-resources{position:absolute;inset:auto 0;z-index:13;pointer-events:none;display:flex;justify-content:center;gap:4px}
+.bfx-resource{font:900 clamp(12px,4cqw,15px)/1 var(--head);letter-spacing:-.3px;white-space:nowrap;animation:bfx-resource .34s both;padding:3px 6px;
+ border:1px solid currentColor;border-radius:12px;background:#1a102fef;-webkit-text-stroke:0}
+@keyframes bfx-resource{
+ 0%{opacity:0;translate:0 6px}
+ 10%,64%{opacity:1;translate:0 0}
+ 100%{opacity:0;translate:0 -5px}
+}

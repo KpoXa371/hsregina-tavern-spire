@@ -1,8 +1,9 @@
+import {BIOMES,biomeId,biomeFor,CLASSIC} from './biomes.mjs'
 import {rivalTalk} from './boss-stories.mjs'
 import {HEROES,ENEMIES,EVENTS,CARDS,POTIONS,potionSlots} from './engine.mjs'
 export {acts,bosses,chapters,allChapters,specific,storyState,invite,track,followUp,merchant,script}
 
-const acts=['','Погреба Забытых Роллов','Завод Меха-Барона','Цитадель Зимнего Покрова','Зал Ста Вероятностей']
+const acts=['',...CLASSIC.map(k=>BIOMES[k].name),'Зал Ста Вероятностей']
 const bosses=['','keeperVoid','baron','lich','archon']
 const illustrations=['cellar','cellar','forge','citadel','vault']
 const chapters={prologue:'Кража на празднике'}
@@ -17,7 +18,7 @@ for(let part=1;part<=4;part++){
 }
 chapters.secret='Отработка долга'
 export function bossChapter(stage,part,id){
- const base=stage+part
+ const base=stage+(ENEMIES[id]?.homeAct||ENEMIES[id]?.act||part)
  return rivalTalk[base+'_'+id]?base+'_'+id:base
 }
 const specific=(key,hero)=>key==='prologue'?key:key+'-'+hero
@@ -41,9 +42,13 @@ function invite(story,key,hero,run){
   return
  }
  if(!story.seen.includes(mark))story.seen.push(mark)
+ if(run?.biomes&&key!=='prologue'){
+  story.routes??={}
+  story.routes[mark]={biomes:[...run.biomes]}
+ }else if(story.routes)delete story.routes[mark]
  if(key.startsWith('before')){
   story.openings??={}
-  story.openings[mark]=run?.storyChoices?.['enter'+key[6]]??null
+  story.openings[mark]=run?.storyChoices?.['enter'+(run?.act||key[6])]??null
  }
  story.current={key,hero,page:0,reply:null}
 }
@@ -63,13 +68,13 @@ function track(story,s,previous,action){
   delete story.encounteredBoss
   if(!story.bosses.includes(id))story.firstBoss=true
   collect('bosses',id)
-  // На XV в Цитадели остаётся второй страж. Оттепель наступает лишь после его поражения.
+  // На XV в третьем акте остаётся второй страж. Оттепель наступает лишь после его поражения.
   if(s.phase==='map'&&s.act===3&&s.floor===15&&s.map.some(n=>n.y===16&&n.type==='boss'))return
   invite(story,bossChapter('after',previous.act,id),s.hero,s)
   if(!story.current)followUp(story,s)
   return
  }
- // В Цитадели третий аксессуар не выдаётся. Сцена открывается на том же этаже.
+ // В третьем акте аксессуар не выдаётся. Сцена открывается на том же этаже.
  if(s.phase==='map'&&s.act<=3&&previous.act===s.act&&
    (previous.phase==='accessory'||s.floor===7&&previous.phase!=='map')){
   invite(story,'mid'+s.act,s.hero,s)
@@ -85,6 +90,61 @@ function followUp(story,s){
  if(s.phase==='result'&&s.won)invite(story,s.trueEnding?'secret':'ending',s.hero,s)
  else if(s.phase==='map'&&s.act===4)invite(story,'enter4',s.hero,s)
 }
+const localTalk={
+ cellar:{
+  convoy:'За бочками звякают железные сапоги! Роботы грузят наш ящик на ленту.',
+  throne:'На винной бочке трон Лича, под крышкой наша Корона! А ведь он ни разу не выигрывал.',
+  trail:'Мука на бочках ещё сыплется. Кто-то пробежал между столами!',
+  shop:'За прилавком нашлась ещё одна касса. Знала бы, сама бы тут поселилась!',
+  rest:'Из бочки слышен храп. По-моему, это победитель вчерашнего турнира.'
+ },
+ forge:{
+  convoy:'Роботы в железных сапогах! Один как раз ставит наш ящик на конвейер.',
+  throne:'На том конце конвейера трон Лича и наша Корона! Сам он ни разу не выигрывал.',
+  trail:'На конвейере отпечаток сапога. А ведь по нему ездят только ящики.',
+  shop:'Касса научилась говорить. Пока умеет только «сдачи нет».',
+  rest:'Смотри, дроны у костра по очереди греют винты.'
+ },
+ citadel:{
+  convoy:'На льду отпечатки железных сапог! Роботы тянут наш ящик к подъёмнику.',
+  throne:'Архилич спрятал Корону под ледяным троном! Он ещё ни разу не выигрывал свой турнир.',
+  trail:'Во льду застыл бегущий человек. Смотри, держит под мышкой наш футляр!',
+  shop:'Не клади монеты в рот, даже если на них написано «шоколад».',
+  rest:'Иней на стекле тает. Видишь там, внизу, огонёк Таверны?'
+ },
+ harbor:{
+  convoy:'С баржи спускают наш груз! Смотри, как ловко роботы гребут сапогами.',
+  throne:'Трон Лича качается на волнах, а на нём Корона! Сам Лич ни разу не выигрывал.',
+  trail:'Лодка уходит в туман! На мокрых досках белеет мука с нашего пола.',
+  shop:'Если сдачу потребует чайка, скажи ей, что я помню тот пирог.',
+  rest:'Слышишь, как скрипят мачты? В детстве я думала, что это поют киты.'
+ },
+ greenhouse:{
+  convoy:'Вон наши грузчики! Цветы цепляются за железные сапоги, роботы еле идут.',
+  throne:'Корона в шипах у трона Архилича! Так обидно ему было ни разу не выиграть?',
+  trail:'К стеблю прилипла золотая стружка. Вон туда кто-то волок наш футляр!',
+  shop:'Сдачу даю семенами. Шучу, у тебя карманов на весь сад не хватит.',
+  rest:'Цветы повернулись к костру. Подвинемся, пусть тоже погреются.'
+ },
+ hearth:{
+  convoy:'Роботы сушат железные сапоги над горном! А вот и ящик со снежинкой.',
+  throne:'На троне из угля блестит наша Корона! Лич всё мечтал хоть раз выиграть турнир.',
+  trail:'На золе следы сапог. Кто-то выронил ключ от нашего камина!',
+  shop:'Осторожно с золотыми картами, они прямо с наковальни.',
+  rest:'Отсюда по трубам тепло бежит к нашему очагу. Подкинем полено?'
+ },
+ library:{
+  convoy:'Тише! Роботы за полкой протирают сапоги страницами из старой летописи.',
+  throne:'Лич спрятал Корону за троном из книг! Во всей летописи нет ни одной его победы.',
+  trail:'Пыль на ступеньках сметена. А на перилах висит лента от нашей Короны.',
+  shop:'Хочешь знать, кто выкупил всю полку? Книги здесь ужасно любят сплетни.',
+  rest:'Дрова принесла из дома. При книгах даже слово «растопка» не говори.'
+ }
+}
+export function biomeAside(s,place){
+ return s?.biomes?localTalk[biomeId(s)]?.[place]||'':''
+}
+
 function merchant(story,s){
  if(story.firstBoss){
   story.firstBoss=false
@@ -95,7 +155,9 @@ function merchant(story,s){
   story.lastDeath=null
   return ['sad',`На этаже ${floor} нас ждал неприятный сюрприз — ${ENEMIES[foe]?.name||'ловушка'}. Загляни на полку с зельями!`]
  }
- if(s.shards?.length===3)return ['shock','Все три осколка на месте! За троном в Цитадели ищи дверь с такой же печатью.']
+ if(s.shards?.length===3)return ['shock','Все три осколка на месте! За троном ищи дверь с такой же печатью.']
+ const aside=biomeAside(s,'shop')
+ if(aside)return ['shop',aside]
  if(s.hero==='pack')return [
   ['shop','Уголёк, я тебя вижу! Сардельки за прилавком тоже на продажу.'],
   ['smug','Барон предлагал за твоего волка двух заводных. Оба даже лаять не умеют!'],
@@ -174,17 +236,123 @@ const retorts={
  3:['Мои монеты ещё звенят?','Зелье уже нашли?'],
  4:['Успели перекусить?','Нашли мою ману?']
 }
-function script(key,hero,approach){
+// В Летописи номер в ключе — исторический, а номер на слайде — номер
+// комнаты в конкретном походе. Победа над боссом III может уже открыть IV.
+function chapterAct(rival,route){
+ const index=route?.biomes?.indexOf(ENEMIES[rival.id]?.biome)
+ return index>=0?index+1:rival.part
+}
+export function chapterTitle(key,route){
+ return route?.biomes&&/^enter[1-4]$/.test(key)?biomeFor(route,+key.at(-1)).name:chapters[key]
+}
+const evidence={
+ cellar:'В бочке с двойным дном лежит накладная. Она на ваш груз.',
+ forge:'Вон под прессом зажало копию накладной. Читайте, пока не смяло.',
+ citadel:'Погрейте этот лист в ладонях. На нём проступит адрес.',
+ harbor:'На дне лодки остался грузовой журнал. Откройте на последней странице.',
+ greenhouse:'В корнях орхидеи спрятана квитанция. Видите золотую пыльцу?',
+ hearth:'Снимите оттиск с клейма на ящике. Там ещё можно разобрать буквы.',
+ library:'У вас за спиной папка с накладными. Третий лист сверху.'
+}
+export function chapterPart(key,route){
+ const rival=rivalTalk[key]
+ return rival?chapterAct(rival,route):Number(key.at(-1))||(key==='secret'?4:key==='ending'?3:1)
+}
+function script(key,hero,approach,route){
+ const rival=rivalTalk[key]
+ const part=chapterPart(key,route)
+ const slides=originalSlides(key,hero,approach,part)
+ if(!route?.biomes||key==='prologue')return slides
+ const current=biomeId(route,part)
+ for(const slide of slides){
+  if(key!=='ending'&&key!=='secret')slide.art=current
+ }
+ if(key.startsWith('enter'))slides[0].title=chapterTitle(key,route)
+ if(key==='enter1'){
+  slides[1].lines[0].text=localTalk[current].trail
+  slides[1].lines[1].text={
+   keeper:'У камина был один след, а здесь уже три. У вора двое подельников!',
+   chrono:'Следы обрываются и начинаются снова. Похоже, груз передали на ходу.',
+   alchemist:'На муке след от масла, а в нём волосок с кисти для смазки.',
+   mech:'Вот гайка из железного сапога. Значит, за беглецом шёл робот.',
+   pack:'Уголёк взял след! Ворон уже заметил второго курьера.',
+   pirate:'На грузах знакомый знак контрабандистов. Пора навестить старых друзей!',
+   dragon:'Фитиль нашёл второй след. Здесь их ждали с тележкой.'
+  }[hero]
+  slides[2].title='Брошенный ужин'
+  slides[2].lines[0].text='Подельники сбежали, бросили кассу и сковородку. Что прихватим?'
+ }
+ if(key==='enter2'){
+  slides[0].lines[0].text=localTalk[current].convoy
+  slides[0].lines[1].text={
+   keeper:'И все просят по пирогу, будто их на праздник звали.',
+   chrono:'Сапоги шагают вразнобой. Завод давно пора обслужить.',
+   alchemist:'На каждой пятке масло и ни капли на руках. Роботы здесь грузчики!',
+   mech:'Они стащили мой чертёж! Даже кляксу скопировали.',
+   pack:'Уголёк таких врагов любит. Их хоть за пятки кусать удобно!',
+   pirate:'Два таких у меня на судне всю палубу до блеска натирали.',
+   dragon:'Фитиль, не лезь в сапог, он сейчас пойдёт!'
+  }[hero]
+ }
+ if(key==='mid2'){
+  slides[0].lines[0].text='Из трубы прямо мне в лоб вылетела депеша! Адрес на конверте — «'+biomeFor(route,3).name+'».'
+ }
+ if(key==='enter3'){
+  slides[0].lines[0].text=localTalk[current].throne
+  slides[2].title='Тайник в сугробе'
+  slides[2].lines[0].text='Лич намёл здесь сугроб! Под снегом кошелёк и флакон.'
+ }
+ if(key==='mid3'&&hero==='chrono')slides[1].lines[1].text='Эти цифры уже видел на перехваченной депеше.'
+ if(rival&&key.startsWith('before')&&rival.id==='winterStag'&&part!==3){
+  slides[0].lines[0].text=slides[0].lines[0].text.replace(rival.threat,'Ключ от прохода висит у меня на рогах!')
+ }
+ if(!key.startsWith('after')||part===4)return slides
+ // Оригинальные признания остаются на тех маршрутах, где верны и заказчик,
+ // и адрес следующего акта. В иных случаях меняется улика, но не личный ответ.
+ const next=biomeFor(route,part+1)
+ const [,clue,exit]=slides
+ if(part===1){
+  if(current!=='cellar'||next.id!=='forge'){
+   clue.title='Ночной груз'
+   clue.lines[0].text='Говори, куда увезли Корону и кто помог вору?'
+   clue.lines[1].text=evidence[current]
+   exit.lines[0].text='Железные грузчики увезли Корону. На ящике стояла печать со снежинкой.'
+  }
+  exit.title='Куда ведёт след'
+  exit.lines[1].text='На бирке адрес — «'+next.name+'». За ними, пока следы не остыли!'
+ }else if(part===2){
+  if(current==='cellar'||current==='citadel'||current==='forge'&&next.id!=='citadel'){
+   clue.title='Получатель груза'
+   clue.lines[0].text='Здесь подпись на депеше. Кто велел украсть Корону?'
+   clue.lines[1].text=rival.id==='lich'?'Я хотел победить хоть раз. У нас с тобой ещё остался последний матч.':
+    'Архилич хотел выиграть свой турнир и велел заморозить всех соперников.'
+   exit.lines[1].text='А ведь Лич первым учил нас играть. Спросим, за что он так с нами!'
+  }
+  exit.title='Приказ судьи'
+  exit.lines[0].text=rival.destination?.(next.name)||'Место финала — «'+next.name+'». Там у трона лежит Корона.'
+ }else if(part===3){
+  if(current!=='citadel'){
+   clue.title='Приз на кону'
+   clue.lines[0].text='Мы победили. Где наша Корона и как освободить гостей?'
+   clue.lines[1].text='Забирайте Корону из ларца у трона. Вы выиграли, Лич снимает чары.'
+   exit.lines[0].text='Архонт подговорил Лича и теперь прячется за троном.'
+  }
+  exit.title='За спинкой трона'
+  exit.lines[1].text='Корона у нас! А за тайной дверью ждёт Архонт, нужны три осколка.'
+ }
+ return slides
+}
+
+function originalSlides(key,hero,approach,part){
  const say=(keeper,chrono,alchemist,mech,pack,pirate,dragon)=>({keeper,chrono,alchemist,mech,pack,pirate,dragon})[hero]
  const m=(text,pose='follow')=>({who:'mascot',text,pose})
  const a=(...words)=>({who:'hero',text:say(...words)})
  const b=text=>({who:'boss',text})
  const h=variants=>({who:'hero',text:variants[hero]})
  const rival=rivalTalk[key]
- const part=rival?.part||Number(key.at(-1))||(key==='secret'?4:key==='ending'?3:1)
  let frame=0
  const scene=(title,sfx,lines,extra={})=>({
-  title,art:illustrations[part],boss:rival?.id||bosses[part],sfx,part,lines,
+  title,art:ENEMIES[rival?.id]?.biome||illustrations[part],boss:rival?.id||bosses[part],sfx,part,lines,
   shot:['wide','close','resolve','encore'][frame++],options:[],outcomes:[],...extra
  })
  const choice=(options,...outcomes)=>({options,outcomes:say(...outcomes)})
@@ -208,7 +376,7 @@ function script(key,hero,approach){
   case 'prologue':return [
    scene('Кража на празднике','БОМ!',[m('Чат, кому достанется Корона Топ-1 на празднике HSRegina? Эй, держите вора!','shop')],{item:'crown'}),
    scene('Все замерли','ХРУСТ!',[m('Он утащил Корону, и гостей сковало льдом! Надо вернуть её, пока не погас очаг.','shock')],{item:'blank'}),
-   scene('Мука на полу','ТОП!',[m('Смотри, кто-то наступил в муку! Следы ведут прямо к люку в погреб.','walk')],{item:'tracks'}),
+   scene('Мука на полу','ТОП!',[m('Смотри, кто-то наступил в муку! Следы ведут к потайному люку в полу.','walk')],{item:'tracks'}),
    scene('Семь карт на столе','ДЗИНЬ!',[m('Герои, вылезайте из карт и берите реликвии! Кто со мной по следу?','follow')],{gifts:true})
   ]
   case 'enter1':return [
@@ -446,7 +614,7 @@ const campTalk={
  ],
  alchemist:[
   [firstTalk.alchemist[0],
-   ['Ты к чему яблоко прислушиваешься?','К семечкам. Если они попросят выпустить их, лучше испечём пирог.'],
+   ['Ты зачем к яблоку прислушиваешься?','К семечкам. Если они попросят выпустить их, лучше испечём пирог.'],
    ['Ты с собой всегда носишь чайную ложку?','Чайная хороша для точных доз. Столовая нужна, когда уже поздно считать.']],
   [firstTalk.alchemist[1],
    ['Признавайся, это ты научил чайник свистеть?','Случайно вышло, я хотел научить его остужать чай. Теперь он дует.'],

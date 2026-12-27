@@ -7,10 +7,17 @@
 [data-climate="4"]{--sky:#50199a;--sunset:#ed9afa;--arch:#653b9f;--lamp:#ea70ff}
 #stage[data-climate="4"] #room>svg{opacity:.4}
 :is([data-climate="3"],[data-climate="4"]) .ember{display:none;animation:none}
-@media (max-width:520px){
- #room,#walls{display:none}
+[data-biome="harbor"] :is(#stage,#walls){--sky:#126768;--sunset:#ffd580;--arch:#307880;--lamp:#6becd1;--fog:#32dac641;--rune:#75f7ec}
+[data-biome="greenhouse"] :is(#stage,#walls){--sky:#326948;--sunset:#bf8bff;--arch:#62498a;--lamp:#d3fc68;--fog:#b1fa5e2e;--rune:#d9ff87}
+[data-biome="hearth"] :is(#stage,#walls){--sky:#8a3023;--sunset:#ffac34;--arch:#86281e;--lamp:#ffc143;--fog:#ff661e49;--rune:#ffb850}
+[data-biome="library"] :is(#stage,#walls){--sky:#453489;--sunset:#cd9dec;--arch:#7854b1;--lamp:#ffcd85;--fog:#9768fc55;--rune:#d9b8ff}
+.maphead small{color:var(--rune,#d39cff)}
+.atlas{background:radial-gradient(ellipse at 30% 42%,var(--fog,#31204055),transparent 65%),linear-gradient(180deg,#0e0b21bf,#31204066 35%,#1b1234ad 70%,#100c20)}
+@media (max-width:520px),(pointer:coarse){
+ #room,#walls,#atmosphere{display:none}
  #stage{
   background:linear-gradient(180deg,#0f091db0,#160d2940 32%,#0d071abc 63%,#0d0a18 91%),
+    radial-gradient(ellipse 90% 45% at 75% 38%,var(--fog,transparent),transparent),
     radial-gradient(ellipse 66% 26% at 50% 42%,var(--sky,#75539c),#211335 75%,transparent 76%),
     radial-gradient(ellipse 92% 43% at 50% 47%,#301d42 69%,#10091c 70% 73%,var(--arch,#633d64) 74%,#210f25 75%,#160d24)
  }
@@ -76,7 +83,7 @@
  0%,100%{transform:translateY(3%) rotate(-5deg) scale(1,.9)}
  56%{transform:translate(-3%,1%) rotate(-9deg) scale(1.04,.96)}
 }
-@keyframes idle-threat{0%,100%{box-shadow:0 0 4px #ff725e66}60%{box-shadow:0 0 13px #fa4a3caa}}
+@keyframes idle-threat{0%,100%{opacity:.9}60%{opacity:1}}
 @keyframes idle-halo{0%,100%{opacity:.42;transform:scale(.88)}60%{opacity:.97;transform:scale(1.12)}}
 @keyframes idle-lamp{0%,20%,57%,100%{opacity:.9}14%,64%{opacity:.58}26%,85%{opacity:1}46%{opacity:.7}}
 
@@ -88,7 +95,31 @@ html[data-power-saving] :is(
  .creature>svg,#fighter>svg:first-child,#fighter .drone,.spirit-slot>svg,.fullhero>svg,.portrait.active>svg,
  .idle-windup .intent.danger,.sceneicon>svg,.sceneicon>svg>g>g,.node.rest>svg>g>g,
  .tavern-sprite,.tavern-emotion,.tavern-sparks,.counter-flame,.comic-portrait>svg,
- .comic-mark,.comic-gifts,.comic-prop,.storyactor svg,.gifts>svg,.preview-strip
+ .comic-mark,.comic-gifts,.comic-prop,.storyactor svg,.gifts>svg,.preview-strip,
+ .event-scene :is(.ev-flame,.ev-ash,.ev-rise,.ev-snow)
 ),
 html[data-power-saving] :is(#fighter,.creature,.fullhero,.sceneicon,.node.live):before,
 html[data-power-saving] .node.rest:after{animation:none!important;will-change:auto}
+
+/* Не останавливаем короткие анимации действий, открытия окон и подтверждения. */
+html[data-idle-paused] :is(
+ #room [fill="url(#fire)"],#walls [fill="url(#wide-fire)"],.ember,
+ .creature>svg,#fighter>svg:first-child,#fighter .drone,.spirit-slot>svg,.fullhero>svg,.portrait.active>svg,
+ .idle-windup .intent.danger,.sceneicon>svg,.sceneicon>svg>g>g,.node.rest>svg>g>g,
+ .tavern-sprite,.tavern-emotion,.tavern-sparks,.counter-flame,.comic-portrait>svg,
+ .comic-mark,.comic-gifts,.comic-prop,.storyactor svg,.gifts>svg,.preview-strip,
+ .event-scene :is(.ev-flame,.ev-ash,.ev-rise,.ev-snow)
+),
+html[data-idle-paused] :is(#fighter,.creature,.fullhero,.sceneicon,.node.live,.card-foil,.forged .forge-work):before,
+html[data-idle-paused] :is(.node.rest,.goldBtn):after{animation-play-state:paused!important;will-change:auto!important}
+@media (max-width:520px),(pointer:coarse){
+ :is(.creature,.portrait-hero,.portrait-boss,.trinket svg,.stone,.crest,.trinket-icon,.bfx-comment,.comic-mark,.comic-prop,.comic-gifts,.storyactor,.gifts){filter:none!important}
+ .foe.aim .creature:before{--halo:#ffb020dd}
+ .bfx-active .creature:before{--halo:#ff588fcc}
+ :is(.creature>svg,#fighter>svg,.fullhero>svg,.portrait.active>svg,.portrait-hero>svg,.portrait-boss>svg,.tavern-sprite,.spirit-slot>svg){will-change:auto!important}
+ #overlay{backdrop-filter:none;background:rgba(7,5,21,.86)}
+ .card-foil:before,.goldBtn:after{animation:none;transform:none;opacity:.22}
+ :not(.legendary)>.card-foil{mask:none;padding:0}
+ :not(.legendary)>.card-foil:before{background:linear-gradient(136deg,#ffdf94aa,transparent 35%)}
+ .node.rest:after{display:none;animation:none!important}
+}

@@ -569,7 +569,7 @@ test('Обычная победа, переход в четвёртый акт, 
     s.path=[s.map.find(n=>n.y===14).id]
     node(s,'boss')
     const e=s.battle.enemies[0]
-    e.hp=1;e.phase=2
+    e.hp=1;e.phase=2;e.status={}
     s.potions=['fire']
     act(s,{type:'potion',index:0,target:0})
     assert.equal(s.trueEnding,false)

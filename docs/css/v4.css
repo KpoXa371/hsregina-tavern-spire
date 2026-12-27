@@ -297,7 +297,7 @@ button.ranking{text-align:left;gap:8px;font-size:14px;padding:8px 4px;min-height
 /* Облик и оба счётчика остаются на одной строке рядом с портретом. */
 .self .status.drake-meter{font:750 12px/1.2 Inter,sans-serif;gap:3px;padding-inline:5px;font-variant-numeric:tabular-nums}
 @media(max-width:365px){
- .self .status.drake-meter{font-size:11px;padding-inline:4px}
+ .self .status.drake-meter{max-width:100%;font-size:11px;letter-spacing:-.15px;gap:2px;padding-inline:3px}
 }
 
 /* Одна и та же оценка сделки в списке и перед подтверждением. */

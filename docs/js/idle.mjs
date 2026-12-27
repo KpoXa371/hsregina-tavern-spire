@@ -1,24 +1,32 @@
+import {compact,observeActivity} from './display-budget.mjs'
+import {ENEMIES} from './content.mjs'
 import {planFor} from './forecast.mjs'
 
 const floating=new Set(['barleyMoth','cloveCrow','opticDrone','slagOwl','snowglass','bellBat','drone','wisp','ghost','lich','raven','icicle','dragon','witch','beetle','imp','saw','magnet','midnight','queenBee','oracle','archon','keeperVoid'])
-const palette=['#ffaf59','#ffae52','#f8be74','#9edfff','#db91ff']
+const climates={cellar:1,forge:2,citadel:3,harbor:5,greenhouse:6,hearth:7,library:8}
+const palette=['#ffaf59','#ffae52','#f8be74','#9edfff','#db91ff','#47efda','#d5fd67','#ff8a32','#c99fff']
 const tau=2*Math.PI
 // Подложка живёт независимо от кадров ударов, раздачи и жестов.
-const small=matchMedia('(max-width: 520px)')
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
-const interval=1000/22, napAfter=15000
-let scene=-1,frame=0,timer=0,nextTick=0,activeUntil=0,canvas,ctx,w,h,saving=false
+const interval=1000/22
+let scene=-1,frame=0,timer=0,nextTick=0,nap=0,canvas,ctx,w,h,saving=false,foreground=true,overlay
+const paused=()=>!foreground||saving||reduced.matches||overlay.classList.contains('open')||document.getElementById('mixer')
 const glows=new Map()
 function resize(){
  if(!canvas)return
+ if(compact.matches||saving){
+  if(canvas.width||canvas.height)canvas.width=canvas.height=0
+  w=h=0
+  return
+ }
  const b=canvas.getBoundingClientRect()
  w=Math.round(b.width);h=Math.round(b.height)
- const scale=small.matches?1:Math.min(1.6,window.devicePixelRatio||1)
+ const scale=Math.min(1.6,window.devicePixelRatio||1)
  const width=Math.round(w*scale),height=Math.round(h*scale)
  if(canvas.width===width&&canvas.height===height)return
  canvas.width=width;canvas.height=height
  ctx.setTransform(scale,0,0,scale,0,0)
- if(!saving)draw(reduced.matches?1:performance.now()*.001)
+ if(foreground)draw(reduced.matches?1:performance.now()*.001)
 }
 // Один маленький прозрачный холст на оттенок, общий для пылинок и больших ореолов.
 function light(x,y,r,c,a){
@@ -101,6 +109,9 @@ function draw(t){
  }else if(scene===3){
   light(w*.3+w*.19*Math.sin(t*.43),h*.26,w*.7,'#4fc3ff',.29)
   light(w*.8,h*.43,w*.65,'#82fff2',.18+.046*Math.cos(t))
+ }else if(scene>4){
+  light(w*.35,h*.31,w*.61,tone,.26)
+  light(w*.87,h*(.42+.03*Math.sin(t*.43)),w*.46,scene===7?'#ffc249':'#cdacf8',.16)
  }else{
   light(w*.5,h*.34,w*.67,'#682ef7',.38)
   ctx.strokeStyle='#daabff';ctx.globalAlpha=.22;ctx.lineWidth=1.3
@@ -108,7 +119,7 @@ function draw(t){
    ctx.beginPath();ctx.ellipse(w*.5,h*.34,w*.47,w*.22,n*1.04+t*.09,0,tau);ctx.stroke()
   }
  }
- const count=[29,41,20,69,32][scene]
+ const count=[29,41,20,69,32,28,44,45,17][scene]
  for(let i=0;i<count;i++){
   const n=i*15.719
   const k=(t*(.03+.013*(i%5))+n)%1
@@ -118,66 +129,76 @@ function draw(t){
   const a=Math.sin(Math.PI*k)*(.55+.27*Math.cos(n+t*2))
   ctx.globalAlpha=a
   if(scene===4){shard(x,y,r*5,t*.38+n);continue}
+  if(scene===5){ctx.strokeStyle=tone;ctx.beginPath();ctx.arc(x,y,r*2,0,tau);ctx.stroke();continue}
+  if(scene===8){
+   ctx.save();ctx.translate(x,y);ctx.rotate(n+t*.5);ctx.fillStyle='#ffdf98'
+   ctx.fillRect(-3,-4,r*4,r*5);ctx.restore();continue
+  }
   if(!(i%5))light(x,y,r*5,tone,a*.63)
   ctx.globalAlpha=a
   ctx.fillStyle=i%3?tone:'#fffade';ctx.beginPath()
   ctx.ellipse(x,y,r,scene===0?r*1.7:r,0,0,tau);ctx.fill()
  }
 }
-function stop(){
- clearTimeout(timer);cancelAnimationFrame(frame)
- timer=frame=0
+function sleep(){
+ clearTimeout(nap);clearTimeout(timer);cancelAnimationFrame(frame)
+ nap=timer=frame=0
+ document.documentElement.setAttribute('data-idle-paused','')
 }
 function tick(now){
  frame=0
- if(now>=activeUntil||document.hidden||saving||reduced.matches)return
+ if(compact.matches||paused())return
  draw(now*.001)
  // Выравниваем частоту и на 60 Гц, и на 120 Гц. Между кадрами WebView не будим.
  nextTick=Math.max(nextTick+interval,now+interval/2)
- timer=setTimeout(()=>{
-  timer=0
-  if(performance.now()<activeUntil)frame=requestAnimationFrame(tick)
- },Math.max(0,nextTick-performance.now()-5))
+ timer=setTimeout(()=>{timer=0;frame=requestAnimationFrame(tick)},Math.max(0,nextTick-performance.now()-5))
 }
 function wake(){
- activeUntil=performance.now()+napAfter
- if(!frame&&!timer&&!document.hidden&&!saving&&!reduced.matches){
+ if(paused())return
+ document.documentElement.removeAttribute('data-idle-paused')
+ clearTimeout(nap)
+ nap=setTimeout(sleep,compact.matches?4000:15000)
+ // На телефоне достаточно статичного освещения в CSS. Не запускаем даже первый кадр.
+ if(!compact.matches&&!frame&&!timer){
   nextTick=performance.now()
   frame=requestAnimationFrame(tick)
  }
 }
 function refresh(){
- stop()
- if(!canvas||document.hidden)return
- if(saving){ctx.clearRect(0,0,w,h);return}
- if(reduced.matches){draw(1);return}
- nextTick=performance.now()
- if(nextTick<activeUntil)frame=requestAnimationFrame(tick)
- else draw(nextTick*.001)
+ sleep()
+ if(!canvas)return
+ resize()
+ if(reduced.matches&&foreground)draw(1)
+ wake()
 }
 export function setPowerSaving(enabled){
  saving=enabled===true
  document.documentElement.toggleAttribute('data-power-saving',saving)
- resize()
- refresh()
+ document.dispatchEvent(new Event('spire-power'))
+ if(canvas)refresh()
 }
 export function ambient(page,s){
  if(!canvas){
+  overlay=document.getElementById('overlay')
   canvas=document.createElement('canvas')
   canvas.id='atmosphere';canvas.setAttribute('aria-hidden','true')
   document.getElementById('room').after(canvas)
   ctx=canvas.getContext('2d')
-  resize()
   if(typeof ResizeObserver==='function')new ResizeObserver(resize).observe(canvas)
   else window.addEventListener('resize',resize)
-  small.addEventListener('change',resize)
+  compact.addEventListener('change',refresh)
   reduced.addEventListener('change',refresh)
-  document.addEventListener('visibilitychange',refresh)
-  for(const name of ['pointerdown','keydown','wheel','touchstart'])
+  new MutationObserver(refresh).observe(overlay,{attributes:true,attributeFilter:['class']})
+  // Настройки открываются поверх боя вне #overlay. Наблюдаем только прямых детей сцены.
+  new MutationObserver(changes=>{
+   if(changes.some(change=>[...change.addedNodes,...change.removedNodes].some(el=>el.id==='mixer')))refresh()
+  }).observe(document.getElementById('stage'),{childList:true})
+  observeActivity(active=>{foreground=active;refresh()})
+  for(const name of ['pointerdown','keydown','wheel'])
    document.addEventListener(name,wake,{passive:true,capture:true})
-  activeUntil=performance.now()+napAfter
  }
- const next=['home','shop','rest','result','accessory'].includes(page)?0:s?.act||0
+ const act=['home','shop','rest','result','accessory'].includes(page)?0:s?.act||0
+ const next=climates[s?.biomes?.[act-1]]||act
  if(scene!==next){
   scene=next
   document.getElementById('stage').dataset.climate=String(scene)
@@ -191,7 +212,7 @@ export function ambient(page,s){
   const foe=document.getElementById('foe'+i)
   if(!foe||!e.hp)return
   const intent=planFor(s,e)
-  foe.classList.toggle('idle-air',floating.has(e.id))
+  foe.classList.toggle('idle-air',floating.has(e.id)||!!ENEMIES[e.id]?.flying)
   foe.classList.toggle('idle-hurt',hurt(e))
   foe.classList.toggle('idle-windup',intent.type==='attack'&&intent.damage*intent.hits>=Math.min(s.hp+s.battle.block,Math.max(16,s.maxHp*.25)))
   foe.style.setProperty('--sway-offset',i?'-.85s':'-.17s')

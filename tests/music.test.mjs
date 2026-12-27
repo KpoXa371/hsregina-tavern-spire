@@ -128,7 +128,7 @@ test('У каждого врага своя партия. В новом стол
     }
   }
   const bosses=Object.values(ENEMIES).filter(e=>e.second)
-  assert.equal(bosses.length,19)
+  assert.equal(bosses.length,27)
   for(const e of bosses){
     const a=scoreFor(encounter(e)),b=scoreFor(encounter(e,2))
     assert.equal(a.theme,e.id)
@@ -221,5 +221,37 @@ test('Палубная тема, четыре карты без низких д�
   assert.equal(starts.length,sources.length)
   for(const n of sources)n.onended()
   assert(sources.every(n=>n.detached))
+ }finally{music.stop()}
+})
+
+test('Семь биомов сохраняют собственную тему независимо от номера акта',()=>{
+ const themes=['cellar','forge','citadel','harbor','greenhouse','hearth','library'].map(biome=>{
+  const map=act=>scoreFor({place:'map',act,biome})
+  assert.deepEqual(song(map(1)),song(map(3)))
+  return map(1).theme
+ })
+ assert.equal(new Set(themes).size,7)
+})
+
+test('Облегчённый синтез играет без панорамирования и эха, переключается на ходу',()=>{
+ const {ctx,out,starts}=audioGraph()
+ let delays=0,panners=0
+ const {createDelay,createStereoPanner}=ctx
+ ctx.createDelay=()=>{delays++;return createDelay()}
+ ctx.createStereoPanner=()=>{panners++;return createStereoPanner()}
+ const music=createMusic(ctx,out,true)
+ try{
+  music.set({place:'map',biome:'harbor'})
+  assert(starts.length>0)
+  assert.equal(delays,0)
+  assert.equal(panners,0)
+  music.setLight(false)
+  music.set({place:'map',biome:'greenhouse'})
+  assert.equal(delays,1)
+  assert(panners>0)
+  const before=panners
+  music.setLight(true)
+  music.set({place:'map',biome:'library'})
+  assert.equal(panners,before)
  }finally{music.stop()}
 })

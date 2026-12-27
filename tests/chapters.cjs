@@ -30,7 +30,7 @@ module.exports=async function chapters(open,snap){
    await p.waitForSelector(sel)
   }
   const page=async(key,i,name)=>{
-   const scene=script(key,'dragon')[i]
+   const scene=script(key,'dragon',undefined,(await read()).run)[i]
    assert.equal(await p.locator('.cinema h2').textContent(),scene.title)
    assert.equal(await p.locator('.manga.shot-'+scene.shot).count(),1)
    assert.deepEqual(await p.locator('.comic-mascot .comic-balloon-body b').allTextContents(),

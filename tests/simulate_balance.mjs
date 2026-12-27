@@ -2,7 +2,8 @@ import { pathToFileURL, fileURLToPath } from 'node:url'
 import { writeFileSync } from 'node:fs'
 import { parentPort, Worker, workerData } from 'node:worker_threads'
 import { availableParallelism } from 'node:os'
-import { spawnSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import {cardBlock,salvoBlock,wallBase,enemyTuning,encounterPace,targetIndices,potionOptions,createRun,act,available,canShard,canChoose,eventQuote,eventTargets,canPlay,intent,playCost,score,HEROES,CARDS,EVENTS,ENEMIES,RELICS,POTIONS} from '../docs/js/engine.mjs'
 import {createHash} from 'node:crypto'
 import {potionSlots,removable,shardPrice,cardOptions,areaStrike,canReroll,rerollPrice,goldenWindow} from '../docs/js/engine.mjs'
@@ -491,7 +492,7 @@ export function decide(s){
       const weights={boss:10,rest:s.hp<s.maxHp*.73?8:4,event:5,elite:!fragile&&s.hp>s.maxHp*(s.act===2?[.7,.75,.80,.85][Math.min(3,s.ascension||0)]:.7)?6:1,shop:s.gold>=105?7:2,fight:3}
       const path=max(available(s),node=>{
         const trap=s.act===1&&node.next.length&&node.next.every(id=>s.map.find(n=>n.id===id)?.type==='elite')
-        return weights[node.type]-(trap?4:0)
+        return weights[node.type]-(trap?4:0)+(node.hazard?(s.hp>s.maxHp*.85?.2:-.5):0)
       })
       return {type:'node',id:path.x.id}
     }
@@ -689,7 +690,7 @@ function verify(s){
 }
 export function simulate(N,base,ascension=0){
 assert(Number.isInteger(N)&&N>0&&Number.isInteger(base))
-const batch={},cards={},bosses={},potions={},relics={},events={},enemies={},played={},archetypes={},branches={}
+const biomes=[{},{},{}],batch={},cards={},bosses={},potions={},relics={},events={},enemies={},played={},archetypes={},branches={}
 const count=(obj,id)=>obj[id]=(obj[id]||0)+1
 for(const hero of process.env.SIM_HERO?[process.env.SIM_HERO]:Object.keys(HEROES)){
   const t={runs:N,wins:0,fights:0,actions:0,gifts:{},rerolls:0,groups:{},deathAct:[0,0,0],bossLoss:[0,0,0],floor:0,maxScore:0,causes:{},encore:{reached:0,hp:0,wins:0},tools:{}}
@@ -750,6 +751,13 @@ for(const hero of process.env.SIM_HERO?[process.env.SIM_HERO]:Object.keys(HEROES
       }
       if(!s.won&&s.phase==='result')t.causes[enemy]=(t.causes[enemy]||0)+1
     }
+    for(let j=0;j<Math.min(s.act,3);j++){
+      const stat=biomes[j][s.biomes[j]]??={entered:0,cleared:0,wins:0,bossLoss:0}
+      stat.entered++
+      if(s.won||s.act>j+1)stat.cleared++
+      else if(s.floor>=15)stat.bossLoss++
+      if(s.won)stat.wins++
+    }
     if(ascension===15&&s.won)t.encore.wins++
     for(const [key,distinct] of used)if(distinct.size>=2){
       const metric=branches[key]??={runs:0,wins:0}
@@ -783,7 +791,7 @@ for(const v of Object.values(cards)){
   v.pickRate=v.offered?+(100*v.picked/v.offered).toFixed(2):null
   v.winRate=v.runs?+(100*v.wins/v.runs).toFixed(2):null
 }
-return {runsPerClass:N,seedOffset:base,heroes:batch,total,cards,bosses,potions,relics,events,enemies,played,archetypes,branches}
+return {runsPerClass:N,seedOffset:base,heroes:batch,total,biomes,cards,bosses,potions,relics,events,enemies,played,archetypes,branches}
 }
 // Независимые серии считают одни и те же сценарии на каждой ступени.
 // Порядок завершения потоков не влияет на таблицы или начальные состояния.
@@ -813,8 +821,8 @@ if(workerData?.key&&parentPort){
   const report=shards?simulateSecret(level===0?500:200,offset,level):simulate(500,offset,level)
   if(!shards&&level>0){
     // Детальный драфт публикуем для 0, для лестницы сохраняем все контрольные счётчики.
-    const {heroes,total,seedOffset,runsPerClass,branches}=report
-    parentPort.postMessage({heroes,total,seedOffset,runsPerClass,branches})
+    const {heroes,total,seedOffset,runsPerClass,branches,biomes}=report
+    parentPort.postMessage({heroes,total,seedOffset,runsPerClass,branches,biomes})
   }else parentPort.postMessage(report)
 }else if(import.meta.url===pathToFileURL(process.argv[1]||'.').href){
 if(process.argv[2]&&process.env.TUNE)Object.assign(enemyTuning,JSON.parse(process.env.TUNE))
@@ -826,16 +834,16 @@ runFullReport().catch(error=>{console.error(error);process.exitCode=1})
 }
 }
 async function runFullReport(){
-const checks=spawnSync(process.execPath,['--test',...['engine','arsenal','season','foes','smart-draft','rarity','legends'].map(name=>fileURLToPath(new URL('./'+name+'.test.mjs',import.meta.url)))],{encoding:'utf8'})
-if(checks.status!==0)throw new Error(checks.error?.message||checks.stdout+checks.stderr)
+const checks=promisify(execFile)(process.execPath,['--test',...['engine','arsenal','season','foes','smart-draft','rarity','legends'].map(name=>fileURLToPath(new URL('./'+name+'.test.mjs',import.meta.url)))],{encoding:'utf8'})
+
 // Не более одного боя в комнате и пяти боссов даже с двойной вершиной и Архонтом.
 // Для верхней оценки считаем каждый этаж одновременно элитным и безупречным.
 const scoreBound=score({version:3,ascension:15,totalFloor:47,won:true,stats:{fights:47,elites:47,bosses:5,perfect:47}})
 assert(scoreBound<=32500)
 delete process.env.SIM_HERO
-const all=await series()
+const [all]=await Promise.all([series(),checks])
 const report={
-  version:'5.3.1',tuning:enemyTuning,draft:'Smart Synergy Draft',
+  version:'5.4',tuning:enemyTuning,draft:'Smart Synergy Draft',
   pace:Object.fromEntries(Object.keys(HEROES).map(hero=>[hero,[0,5,10,15].map(ascension=>encounterPace({hero,ascension,act:2,version:4}))])),
   mode:'normal',ascension:0,seed:'SHA256(tavern-test-<integer index>)',
   policy:'Scripted heuristic. No hidden information or search of future outcomes.',

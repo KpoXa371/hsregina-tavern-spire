@@ -307,3 +307,46 @@ test('Золотой удар завершает только настоящий
  assert(plan.fx.some(v=>v.hp===0))
  assert.equal(finalHits(plan).length,0)
 })
+
+test('Авторасход команды. Подписи идут по порядку, ядра и пламя достигают обеих целей до хода врагов',()=>{
+ const s=enterAs('pirate',foe('rat'),foe('goblin'))
+ Object.assign(s.battle,{attacks:1,doubloons:2,spentDoubloons:2})
+ const [opening,next]=move(s).segments
+ assert.equal(opening.kind,'opening')
+ const cues=opening.timed.filter(e=>e.label)
+ assert.deepEqual(cues.map(e=>e.label),['−2 Дубл.','+2 боч.','Залп!','Взрыв бочек!'])
+ cues.forEach((e,i)=>{
+  assert(e.span>=180&&e.span<=340&&e.time+e.span<=next.start)
+  if(i)assert(cues[i-1].time<e.time)
+ })
+ for(const cue of cues.slice(2)){
+  assert.deepEqual(cue.victims,[0,1])
+  const impacts=opening.timed.filter(e=>e.type==='damage'&&e.value===cue.value)
+  assert.equal(impacts.length,2)
+  assert(impacts.every(e=>e.time>cue.time&&e.time<cue.time+cue.span))
+ }
+})
+
+test('Усиление дронов и получение щита читаются как один импульс',()=>{
+ const s=enterAs('mech')
+ s.potions=['oil']
+ const [{timed}]=move(s,{type:'potion',index:0}).segments
+ const cue=timed.find(e=>e.type==='magnet')
+ assert.equal(cue.label,'Магнит +2')
+ assert(cue.span>=180&&cue.span<=340)
+ assert.equal(timed.find(e=>e.type==='divine').time,cue.time)
+})
+
+test('Эхо порохового заряда. Даже длинная серия не меняет порядок попаданий и помещается в один такт',()=>{
+ const s=enterAs('pirate',foe('rat'),foe('goblin'),foe('barrel'))
+ const b=s.battle
+ Object.assign(b,{doubloons:11,spentDoubloons:2})
+ b.status.echo=1
+ b.hand[0]={id:'powderCharge',gold:true,uid:b.nextUid++}
+ const {segments,fx}=move(s,{type:'play',index:0})
+ const cues=segments[0].timed.filter(e=>e.label)
+ assert(cues.length>5)
+ assert.equal(cues.filter(e=>e.type==='salvo').length,fx.filter(e=>e.type==='salvo').length)
+ assert(cues.every(e=>e.time+e.span<=segments[0].duration))
+ assert(segments[0].duration<=530)
+})

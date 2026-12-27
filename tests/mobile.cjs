@@ -32,22 +32,25 @@ async function checkMascot(page,name){
 }
 // Для готового к публикации репозитория не отправляем результаты автотеста в реальный топ.
 async function isolate(page){
- await page.route('**/*',async route=>{
-  const address=route.request().url()
-  if(!address.startsWith(url))return route.abort()
-  if(address.endsWith('/js/config.js')){
-   const response=await route.fetch()
-   const config=await response.text()
-   assert.match(config,/export const SUPABASE_URL/)
-   assert.match(config,/export const SUPABASE_ANON_KEY/)
-   return route.fulfill({response,body:config.replace(/(export const SUPABASE_(?:URL|ANON_KEY)\s*=\s*)['"][^'"]*['"]/g,"$1''")})
-  }
-  return route.continue()
+ // page.route отключает кэш, и SVG заново загружает уже готовые позы Леди HSRegina.
+ const cdp=await page.context().newCDPSession(page)
+ cdp.on('Fetch.requestPaused',async({requestId,request})=>{
+  const address=request.url
+  if(!address.startsWith(url))return cdp.send('Fetch.failRequest',{requestId,errorReason:'BlockedByClient'})
+  if(!address.endsWith('/js/config.js'))return cdp.send('Fetch.continueRequest',{requestId})
+  const response=await page.request.get(address)
+  const config=await response.text()
+  assert.match(config,/export const SUPABASE_URL/)
+  assert.match(config,/export const SUPABASE_ANON_KEY/)
+  const body=config.replace(/(export const SUPABASE_(?:URL|ANON_KEY)\s*=\s*)['"][^'"]*['"]/g,"$1''")
+  await cdp.send('Fetch.fulfillRequest',{requestId,responseCode:200,
+   responseHeaders:[{name:'Content-Type',value:'text/javascript'}],body:Buffer.from(body).toString('base64')})
  })
+ await cdp.send('Fetch.enable')
 }
 const out=process.env.SPIRE_SHOTS||'.tmp'
 fs.mkdirSync(out,{recursive:true})
-const executablePath=process.env.CHROME_PATH||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync)
+const executablePath=process.env.CHROME_PATH||['/usr/bin/chromium-browser','/usr/lib/chromium/chromium','C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync)
 async function signBook(page,name='Янтарный Лис'){
  await page.locator('#hero-name').fill(name)
  await page.locator('.book-form [type="submit"]').click()
@@ -123,136 +126,29 @@ async function run(){
    await page.screenshot({path:out+'/'+name+'.png'})
   }
   const only=process.argv.slice(2).find(arg=>arg.endsWith('-only'))
-  if(!only||only==='--end-turn-only')await require('./end-turn.cjs')(open,snap)
-  if(only==='--end-turn-only'){assert.deepEqual(failures,[]);return}
-  if(!only||only==='--guestbook-only')await require('./guestbook.cjs')(open,snap)
-  if(only==='--guestbook-only'){assert.deepEqual(failures,[]);return}
-  if(!only||only==='--trades-only')await require('./trades.cjs')(open,snap)
-  if(only==='--trades-only'){assert.deepEqual(failures,[]);return}
-  for(const name of ['road','journal','squads']){
-   if(!only||only==='--v52-only'||only==='--'+name+'-only')await require('./'+name+'.cjs')(open,snap)
-   if(only==='--'+name+'-only'){assert.deepEqual(failures,[]);return}
-  }
-  if(only==='--v52-only'){assert.deepEqual(failures,[]);return}
-  if(!only||only==='--polish-only')await require('./polish.cjs')(open,snap)
-  if(only==='--polish-only'){assert.deepEqual(failures,[]);return}
-  if(!only||only==='--card-types-only')await require('./card-types.cjs')(open,snap)
-  if(only==='--card-types-only'){assert.deepEqual(failures,[]);return}
-  if(!only||only==='--dragon-only')await require('./dragon.cjs')(open,snap)
-  if(only==='--dragon-only'){assert.deepEqual(failures,[]);return}
-  if(!only||only==='--intent-only')await require('./intent.cjs')(open,snap)
-  if(only==='--intent-only'){
-   assert.deepEqual(failures,[])
-   console.log('Intent icons, glossary and mobile layout passed')
-   return
-  }
-  if(!only||only==='--forge-only')await require('./forge.cjs')(open,snap)
-  if(only==='--forge-only'){
-   assert.deepEqual(failures,[])
-   console.log('Campfire forging, reveal, manual dismissal, reduced motion and dictionary tags passed')
-   return
-  }
-  if(!only||only==='--defense-only')await require('./defense.cjs')(open,snap)
-  if(only==='--defense-only'){
-   assert.deepEqual(failures,[])
-   console.log('Attack coverage and direct damage at 390×844 and 340×740 passed')
-   return
-  }
-  if(!only||only==='--build-summary-only')await require('./build-summary.cjs')(open,snap)
-  if(only==='--build-summary-only'){
-   assert.deepEqual(failures,[])
-   console.log('Build hints in specialization, accessories and deck at 390×844 passed')
-   return
-  }
-  if(!only||only==='--manual-only')await require('./manual.cjs')(open,snap)
-  if(only==='--manual-only'){
-   assert.deepEqual(failures,[])
-   console.log('Seven hero manuals, full potion belts, shop and event passed')
-   return
-  }
-  if(!only||only==='--features-only')await require('./features.cjs')(open,snap)
-  if(only==='--features-only'){
-   assert.deepEqual(failures,[])
-   console.log('Revival, haptics, leaderboard and inspection at 390×844 passed')
-   return
-  }
-  if(!only||only==='--rarity-only')await require('./rarity.cjs')(open,snap)
-  if(only==='--rarity-only'){
-   assert.deepEqual(failures,[])
-   console.log('Boss and elite rewards, shop tiers and legendary inspection at 390×844 passed')
-   return
-  }
-  if(!only||only==='--draft-only')await require('./draft.cjs')(open,snap)
-  if(only==='--draft-only'){
-   assert.deepEqual(failures,[])
-   console.log('Synergy draft, reward and shop at 390×844 passed')
-   return
-  }
-  if(!only||only==='--hand-only')await require('./hand.cjs')(open,snap)
-  if(only==='--hand-only'){
-   assert.deepEqual(failures,[])
-   console.log('Hand availability, prices and card inspection passed')
-   return
-  }
-  if(only==='--transfer-only'){
-   await transfer(browser,snap,failures)
-   assert.deepEqual(failures,[])
-   return
-  }
-  if(!only||only==='--guide-only')await require('./guide.cjs')(open,snap)
-  if(!only||only==='--chapters-only')await require('./chapters.cjs')(open,snap)
-  if(only==='--chapters-only'){
-   assert.deepEqual(failures,[])
-   console.log('Story, seven relics, mid-act choices and story event previews passed')
-   return
-  }
-  if(!only||only==='--foes-only')await require('./foes.cjs')(open,snap)
-  if(only==='--guide-only'||only==='--foes-only'){
-   assert.deepEqual(failures,[])
-   console.log(only==='--guide-only'?'Tutorial and ascension unlocks passed':'New enemies and boss dialogues passed')
-   return
-  }
-  const crossroadsOnly=only==='--crossroads-only'
-  if(crossroadsOnly||!process.argv.slice(2).some(arg=>arg.endsWith('-only'))){
-   await require('./crossroads.cjs')(open,snap)
-   if(crossroadsOnly){
-    assert.deepEqual(failures,[])
-    console.log('Event choices, class options, specialisation and potion exchanges passed')
-    return
+  const v52=['road','journal','squads']
+  const classic=['v3','power','travel','relic-belt','event-loot','gestures']
+  const suites=['biomes','end-turn','guestbook','changelog','trades',...v52,'polish','card-types','dragon',
+   'intent','forge','defense','build-summary','manual','features','rarity','draft','hand',
+   'guide','chapters','foes','crossroads','identity','builds','pack',...classic]
+  const subsets={'--v52-only':v52,'--classic-only':classic,'--journey-only':[],'--transfer-only':[]}
+  const queue=only?(subsets[only]||suites.filter(k=>only==='--'+k+'-only')):suites.slice()
+  if(only&&!queue.length&&!Object.hasOwn(subsets,only))throw Error('Неизвестный сценарий '+only)
+  // Каждый open() создаёт изолированный контекст. По умолчанию сохраняем последовательный запуск.
+  const jobs=Math.max(1,Math.min(4,parseInt(process.env.SPIRE_BROWSER_JOBS,10)||1))
+  async function runNext(){
+   while(queue.length){
+    const name=queue.shift()
+    await require('./'+name+'.cjs')(open,snap)
+    console.log('✓',name)
    }
   }
-  if(!['--journey-only','--classic-only'].includes(only)){
-  await require('./identity.cjs')(open,snap)
-  if(process.argv.includes('--identity-only')){
-   assert.deepEqual(failures,[])
-   console.log('Class decks, starters and enemy tempo passed')
-   return
-  }
-  await require('./builds.cjs')(open,snap)
-  if(process.argv.includes('--builds-only')){
-    assert.deepEqual(failures,[])
-    console.log('Scenes, build filters, choices and mobile cards passed')
-    return
-  }
-  await require('./pack.cjs')(open,snap)
-  if(process.argv.includes('--pack-only')){
-   assert.deepEqual(failures,[])
-   console.log('Pack combat, touch controls and codex passed')
-   return
-  }
-  }
+  await Promise.all(Array.from({length:jobs},runNext))
+  if(only==='--transfer-only')await transfer(browser,snap,failures)
+  if(only&&only!=='--journey-only'){assert.deepEqual(failures,[]);return}
   p=await open(390,844,true,true)
   const get=cmd=>p.locator('[data-a="'+cmd+'"]').first()
   const click=async cmd=>{await get(cmd).tap()}
-  if(only!=='--journey-only'){
-  await require('./v3.cjs')(open,snap)
-  await require('./power.cjs')(open,snap)
-  await require('./travel.cjs')(open,snap)
-  await require('./relic-belt.cjs')(open,snap)
-  await require('./event-loot.cjs')(open,snap)
-  await require('./gestures.cjs')(open,snap)
-  if(only==='--classic-only'){assert.deepEqual(failures,[]);return}
-  }
   const phase=async page=>page.locator('#stage').getAttribute('data-page')
   const node=async id=>{await click('node:'+id);await p.waitForTimeout(540)}
   const read=()=>p.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith('spire.game.')))))
@@ -562,6 +458,8 @@ async function transfer(browser,snap,failures){
  assert.equal(copy.profile.name,'Северный Страж')
  assert.equal(copy.profile.named,true)
  assert.equal(await b.locator('.guestbook').count(),0)
+ assert.equal(copy.profile.seenPatch,(await import('../docs/js/changelog.mjs')).CURRENT_PATCH)
+ assert.equal(await b.locator('.patch-notes-sheet').count(),0)
  assert.equal(copy.profile.tutorial.skipped,true)
  assert.deepEqual(copy.run,data.profile.run)
  assert.deepEqual(copy.story,data.profile.story)
