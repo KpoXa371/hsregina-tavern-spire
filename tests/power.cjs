@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict')
 
-// Измеряем только атмосферу. Анимации боя и карточные перелёты должны продолжить работу отдельно.
+// Проверяем покой на главной и после настоящего боевого действия.
 module.exports=async function checkPower(open,snap){
  const {createRun,act,available}=await import('../docs/js/engine.mjs')
  const p=await open(390,844)
@@ -9,13 +9,47 @@ module.exports=async function checkPower(open,snap){
  const state=()=>p.evaluate(()=>JSON.parse(localStorage['spire.game.v2.guest']))
  const count=()=>p.evaluate(()=>document.getAnimations().filter(a=>a.playState==='running'&&a.effect?.getTiming().iterations===Infinity).map(a=>a.animationName))
  const size=()=>p.locator('#atmosphere').evaluate(c=>[c.width,c.height])
+ async function idle(){
+  await p.clock.fastForward(4100)
+  await p.clock.runFor(250)
+  assert.deepEqual(await count(),[],'Через 4 секунды на телефоне фон замирает')
+  const asleep=await screen()
+  await p.clock.runFor(500)
+  const after=await screen()
+  assert.equal(after.raf,asleep.raf)
+  assert.equal(after.pending,0)
+  assert.equal(after.blur,0)
+  assert.equal(after.frames,0)
+  const heavy=await p.evaluate(()=>{
+   const faults=[]
+   for(const el of document.querySelectorAll('#stage,#stage *'))for(const pseudo of [null,'::before','::after']){
+    const style=getComputedStyle(el,pseudo)
+    if(style.backdropFilter!=='none'||/blur\(|drop-shadow\(/.test(style.filter))
+     faults.push([el.tagName,el.getAttribute('class'),pseudo,style.filter,style.backdropFilter])
+   }
+   return faults
+  })
+  assert.deepEqual(heavy,[])
+ }
  try{
   await p.clock.install()
   await p.addInitScript(()=>{
    Object.defineProperty(window,'devicePixelRatio',{value:3})
+   localStorage.setItem('spire.music','0')
+   window.AudioContext=class extends window.AudioContext{
+    constructor(options){super(options);window.audio=this}
+   }
    const logs=window.activity={raf:0,frames:0,sprites:0,gradients:0,deal:0,hits:0,blur:0,widths:[],layers:0}
-   const request=window.requestAnimationFrame
-   window.requestAnimationFrame=function(fn){logs.raf++;return request.call(window,fn)}
+   const request=window.requestAnimationFrame,cancel=window.cancelAnimationFrame,pending=new Set()
+   logs.pending=0
+   function release(id){pending.delete(id);logs.pending=pending.size}
+   window.requestAnimationFrame=function(fn){
+    logs.raf++
+    const id=request.call(window,t=>{release(id);fn(t)})
+    pending.add(id);logs.pending=pending.size
+    return id
+   }
+   window.cancelAnimationFrame=function(id){release(id);cancel.call(window,id)}
    const proto=CanvasRenderingContext2D.prototype
    for(const [name,counter] of [['clearRect','frames'],['drawImage','sprites'],['createRadialGradient','gradients']]){
     const method=proto[name]
@@ -55,13 +89,7 @@ module.exports=async function checkPower(open,snap){
   assert.deepEqual(await p.evaluate(()=>document.getAnimations()
    .filter(a=>a.effect?.getTiming().iterations===Infinity&&a.effect.getKeyframes().some(k=>k.boxShadow))
    .map(a=>a.animationName)),[])
-  await p.clock.fastForward(4100)
-  assert.deepEqual(await count(),[],'Через 4 секунды на телефоне фон замирает')
-  await p.clock.runFor(250)
-  const asleep=await screen()
-  await p.clock.runFor(500)
-  assert.equal((await screen()).raf,asleep.raf)
-  assert.equal((await screen()).frames,0)
+  await idle()
   await tap('sound')
   await p.waitForSelector('#mixer')
   assert.deepEqual(await count(),[])
@@ -112,6 +140,8 @@ module.exports=async function checkPower(open,snap){
   assert.equal(stats.layers,1,'Бой повторно использует холст')
   assert.equal(stats.frames,0)
   await p.waitForFunction(()=>!document.querySelector('#particles[data-active],.bfx-surface'))
+  await idle()
+  await p.waitForFunction(()=>window.audio?.state==='suspended')
   await tap('deck')
   await p.waitForSelector('#overlay.open')
   assert.deepEqual(await count(),[])

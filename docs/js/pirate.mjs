@@ -240,7 +240,7 @@ export function quote(s,c,steps,passes){
 
 // Веер показывает текущее значение первого удара. В нижней панели остаются
 // отдельные суммы повторов, эффекты реликвий и урон дополнительных залпов.
-export function pirateBrief(c,b,steps,values,invoice,sash=false){
+export function pirateBrief(c,b,steps,values,invoice){
  const n=steps[0][1],m=steps[1]?.[1]
  const live=(i=0)=>{
   const raw=steps[i][1],value=values[i]?.[0]??raw
@@ -251,22 +251,19 @@ export function pirateBrief(c,b,steps,values,invoice,sash=false){
  const guns=invoice?.shots||0
  const price=count?' за '+coin(count):''
  const gunsText=guns===1?'. Залп':guns?'. '+shots(guns):''
- const first=!b.attacks?1+(b.status.plunder||0)+Number(sash):0
  switch(c.id){
-  case 'pirateStrike':return line(live(),' урона',first?'. +'+coin(first):'')
+  case 'pirateStrike':case 'prizeRaid':return line(live(),' урона')
   case 'pirateGuard':return line(live(),' Блока')
-  case 'prizeRaid':return line(live(),' урона. +',coin(m+first))
-  case 'royalCache':return line(live(),' Блока. ',count?'Контрабанда ★ ×'+count:'Нет покупки')
-  case 'pocketMarket':return line(live(),' Блока. ',count?'Контрабанда'+price:'Без Контрабанды')
-  case 'bribe':return line('Возьмите ',cards(n),count?'. +'+invoice.energy+'⚡'+price:'')
+  case 'royalCache':case 'pocketMarket':return line('Блок ',live(),count?'. Контрабанда':'. Нет Дублона на Контрабанду',c.id==='royalCache'?' ★':'',count?price+', 0⚡':'')
+  case 'bribe':return line('Добор ',n,count?'. +'+invoice.energy+'⚡'+price:'. Нет 2 Дублонов на +1⚡')
   case 'treasureChart':case 'rumTrade':case 'hiddenStash':return line('+',coin(n),'. Возьмите ',cards(m))
   case 'quartermaster':return line('За первую покупку в ход +1⚡ и ',n,form(n,' карта',' карты',' карт'))
   case 'luckyPurse':return line('За первую атаку хода +',coin(n))
-  case 'smugglersCove':return line(count?'Контрабанда ★'+price:'Нужен Дублон на Контрабанду ★')
-  case 'roundShot':return line(live(),' урона',price,gunsText,'. +',m,' карта')
+  case 'smugglersCove':return line(count?'Контрабанда ★'+price+', 0⚡':'Нужен Дублон на Контрабанду ★')
+  case 'roundShot':return line('Удар ',live(),price,gunsText?gunsText+' и карта':'. +'+m+' карта')
   case 'chainShot':return line('−',n,' Блока. Удар ',live(1),'. Слабость ',steps[2][1])
-  case 'grapeshot':return line('Всем ',live(),' урона',price,gunsText)
-  case 'powderCharge':return line('Всем ',live(),' урона. ',guns?shots(guns)+price:'Без залпов')
+  case 'grapeshot':return line('Всем ',live(),price,gunsText)
+  case 'powderCharge':return line('Всем ',live(),'. ',guns?shots(guns)+price:'Нет 2 Дублонов на залп')
   case 'guncrew':return line('Залп +',n,'. +',coin(m),'. +',live(2),' Блока')
   case 'mortarVolley':return line('Всем ',live(),' урона. +',live(1),' Блока')
   case 'ironclad':return line(live(),' Блока',price,gunsText,'. +',coin(m))
@@ -276,16 +273,16 @@ export function pirateBrief(c,b,steps,values,invoice,sash=false){
   case 'cutlassDance':return line('Три удара по ',live(),'. +',live(1),' Блока')
   case 'ropeSwing':return line(live(),' урона. Возьмите ',cards(m))
   case 'deckDuel':return line('Крадёт ',n===1?'1':'до '+n,' Силы. ',live(1),' урона')
-  case 'redFlag':return line('За 2 атаки +',n,' Силы. Кираса ',m)
+  case 'redFlag':return line('За 2 атаки +',n,' Силы. В ход +',m,' Блока')
   case 'plankWalk':return line(live(),' урона. ×2 по слабым или уязвимым')
   case 'boardingParty':return line('Два удара по ',live(),'. +',live(1),' Блока')
   case 'captainsMark':return line('Слабость ',n,', Уязвимость ',m,'. +2 Дублона')
   case 'spareDagger':return line('Два удара по ',live())
   case 'powderKeg':return line(live(1),' Блока. ',n,' бочки бьют всех на ',5*n)
-  case 'fireTrail':return line(live(),' урона. ',b.kegs?'Взрыв бьёт всех на '+powderDamage(b,m):'Взрыв бочек ×'+m)
+  case 'fireTrail':return line(live(),' урона. ',b.kegs?'Взрыв бочек всем на '+powderDamage(b,m):'Взрыв бочек ×'+m)
   case 'signalFlags':return line('Первый навык хода даёт ',barrels(n))
   case 'deckArmor':return line(live(),' Блока с учётом залпов')
-  case 'repairCrew':return line(live(),' Блока. ',count?'Щит'+price:'Не хватит на щит')
+  case 'repairCrew':return line(live(),' Блока. ',count?'Щит'+price:'Нет 2 Дублонов на щит')
   case 'goldenFleet':return line(n,' бочки сразу и каждый ход')
   case 'barrelRoll':return line('1 бочка. ',live(1),' урона с учётом бочек')
   case 'admiralOrder':return line('Каждый залп даёт ',n,' Блока')

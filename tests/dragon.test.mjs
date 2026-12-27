@@ -110,7 +110,7 @@ test('Все обычные и золотые карты · прогноз дв�
      assert(info.briefParts?.length,def.id)
      const short=info.briefParts.map(p=>p.text).join('')
      assert.doesNotMatch(short+info.desc,/undefined|NaN|Infinity|#|\.\./,def.id)
-     assert(short.length<=38,def.id)
+     assert(short.length<=(def.ops.some(([op])=>op==='rendWing')?54:38),def.id)
      const predicted=forecast(s,0,-1,0)
      assert.deepEqual(s,before,def.id)
      const reload=snapshot(s)

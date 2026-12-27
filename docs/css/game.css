@@ -15,7 +15,7 @@ p{line-height:1.5;color:#e3ddf2}
 img,svg{display:block;max-width:100%;pointer-events:none}
 svg{width:100%;height:100%}
 button{color:inherit;border:0;background:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;padding:0;
- font:inherit;font-weight:650;line-height:1.28;outline-offset:3px;transition:filter .16s,background-color .2s,box-shadow .16s;touch-action:manipulation}
+ font:inherit;font-weight:650;line-height:1.28;outline-offset:3px;transition:background-color .2s;touch-action:manipulation}
 button:hover{filter:brightness(1.13)}button:active{filter:brightness(1.3)}button:focus-visible{outline:2px solid var(--blue)}
 button:disabled{opacity:.42;filter:grayscale(.4);cursor:default}
 small,.sub{display:block;font:500 12.5px/1.4 Inter,"Segoe UI",sans-serif;color:var(--mute)}
@@ -157,8 +157,8 @@ nav button:nth-child(2) .ico{color:#ffd651}
 .bottle,.empty{border:1px solid #9c61d584;border-radius:11px;background:#1a102a}
 .bottle.on{background:#7135a2;box-shadow:inset 0 0 8px #f8ccff}
 .empty{border:1px dashed #aa85d155;color:#9e87bc7a;background:#0f0b1880}
-.flashed{animation:spark .72s ease-in-out}
-@keyframes spark{30%{filter:brightness(2) drop-shadow(0 0 6px #ffcf38);transform:scale(1.16)}}
+.flashed{animation:spark .46s ease-in-out}
+@keyframes spark{30%{opacity:.8;transform:scale(1.16)}}
 .atlas,.battle{display:flex;flex-direction:column;position:relative;min-height:0;flex:1}
 .atlas{background:linear-gradient(180deg,#0e0b21bf,#31204099 35%,#1b1234ad 70%,#100c20)}
 .maphead,.mapfoot,.sticky{display:flex;align-items:center;justify-content:space-between;padding:11px 17px;gap:12px;flex:none;background:#171125d6;z-index:2;box-shadow:0 3px 14px #0e051e75}
@@ -230,7 +230,7 @@ nav button:nth-child(2) .ico{color:#ffd651}
 .metrics div+div{border-left:1px solid var(--rim)}
 .metrics b{display:block;color:white;font-size:20px;font-family:var(--head)}
 .metrics .yellow{color:var(--sun)}.resultlinks{display:flex;align-items:center;justify-content:space-around;min-height:38px;gap:22px;color:#e3c4ff}
-#overlay{position:absolute;z-index:20;inset:0;display:none;background:#070515b5;backdrop-filter:blur(5px);align-items:flex-end;
+#overlay{position:absolute;z-index:20;inset:0;display:none;background:#070515db;align-items:flex-end;
  padding-top:max(env(safe-area-inset-top),var(--inset-top,0px))}
 #overlay.open{display:flex}
 .sheet{width:100%;min-height:220px;max-height:95%;display:flex;flex-direction:column;border-radius:24px 24px 0 0;

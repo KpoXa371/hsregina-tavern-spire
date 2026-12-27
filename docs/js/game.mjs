@@ -28,7 +28,7 @@ import {forecast,planFor,defenseForecast} from './forecast.mjs'
 import {animateCombat,rush,aim as drawAim,clearAim} from './combat-fx.mjs'
 import {wake,toggleSound,isMuted,sound,burst,soundtrack,mix,setLevel} from './fx.mjs'
 import {account,persist,top,board,syncLabel,refreshDay,restore,start,save,telegram,buzz,nav,setHeroName} from './client.mjs'
-import {deal,clearCards} from './flight.mjs'
+import {deal,clearCards,finishEffects,showBiome,showRewards,showScore} from './flight.mjs'
 import {ambient,setPowerSaving} from './idle.mjs'
 import {beforeTravel,afterTravel,workbench,rushForge} from './travel.mjs'
 import {mountScenery} from './scenery.mjs'
@@ -59,7 +59,8 @@ const soundBtn=()=>ib('sound',isMuted()?'mute':'sound','Звук, вибраци
 const motion=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches
 let s=null,home=true,hero='keeper',ascension=0,selected=-1,pot=-1,layers=[],busy=false,timer,previous='',shopPose='shop',phrase='',period='day',filter='all'
 const dirty=syncLabel
-let personal=false
+let personal=false,enteringBiome=false,recordScore=false
+const guardedTurn=new WeakMap()
 
 let tale,review=null,codexTab='chapters'
 const cut=()=>review||tale?.current
@@ -372,7 +373,7 @@ function drawPopup(){
 function closeAll(){layers=[];drawPopup()}
 function back(){
  if(needsName())return
- if($('.coach'))return $('.coach').advance(true)
+ if($('.coach'))return advanceCoach(true)
  if(busy)return rushForge()||rush()
  if(by('mixer'))return dismissMix()
  if($('.png-preview'))return $('.png-preview').close()
@@ -530,7 +531,7 @@ function setupBelt(offset){
 function hud(){
  return `<div class="hud"><header>
  ${ib('pause','menu','Меню похода')}
- <div class="meters">${stat('hp',s.hp+'<small>/'+s.maxHp+'</small>','health')}${stat('gold',s.gold,'yellow')}${stat('floor',s.totalFloor,'ice')}</div>
+ <div class="meters">${stat('hp','<span class="current-hp">'+s.hp+'</span><small>/'+s.maxHp+'</small>','health')}${stat('gold',s.gold,'yellow')}${stat('floor',s.totalFloor,'ice')}</div>
  ${btn('deck',I('deck')+s.deck.length,'deckcount','aria-label="Колода"')}${soundBtn()}
  </header>
  <div class="belt">${btn('seal',I(s.shards.length===3?'crown':'relic')+s.shards.length+'/3','shards','aria-label="Печать Таверны"')}<div class="relics" role="group" aria-label="Реликвии похода">${s.relics.map(id=>btn('relic:'+id,relicArt(id),'trinket',`data-relic="${id}" aria-label="${RELICS[id].name}"`)).join('')}</div>
@@ -572,8 +573,9 @@ function focusPath(smooth){
 // Движок отдаёт текст и направления изменений отдельно. Разметка остаётся в интерфейсе.
 function cardText(v,brief=false){
  if(!v.parts)return esc(v.desc)
- return (brief&&v.briefParts||v.parts).map(({text,change})=>change?
+ const html=(brief&&v.briefParts||v.parts).map(({text,change})=>change?
   '<b class="live-num '+(change>0?'up':'down')+'">'+esc(text)+'</b>':esc(text)).join('')
+ return brief?html.replace('Перерожд','Пере<wbr>рожд'):html
 }
 function costStyle(v){
  return v.cost<v.baseCost?' discounted':''
@@ -587,6 +589,7 @@ const foil=v=>v.rarity==='legendary'||v.gold?'<span class="card-foil" aria-hidde
 function card(c,mode='mini',live=false,v=cardInfo(c,live?s:undefined,live?enemyFocus:null)){
  return `<div class="card ${mode} ${v.rarity} ${v.type==='status'?'burnt-status':v.type} ${v.gold?'golden':''}">
  <div class="pip${costStyle(v)}" aria-label="Энергия ${v.cost}${costStyle(v)?' вместо '+v.baseCost:''}">${v.cost}</div><div class="illustration">${cardArt(c.id)}</div><span class="stone-seat">${jewel(v,'stone')}</span>${jewel(v,'crest')}${foil(v)}
+ ${mode==='inhand'&&v.exhaust?'<span class="exhaust-mark" role="img" title="Сжигание" aria-label="Сжигание">'+I('fire')+'</span>':''}
  ${typeMark(v.type,'medallion')}${v.triplet?'<span class="triplet-badge">×2</span>':''}
  <div class="card-title">${v.name.replace('Броне','Броне<wbr>')}${v.gold?' ★':''}</div>
  <div class="card-kind">${typeMark(v.type)}${mode==='full'?'<span class="kind-rarity" aria-label="Редкость '+rarity[v.rarity].toLowerCase()+'">'+rarity[v.rarity]+'</span>':''}</div>
@@ -658,7 +661,7 @@ function life(v,cover=null){
  return `<div class="lifebar"><span class="health-trail" style="width:${Math.max(0,v.hp/v.maxHp*100)}%"></span><i style="width:${Math.max(0,v.hp/v.maxHp*100)}%"></i><b>${Math.max(0,v.hp)} / ${v.maxHp}</b>${v.block?stat('block',v.block,'barblock'):''}${badge}</div>`
 }
 // Во время наведения оставляем захват указателя на исходной кнопке веера.
-const handDescription=(v,combo)=>types[v.type]+(combo?' · Комбо готово':'')
+const handDescription=(v,combo)=>types[v.type]+(v.exhaust?' · Сжигание':'')+(combo?' · Комбо готово':'')
 let enemyFocus=null
 function focusNumbers(index){
  if(index===enemyFocus||busy||!s?.battle||home||!$('.battle'))return
@@ -809,7 +812,7 @@ function battle(){
   return btn('select:'+i,card(c,'inhand',true,info),className+(selected===i?' chosen':''),`aria-description="${handDescription(info,combo)}" aria-label="${esc(info.name)}${info.triplet?' · Триплет, дважды':''}${reason?' · '+reason:''}" style="--dx:${offset}%;--rot:${offset*.117}deg;--dy:${offset*offset*.009}px;--z:${i+1}" data-hand="${i}"`)
  }).join('')
  const counter=s.hero==='dragon'?drakeGauge(b):s.hero==='pirate'?b.doubloons+' · '+b.spentDoubloons%4+'/4'+(b.kegs?' · '+b.kegs+' боч.':''):b.pack?b.pack.reduce((sum,d)=>sum+huntPower(b,d),0):s.hero==='mech'?((b.drones||[]).length+'/5'):s.hero==='keeper'?(chosen?`${b.triplets[v.id]||0}/3`:'Триплет'):`${b.chain%3}/3`
- return `<section class="battle${b.pack?' with-pack':''}${cover.defended?' defended':''}">
+ return `<section class="battle${s.hp*4<s.maxHp?' critical':''}${b.pack?' with-pack':''}${cover.defended?' defended':''}">
  <div class="turnhead">${btn('log',I('clock')+'Ход '+b.turn,'turnlog','aria-label="Журнал боя, ход '+b.turn+'"')}<span>${b.hazard?'Засада':b.empowered?'Усиленная элита':names[s.history.at(-1)?.type]||'Бой'} · ${s.act}.${s.floor}</span>${btn('dictionary',I('book')+'Словарь','dictionary-btn')}${ib('help','help','Правила боя')}</div>
  <div class="enemyrow many${living}">${foes}</div>
  ${spiritRow(b,v?.spirit)}
@@ -1091,7 +1094,18 @@ function teach(page,manual=false){
  const legend=page==='map'?['fight','event','shop','rest','elite'].map(id=>'<span>'+nodeArt(id)+names[id]+'</span>').join(''):''
  coach(stage,root,profile,plan,()=>persist(true),'<div class="coach-key">'+legend+'</div>')
 }
+function announceBiome(){
+ if(!enteringBiome||currentPage()!=='map'||$('.coach'))return
+ enteringBiome=false
+ sound('biome',biomeId(s))
+ showBiome(biomeFor(s))
+}
+function advanceCoach(skip){
+ $('.coach')?.advance(skip)
+ announceBiome()
+}
 function render(prepared){
+ finishEffects()
  enemyFocus=null
  const page=currentPage(), changed=previous!==page
  if(page!=='battle')protection=null
@@ -1110,6 +1124,20 @@ function render(prepared){
  if(page==='battle'&&(selected>=0||pot>=0))showForecast(selected,pot)
  previous=page
  if(page==='map')focusPath(false)
+ if(changed&&page==='reward')showRewards()
+ if(changed&&page==='result'){
+  if(!s.won)sound('defeat')
+  sound('mascot',s.won?'victory-wheel':'sad')
+  showScore(score(s),recordScore||!!newLevel(s))
+ }
+ if(page==='battle'&&protection?.defended&&guardedTurn.get(s.battle)!==s.battle.turn){
+  guardedTurn.set(s.battle,s.battle.turn)
+  sound('fullGuard')
+ }
+ if(page==='scene'||page==='shop'||changed&&page==='reward'){
+  const reaction=root.querySelector('.comic-mascot [data-pose]')
+  if(reaction)sound('mascot',reaction.dataset.pose)
+ }
  if(page==='scene'&&motion())$('.cinema').animate([{opacity:.5,transform:'translateY(4px)'},{opacity:1,transform:'none'}],210)
  if(page==='shop'){
   // При смене позы хозяйки удерживаем просмотренный товар на прежней высоте.
@@ -1119,12 +1147,13 @@ function render(prepared){
  setupBelt(offset)
  // После добора или розыгрыша на том же экране впервые могут появиться помехи и дебаффы.
  if((changed||page==='battle')&&!home&&!cut())teach(page)
+ announceBiome()
  if(changed&&motion())root.animate([{opacity:.55},{opacity:1}],220)
  updateBack()
 }
 async function runAction(action){
  if(action.type==='end'&&(busy||endGuard.blocked(s?.battle)))return
- const old=s.phase,inventory={phase:old,gold:s.gold,relics:[...s.relics],potions:[...s.potions]}
+ const old=s.phase,inventory={phase:old,hp:s.hp,gold:s.gold,relics:[...s.relics],potions:[...s.potions]}
  const forging=action.type==='forge'?{...s.deck[action.index]}:null
  if(!forging&&old!=='battle'&&motion()){
    if(action.type==='node')closeAll()
@@ -1135,7 +1164,13 @@ async function runAction(action){
  const before=animate?(typeof structuredClone==='function'?structuredClone(s):JSON.parse(JSON.stringify(s))):null
  const prev={act:s.act,bosses:s.stats.bosses,phase:old,foe:s.battle?.enemies.find(e=>e.hp>0)?.id}
  const wasDefended=protection?.defended
+ const legendary=old!=='battle'&&s.deck.filter(c=>CARDS[c.id].rarity==='legendary').length
  const fx=act(s,action)
+ if(prev.act!==s.act)enteringBiome=s.act<=3
+ if(s.phase==='result')recordScore=score(s)>account.profile.best
+ if(action.type==='play')sound('cardPlay',{combo:before.battle.plays+1})
+ if(['potion','buy','freeze','reroll','rest'].includes(action.type))sound(action.type)
+ if(old!=='battle'&&s.deck.filter(c=>CARDS[c.id].rarity==='legendary').length>legendary)sound('legendary')
  endGuard.applied(action.type,s.phase==='battle'?s.battle:null)
  protection=null
  if(animate&&action.type==='play'&&CARDS[before.battle.hand[action.index].id].type!=='attack')buzz('light')
@@ -1207,7 +1242,7 @@ async function runAction(action){
    sound('draw')
    if(old==='battle'&&action.type==='end')buzz('light')
  }
- if(!animate&&fx.length)burst(fx,buzz)
+ if(!animate&&fx.length)burst(fx,buzz,action.type)
 }
 function inspect(c,action='',live=false,owner=null){
  const v=cardInfo(c,live?s:undefined,live?enemyFocus:null)
@@ -1500,6 +1535,7 @@ async function begin(mode){
   const ticket=await start({mode,hero,ascension:mode==='daily'?0:ascension})
   if(!account.profile.runs&&!account.profile.tutorial)account.profile.tutorial={seen:[],skipped:false}
   s=createRun({...ticket,unlocks:account.profile.unlocks});s.startedAt=ticket.startedAt;hero=s.hero
+  enteringBiome=true
   if(s.phase!=='gift')track(tale,s,null)
   tale.potions=[...new Set([...(tale.potions||[]),...s.potions])]
   clearSelection();closeAll();home=false;save(s);render()
@@ -1508,6 +1544,7 @@ async function begin(mode){
 function selectCard(i){
  if(!s.battle.hand[i])return
  if(i===selected&&canPlay(s,i)&&!cardInfo(s.battle.hand[i],s).target){cast();return}
+ sound('cardTap')
  selected=i;pot=-1;spiritFocus=0;buzz();updateSelection()
 }
 function cast(target,choice){
@@ -1556,7 +1593,7 @@ async function handle(command,source){
  if(layers.length)layers.at(-1).top=$('.sheet-body').scrollTop
  switch(a){
  case 'learn':return teach(currentPage(),true)
- case 'coachSkip':case 'coachNext':return $('.coach')?.advance(a==='coachSkip')
+ case 'coachSkip':case 'coachNext':return advanceCoach(a==='coachSkip')
  case 'bossPanel':return bossPanel()
  case 'rules':return layer('Правила дня',dailyRules(s.rules))
  case 'wardrobe':return wardrobe()
@@ -1790,6 +1827,7 @@ function holdForDetails(el,e){
 const presses=busyPresses()
 document.addEventListener('pointerdown',e=>{
  if(e.button!==0)return
+ finishEffects()
  const speeding=busy&&!e.target.closest('.forge-stage')
  const ignore=speeding||!!e.target.closest('.endbtn:disabled')
  presses.down(e,ignore)
@@ -1828,6 +1866,7 @@ document.addEventListener('pointermove',e=>{
  if(Math.hypot(dx,dy)>9||drag.moved){
   if(!drag.moved){
    drag.moved=true
+   sound('cardTap')
    clearTimeout(drag.timer)
    drag.el.classList.add('aim-source')
    drag.beast=needsSpirit(CARDS[s.battle.hand[drag.i].id]);spiritFocus=0
@@ -1894,6 +1933,7 @@ function release(e){
   job?.catch(recover)
  }else updateSelection()
 }
+document.addEventListener('visibilitychange',()=>{if(document.hidden)finishEffects()})
 window.addEventListener('blur',()=>{
  cancelStoreHold()
  if(!drag){focusNumbers(null);return}
@@ -1911,7 +1951,10 @@ document.addEventListener('click',e=>{
  if(e.isTrusted)wake()
  const el=e.target.closest('[data-a]')
  if(!el||el.disabled)return
- if(!['sound','mute','mixclose'].includes(el.dataset.a)&&!el.dataset.a.startsWith('improve:'))sound('click')
+ const command=el.dataset.a.split(':')[0]
+ if(['advance','skip','reply','replay'].includes(command))sound('page')
+ else if(!['sound','mute','mixclose','improve','select','use','cast','chooseCard','buy','freeze','reroll','rest'].includes(command)&&
+  !(command==='target'&&(selected>=0||pot>=0)))sound('click')
  handle(el.dataset.a,el).catch(recover)
 })
 document.addEventListener('keydown',e=>{
@@ -1932,6 +1975,7 @@ async function init(){
   await restore(toast,()=>{if(by('sync'))by('sync').textContent=dirty()})
   setPowerSaving(account.profile.powerSaving)
   s=account.run
+  enteringBiome=s?.phase==='gift'||!!(s?.act<=3&&s.floor===0&&account.story?.current?.key.startsWith('enter'))
   if(s)hero=s.hero
   tale=account.story??=storyState()
   migrateStory(tale)

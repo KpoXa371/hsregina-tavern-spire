@@ -55,8 +55,8 @@
 .dealt-back .avatar{width:64%;height:auto}
 .lifebar .health-trail{position:absolute;left:0;top:0;bottom:0;background:#fff8e4;border-radius:inherit;transition:width .25s ease-out .12s}
 .lifebar i{transition:width .13s ease-out}
-.belt .flashed{animation:pulse-trinket .57s ease-out}
-@keyframes pulse-trinket{0%,100%{transform:none}32%{transform:translateY(-4px) scale(1.16) rotate(-8deg);filter:drop-shadow(0 0 5px #ffde54) brightness(1.8)}62%{transform:rotate(6deg) scale(1.09)}}
+.belt .flashed{animation:pulse-trinket .5s ease-out}
+@keyframes pulse-trinket{0%,100%{transform:none}32%{transform:translateY(-4px) scale(1.16) rotate(-8deg)}62%{transform:rotate(6deg) scale(1.09)}}
 @media(prefers-reduced-motion:reduce){.lifebar i,.lifebar .health-trail{transition:none}.belt .flashed{animation:none}}
 
 

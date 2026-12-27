@@ -56,6 +56,18 @@ test('Особые боевые сигналы отличают Хрипы, др
   assert.equal(combatPulse({type}),level)
  }
  assert.equal(combatPulse({type:'damage',target:'hero',value:15}),'warning')
- assert.equal(combatPulse({type:'damage',target:0,value:25}),undefined)
+ assert.equal(combatPulse({type:'damage',target:0,value:21}),undefined)
  assert.equal(combatPulse({type:'block',target:'hero',value:-25}),undefined)
+})
+test('Сильный удар совпадает с потерей щита, уроном от 22 или добиванием',()=>{
+ for(const type of ['damage','lightning']){
+  assert.equal(combatPulse({type,target:0,value:22}),'heavy')
+ }
+ assert.equal(combatPulse({type:'poison',value:22}),undefined)
+ assert.equal(combatPulse({type:'poison',value:22,hp:3}),'heavy')
+ assert.equal(combatPulse({type:'damage',target:'hero',value:22}),'warning')
+ assert.equal(combatPulse({type:'divine'}),undefined)
+ assert.equal(combatPulse({type:'shield'}),'heavy')
+ assert.equal(combatPulse({type:'death'}),undefined)
+ assert.equal(combatPulse({type:'death',finisher:true}),'heavy')
 })

@@ -7,13 +7,13 @@
 .way-fx .way-star{clip-path:polygon(47% 0,62% 36%,100% 48%,64% 59%,51% 100%,38% 62%,0 51%,37% 40%)}
 .way-fx .way-heal{width:18px;height:18px;background:#83ffc3;clip-path:polygon(35% 0,66% 0,66% 35%,100% 35%,100% 65%,66% 65%,66% 100%,35% 100%,35% 65%,0 65%,0 35%,35% 35%)}
 .way-fx .way-flake{clip-path:polygon(50% 0,100% 100%,0 70%)}
-.way-fx .way-coin{width:27px;height:27px;color:#ffe36a;filter:drop-shadow(0 0 5px #ffae46)}
-.way-fx .way-loot{width:64px;height:64px;filter:drop-shadow(0 0 10px #ffe690)}
+.way-fx .way-coin{width:27px;height:27px;color:#ffe36a}
+.way-fx .way-loot{width:64px;height:64px}
 .way-fx .way-loot>svg,.way-fx .way-coin>svg,.way-fx .way-hammer>svg{display:block;width:100%;height:100%}
 .way-fx .way-item{width:100%;height:100%;overflow:visible}
 .way-fx .way-item .card.full{width:100%;max-width:none;min-height:0;margin:0}
 .way-fx .way-ring{border-radius:50%;border:3px solid #fff4a8;box-shadow:0 0 14px #ffe277,inset 0 0 10px #ffe277;width:44px;height:44px}
-.roads path.way-glow{stroke:#fffabf;stroke-width:6;opacity:1;filter:drop-shadow(0 0 4px #ffae14)}
+.roads path.way-glow{stroke:#fffabf;stroke-width:6;opacity:1}
 @media(prefers-reduced-motion:no-preference){
  .node.live:before{animation:way-pulse 1.85s ease-out infinite}
  .node.rest:after{content:"";position:absolute;left:36%;top:-19%;width:13px;height:24px;
@@ -123,8 +123,6 @@
  opacity:1;background:radial-gradient(ellipse at 50% 35%,#fffccc,#ffcb4ccc 20%,#ff761766 55%,#a1311724)
 }
 .forge-skipped :is(canvas,.forge-flash,.way-hammer,.way-star){display:none}
-.forge-work .way-hammer>svg{filter:drop-shadow(0 3px 4px #21142c)}
-[data-power-saving] .forge-work .way-hammer>svg{filter:none}
 @keyframes forge-sheen{from{transform:translate3d(-110%,0,0)}to{transform:translate3d(110%,0,0)}}
 .forge-title{
  position:absolute;bottom:calc(100% + 50px);width:140%;white-space:nowrap;display:flex;

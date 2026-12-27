@@ -168,6 +168,35 @@ function audioGraph(){
   return {ctx,out:node(),nodes,starts,stops,targets}
 }
 
+test('Музыка плавно приглушается на 5–6 дБ и возвращается после последнего акцента',t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const {ctx,out,targets}=audioGraph()
+  const music=createMusic(ctx,out)
+  music.duck(550)
+  assert.deepEqual(targets,[])
+  music.set({place:'home'})
+  ctx.currentTime=1
+  music.duck(550,110)
+  const [silence,soft,back]=targets.slice(-3)
+  assert.equal(silence.value,0)
+  assert.equal(silence.t,1)
+  assert.equal(soft.t,1.11)
+  const db=20*Math.log10(soft.value)
+  assert(db>=-6&&db<=-5)
+  assert.equal(back.t,1.55)
+  assert.equal(back.value,1)
+  assert(back.delay>soft.delay&&soft.delay>0)
+  ctx.currentTime=1.05
+  music.duck(1000)
+  assert.deepEqual(targets.at(-2),soft,'Фанфары не прерывают паузу перед ударом')
+  assert.equal(targets.at(-1).t,2.05)
+  ctx.currentTime=1.5
+  music.duck(200)
+  assert.equal(targets.at(-2).t,1.5)
+  assert.equal(targets.at(-1).t,2.05,'Более короткий акцент не обрывает предыдущий')
+  music.stop()
+})
+
 test('Перерисовка не обрывает мелодию, соседние темы плавно сменяют друг друга, скрытие ставит музыку на паузу',()=>{
   const {ctx,out,nodes,starts,stops,targets}=audioGraph()
   const music=createMusic(ctx,out)

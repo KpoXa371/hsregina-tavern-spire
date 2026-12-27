@@ -684,10 +684,26 @@ function bank(ctx,output,light){
 // Небольшой запас запланированных нот защищает ритм от задержек отрисовки.
 // В фоне не копим старые ноты. При возвращении продолжаем со следующей доли.
 export function createMusic(ctx,output,light=false){
-  const synth=bank(ctx,output,light)
+  // Общая шина для баса, мелодии и отражения. Ползунок громкости остаётся независимым.
+  const dip=ctx.createGain()
+  dip.connect(output)
+  const synth=bank(ctx,dip,light)
   const offline=typeof ctx.startRendering==='function'
   const page=globalThis.document
   let current=null,timer=null
+  let quietUntil=0,duckUntil=0
+
+  function duck(durationMs,silenceMs=0){
+    if(!current)return
+    const now=ctx.currentTime,g=dip.gain
+    // Соседние акценты продлевают приглушение, не суммируя его глубину.
+    quietUntil=Math.max(quietUntil,now+silenceMs/1000)
+    duckUntil=Math.max(duckUntil,now+durationMs/1000)
+    g.cancelScheduledValues(now)
+    if(quietUntil>now)g.setTargetAtTime(0,now,.006)
+    g.setTargetAtTime(.53,quietUntil,.016)
+    g.setTargetAtTime(1,duckUntil,.085)
+  }
 
   function clear(){
     if(timer!==null)clearTimeout(timer)
@@ -753,5 +769,5 @@ export function createMusic(ctx,output,light=false){
     fadeOut(.35)
     watch(false)
   }
-  return {set,stop,setLight:synth.setLight}
+  return {set,stop,duck,setLight:synth.setLight}
 }

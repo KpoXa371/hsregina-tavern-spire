@@ -8,7 +8,7 @@ const emote=mark=>mark?`<span class="comic-mark" aria-hidden="true">${txt(mark)}
 export function mangaPortrait(pose,marker='',mode='portrait'){
  pose=mascotPose(pose)
  if(mode!=='face')mode='portrait'
- return `<span class="comic-portrait portrait-${pose} mascot-crop-${mode}" aria-hidden="true">${mascotArt(pose,mode,marker)}</span>`
+ return `<span class="comic-portrait portrait-${pose} mascot-crop-${mode}" data-pose="${pose}" aria-hidden="true">${mascotArt(pose,mode,marker)}</span>`
 }
 const sfx=word=>`<span class="comic-fx" aria-hidden="true">${txt(word)}</span>`
 const backdrop=art=>`<div class="comic-scenery">${sceneArt(art)}</div>`

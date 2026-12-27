@@ -178,7 +178,7 @@ test('В руке и в Словаре видны все новые свойст
     ['echoNote',['echo','paradox'],/Парадокс \+2/],
     ['acidApron',['block','corrosion','shield','gem'],/Коррозия \d+\. Самоцвет/],
     ['copperCloud',['block','botGuard','microbots'],/Рой \+/],
-    ['ironFeather',['block','battlecry','rendWing','shield','str'],/Срыв /]
+    ['ironFeather',['block','battlecry','rendWing','shield','str'],/−щит, −Блок, −\d+ Силы/]
   ])for(const gold of [false,true]){
     const hero=CARDS[id].hero==='all'?'keeper':CARDS[id].hero
     const s=start(hero,id,gold),c=s.battle.hand[0]

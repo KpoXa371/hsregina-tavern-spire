@@ -11,10 +11,11 @@ for(const key of Object.keys(defaults)){
  const v=Number(read(key,defaults[key]))
  if(v>=0&&v<=100)levels[key]=v
 }
-let muted=read('muted','0')==='1', ctx, bus, musicBus, music, wind
+let muted=read('muted','0')==='1', ctx, bus, musicGain, musicBus, wind
 let scene={place:'home',act:1},sleepTimer=0,foreground=true
+let voices=0,voiceLimit=16,lastMascot=-Infinity,bossImpact=-Infinity
 const light=()=>compact.matches||saving()
-function budget(){music?.setLight(light())}
+function budget(){musicBus?.setLight(light())}
 compact.addEventListener?.('change',budget)
 document.addEventListener('spire-power',budget)
 function deferSleep(){
@@ -37,9 +38,9 @@ function applyMix(){
   node.gain.setTargetAtTime(muted?0:level,t,.018)
  }
  ramp(bus,levels.effects*.006)
- ramp(musicBus,levels.music*.01)
- if(levels.music&&!muted)music.set(scene)
- else music.stop()
+ ramp(musicGain,levels.music*.01)
+ if(levels.music&&!muted)musicBus.set(scene)
+ else musicBus.stop()
  deferSleep()
 }
 export function setLevel(channel,value){
@@ -68,7 +69,7 @@ export function soundtrack(place,s,chapter=0){
   {place:['home','shop'].includes(place)?place:'map',act:chapter||s?.act||1}
  scene.hero=s?.hero
  scene.biome=biomeId(s||{},scene.act)
- if(music&&!muted&&levels.music)music.set(scene)
+ if(musicBus&&!muted&&levels.music)musicBus.set(scene)
 }
 export function wake(){
  if(isMuted()||document.hidden||!foreground)return
@@ -79,25 +80,31 @@ export function wake(){
   const master=ctx.createDynamicsCompressor()
   master.threshold.value=-10;master.knee.value=12;master.ratio.value=5
   master.attack.value=.005;master.release.value=.24;master.connect(ctx.destination)
-  bus=ctx.createGain();musicBus=ctx.createGain()
-  for(const node of [bus,musicBus]){node.gain.value=0;node.connect(master)}
+  bus=ctx.createGain();musicGain=ctx.createGain()
+  for(const node of [bus,musicGain]){node.gain.value=0;node.connect(master)}
   wind=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
   const data=wind.getChannelData(0)
   for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
-  music=createMusic(ctx,musicBus,light())
+  musicBus=createMusic(ctx,musicGain,light())
   applyMix()
  }
  // После тишины без музыки контекст возобновляет сам эффект.
  if(levels.music)resume()
 }
-function env(src,duration,volume,delay,output=src){
+const silent=()=>{}
+function env(src,duration,volume,delay,output=src,attack=.008){
  const at=ctx.currentTime+delay, v=ctx.createGain()
+ // После шестого голоса снижаем уровень новых слоёв ещё до компрессора.
+ voices++
  v.gain.setValueAtTime(.0001,at)
- v.gain.exponentialRampToValueAtTime(volume,at+.008)
+ v.gain.exponentialRampToValueAtTime(volume*Math.min(1,6/voices),at+attack)
  v.gain.exponentialRampToValueAtTime(.0001,at+duration)
  output.connect(v).connect(bus)
- src.onended=()=>{src.disconnect();if(output!==src)output.disconnect();v.disconnect();src.onended=null}
- src.start(at);src.stop(at+duration+.01)
+ src.onended=()=>{voices--;src.disconnect();if(output!==src)output.disconnect();v.disconnect();src.onended=null}
+ // Одновременные разряды читают разные участки секундного буфера шума.
+ if(src.buffer)src.start(at,(voices-1)/voiceLimit*(1-duration))
+ else src.start(at)
+ src.stop(at+duration+.01)
  return ()=>{
   if(!src.onended)return
   const now=ctx.currentTime
@@ -107,25 +114,29 @@ function env(src,duration,volume,delay,output=src){
  }
 }
 function note(freq,dur,volume,type='sine',delay=0,end=freq){
+ if(voices>=voiceLimit)return silent
  const osc=ctx.createOscillator(); osc.type=type
  osc.frequency.setValueAtTime(freq,ctx.currentTime+delay)
  osc.frequency.exponentialRampToValueAtTime(end,ctx.currentTime+delay+dur)
  return env(osc,dur,volume,delay)
 }
-function noise(dur,freq,vol,delay=0){
+function noise(dur,freq,vol,delay=0,end=freq,attack=.008){
+ if(voices>=voiceLimit)return silent
  const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter()
- src.buffer=wind; filter.type='bandpass';filter.frequency.value=freq
- src.connect(filter);return env(src,dur,vol,delay,filter)
+ src.buffer=wind; filter.type='bandpass'
+ filter.frequency.setValueAtTime(freq,ctx.currentTime+delay)
+ if(end!==freq)filter.frequency.exponentialRampToValueAtTime(end,ctx.currentTime+delay+dur)
+ src.connect(filter);return env(src,dur,vol,delay,filter,attack)
 }
 // Удары запрашиваются в кадре касания. Ничего из следующего такта не
 // планируется в Web Audio заранее. При пропуске гасим и оставшийся звон.
 function forge(cue){
  const tails=[]
  if(cue==='gold'){
-  for(const [i,hz] of [659.26,830.61,987.77].entries()){
-   const at=i*.045
-   tails.push(note(hz,.85,.115,'sine',at),note(hz*2.01,.31,.024,'sine',at))
-  }
+  // При плотном звоне сначала отдаём голоса основным нотам, затем обертонам.
+  const chord=[659.26,830.61,987.77]
+  for(const [i,hz] of chord.entries())tails.push(note(hz,.85,.115,'sine',i*.045))
+  for(const [i,hz] of chord.entries())tails.push(note(hz*2.01,.31,.024,'sine',i*.045))
  }else{
   const final=cue==='center',ratio=final?1:cue==='right'?1.18:1.32
   tails.push(note(216*ratio,final?.19:.115,final?.38:.23,'triangle',0,final?64:98),
@@ -139,25 +150,104 @@ function forge(cue){
  }
  return ()=>tails.forEach(stop=>stop())
 }
+function chime(notes,duration,volume,step,delay=0){
+ for(const [i,hz] of notes.entries())note(hz,duration,volume,'sine',delay+i*step)
+}
+function biomeSound(id){
+ switch(id){
+  case 'cellar':
+   noise(.43,660,.19,0,320,.055)
+   note(178,.38,.085,'triangle',0,270);note(242,.19,.055,'triangle',.17,165)
+   chime([726,1086,737],.35,.082,.055,.4);break
+  case 'forge':
+   noise(.68,4580,.21,0,850,.065);noise(.12,620,.17)
+   note(442,.6,.105,'sine',.31);note(927,.4,.06,'sine',.31);break
+  case 'citadel':
+   noise(.9,670,.18,0,2900,.23)
+   chime([1318.51,1975.53,2637.02],.58,.051,.098,.16);break
+  case 'harbor':
+   noise(.91,440,.27,0,1900,.18);noise(.52,2340,.1,.25,440,.07)
+   note(338,.57,.122,'sine',.36);note(813,.42,.056,'sine',.36);break
+  case 'greenhouse':
+   chime([1568,2349],.48,.055,.046)
+   for(const [i,hz] of [622,466,698].entries())note(hz,.14,.088,'sine',.29+i*.21,hz*1.72)
+   break
+  case 'hearth':
+   noise(.65,360,.32,0,1230,.21)
+   noise(.054,3300,.16,.41);noise(.086,1760,.13,.54);noise(.095,2980,.125,.79);break
+  case 'library':
+   noise(.31,1700,.12,0,3920,.06);noise(.16,2500,.085,.17,1000)
+   chime([220,329.63,415.3],.65,.079,.047,.18);break
+ }
+}
+const mascotNotes={'victory-wheel':[659,988],love:[523,659],shock:[1175],rage:[220,165],sad:[392,311]}
+const climb=cue=>2**([0,2,4,7][Math.min(3,Math.max(0,(cue?.combo||1)-1))]/12)
+const vary=()=>.96+Math.random()*.08
 export function sound(type,cue){
  if(!ctx||muted||!levels.effects||document.hidden||!foreground)return
+ if(type==='mascot'){
+  if(!Object.hasOwn(mascotNotes,cue)||ctx.currentTime-lastMascot<.5)return
+  lastMascot=ctx.currentTime
+ }
+ const mobile=light()
+ // Оставляем запас под финальный удар и фанфары даже в длинном комбо.
+ voiceLimit=type==='victory'||type==='defeat'?16:type==='bossFinish'?14:12
  if(!levels.music){resume();deferSleep()}
  switch(type){
-  case 'forge':return forge(cue||'center')
+  case 'forge':musicBus.duck(cue==='gold'?780:480);return forge(cue||'center')
+  case 'biome':musicBus.duck(830);biomeSound(cue);break
+  case 'legendary':
+   musicBus.duck(370);chime([440,659.26,880,1108.73],.204,.108,.045);break
+  case 'cardTap':{
+   const pitch=vary()
+   noise(.075,1910*pitch,.125,0,830*pitch);note(382*pitch,.061,.061,'triangle',0,194*pitch);break
+  }
+  case 'cardPlay':note(392*climb(cue),.125,.095,'triangle');noise(.073,1700,.065);break
+  case 'potion':
+   chime([1470,2210],.16,.071,.016)
+   note(240,.087,.134,'sine',.093,465);note(193,.11,.115,'sine',.195,318);break
+  case 'buy':chime([1175,1760,1568,2349],.185,.097,.043);break
+  case 'freeze':
+   noise(.065,4850,.24);noise(.11,3680,.19,.042)
+   note(2580,.137,.061,'sine',.02,1850);break
+  case 'reroll':
+   for(let i=0;i<4;i++)noise(.082,1960+i*390,.16,i*.054,1020)
+   break
+  case 'rest':
+   noise(.068,2650,.128);noise(.051,3860,.083,.073);noise(.078,1450,.093,.21)
+   chime([261.63,329.63,392],.278,.086,.029);break
+  case 'page':noise(.216,980,.12,0,3500,.058);noise(.103,3400,.075,.123,1250);break
+  case 'defeat':chime([392,311.13,261.63,130.81],.194,.126,.048);break
+  case 'fullGuard':chime([1046.5,1568,2093],.269,.074,.035);break
+  case 'mascot':chime(mascotNotes[cue],.162,.057,.086);break
   case 'doubloons':
    note(1150,.12,.08,'sine',0,1460);note(1770,.19,.055,'sine',.04);break
   case 'kegs':
    note(260,.105,.15,'triangle',0,74);noise(.075,2230,.05,.05);break
   case 'magnet':
    note(282,.21,.115,'sine',0,863);note(483,.18,.05,'triangle',.04,732);break
-  case 'salvo':case 'detonate':
-   note(type==='salvo'?142:94,.29,.26,'triangle',0,36);noise(.22,610,.23);break
-  case 'bossFinish':
+  case 'salvo':case 'detonate':{
+   const delay=(cue?.delay||0)/1000,pitch=type==='salvo'?climb(cue):1
+   note((type==='salvo'?142:94)*pitch,.29,.26,'triangle',delay,36*pitch)
+   noise(.22,610*pitch,.23,delay);break
+  }
+  case 'bossFinish':{
+   const lead=Math.min(110,Math.max(0,cue?.lead??110)),delay=lead/1000,t=ctx.currentTime
+   bossImpact=t+delay
+   musicBus.duck(550,lead)
+   if(lead){
+    bus.gain.cancelScheduledValues(t)
+    bus.gain.setTargetAtTime(0,t,.006)
+    bus.gain.setTargetAtTime(levels.effects*.006,bossImpact,.004)
+   }
    // Низкий раскат, удар металла и короткий стеклянный хвост перед фанфарами.
-   noise(.18,720,.44);noise(.2,4100,.18,.018)
-   note(155,.32,.51,'sine',0,38);note(304,.15,.23,'triangle',0,76)
-   for(const hz of [587.33,880,1760])note(hz,.34,.094,'sine',.032)
+   note(155,.32,.51,'sine',delay,38);noise(.18,720,.44,delay)
+   if(!mobile){
+    noise(.2,4100,.18,delay+.018);note(304,.15,.23,'triangle',delay,76)
+   }
+   chime([587.33,880,1760],.34,.094,0,delay+.032)
    break
+  }
   case 'dragonBreath':
    noise(.43,530,.17);noise(.29,1760,.067,.08)
    note(162,.42,.16,'triangle',0,49);note(83,.36,.15,'sine',.065,39);break
@@ -167,28 +257,52 @@ export function sound(type,cue){
    noise(.17,920,.055)
    for(let i=0;i<3;i++)note((type==='toScale'?[392,587,784]:[370,277,185])[i],.22,.056,'sine',i*.047)
    break
-  case 'victory':
+  case 'victory':{
+   const delay=Math.max(0,bossImpact+.09-ctx.currentTime)
+   musicBus.duck(970+delay*1000)
    ;[329.63,493.88,659.26,830.61,987.77].forEach((f,i)=>{
-    note(f,.8,.147,'triangle',i*.102); note(f/2,.83,.09,'sine',i*.102)
+    note(f,.8,.147,'triangle',delay+i*.102)
+    if(!mobile)note(f/2,.83,.09,'sine',delay+i*.102)
    });break
-  case 'damage':case 'death':
-   noise(.19,2400,.43); note(220,.21,.51,'triangle',.04,34);note(640,.16,.058,'triangle',0,120);break
-  case 'lightning':noise(.39,3200,.6);note(1100,.23,.08,'triangle',0,65);break
+  }
+  case 'damage':case 'death':{
+   const weight=type==='death'?1:Math.min(1,Math.max(0,((cue?.value??13)-6)/14))
+   const pitch=Math.min(2**(7/12),climb(cue)*vary())
+   noise(.09+.1*weight,2400*pitch,.2+.23*weight)
+   note(220*pitch,.13+.11*weight,.26+.25*weight,'triangle',.017,34*pitch)
+   if(weight>.3)note(640*pitch,.16,.058*weight,'triangle',0,120*pitch)
+   break
+  }
+  case 'lightning':{
+   const delay=(cue?.delay||0)/1000,pitch=climb(cue)
+   note(1100*pitch,.23,.08,'triangle',delay,65*pitch)
+   noise(.29,3200*pitch,.41,delay);break
+  }
   case 'shield':
-   for(let i=0;i<9;i++)note(1080+Math.random()*2650,.4,.06,'sine',i*.023)
+   if(mobile)chime([987.77,1318.51,1568,1975.53],.26,.077,.024)
+   else for(let i=0;i<9;i++)note(1080+Math.random()*2650,.4,.06,'sine',i*.023)
    noise(.2,4200,.29);break
   case 'block':note(638,.38,.16); note(1514,.54,.11);noise(.12,540,.35);break
   case 'summon':case 'bless':
    noise(.34,720,.13);note(247,.38,.1,'sine',0,494);note(740,.42,.065,'sine',.085);break
-  case 'rattle':
-   noise(.13,1440,.17);note(146,.28,.14,'triangle',0,82);note(587,.39,.09,'sine',.024);break
+  case 'rattle':{
+   const delay=(cue?.delay||0)/1000,pitch=climb(cue)
+   note(146*pitch,.28,.14,'triangle',delay,82*pitch)
+   note(587*pitch,.31,.09,'sine',delay+.024);noise(.13,1440*pitch,.17,delay);break
+  }
   case 'jump':note(330,.16,.13,'sine',0,988);note(660,.18,.1,'sine',.11);break
   case 'intercept':noise(.12,820,.2);note(219,.17,.18,'triangle',0,96);break
   case 'rebirth':noise(.33,950,.2);note(294,.47,.12,'sine',0,588);note(880,.54,.09,'sine',.09);break
   case 'hunt':noise(.14,950,.17);break
   case 'depart':break
   case 'gold':case 'relic':note(1174,.22,.11);note(1760,.38,.14,'sine',.084);break
-  case 'heal':case 'poison':case 'phase':note(240,.4,.16,'sine',0,730);note(480,.36,.076,'triangle',.1,1460);break
+  case 'heal':chime([523.25,659.26,784],.229,.115,.054);break
+  case 'poison':
+   noise(.295,3150,.175,0,810,.031)
+   note(320,.089,.092,'sine',.046,635);note(214,.104,.12,'sine',.154,428);break
+  case 'phase':
+   note(122,.337,.31,'triangle',0,98);note(183,.305,.132,'sine',.029,147)
+   note(148,.221,.28,'sine',0,46);noise(.103,580,.21);break
   case 'draw':for(let i=0;i<3;i++) noise(.13,2600,.17,i*.055); break
   default:note(455,.09,.121,'triangle',0,225)
  }
@@ -246,7 +360,8 @@ function frame(t){
  if(parts.length)raf=requestAnimationFrame(frame)
  else stopParticles()
 }
-export function burst(fx, buzz){
+export function burst(fx,buzz,action){
+ if(action==='rest')fx=fx.filter(e=>e.type!=='heal')
  if(!foreground||!fx.length)return
  layer??=get('particles')
  if(!layer.hasAttribute('data-active')){
@@ -256,9 +371,11 @@ export function burst(fx, buzz){
  const eco=saving()
  let impact=0
  const played=new Set(),offset={}
+ if(action==='buy'||action==='reroll')played.add('gold')
+ if(action==='buy')played.add('relic')
  for(const e of fx){
   const k=e.type
-  if(!played.has(k)) {sound(k);played.add(k)}
+  if(!played.has(k)) {sound(k,e);played.add(k)}
   if(k==='relic'){
    document.querySelectorAll('[data-relic]').forEach(x=>{if(x.dataset.relic===e.id)x.classList.add('flashed')});continue
   }
@@ -281,7 +398,7 @@ export function burst(fx, buzz){
   const big=e.value>=18 || ['death','victory','phase'].includes(k)
   if(k==='damage'||big||k==='lightning'){
    impact=Math.max(impact,big?2:1)
-   if(!reduce)document.querySelector(dest)?.animate([{transform:'translateX(-4px)',filter:'brightness(3)'},{transform:'translateX(5px)'},{transform:'translateX(0)'}],{duration:245,delay:t-performance.now()})
+   if(!reduce)document.querySelector(dest)?.animate([{transform:'translateX(-4px)'},{transform:'translateX(5px)'},{transform:'translateX(0)'}],{duration:245,delay:t-performance.now()})
   }
   if(e.value>0)parts.push({x,y,vx:Math.random()*26-13,vy:-86,g:22,t,life:930,txt:(['damage','poison','lightning'].includes(k)?'−':'+')+e.value,color,big})
   if(reduce)continue

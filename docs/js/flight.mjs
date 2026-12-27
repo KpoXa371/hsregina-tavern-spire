@@ -13,6 +13,82 @@ function transient(parent,cls,body,keys,duration,delay=0){
  animation.oncancel=animation.onfinish=()=>node.remove()
  return node
 }
+// Временные слои и счётчики принадлежат текущему экрану. Тап завершает
+// эффект, но не перехватывает нажатие на кнопку под ним.
+const effects=new Set()
+export function finishEffects(){
+ for(const finish of effects)finish()
+}
+const accents=()=>play()&&!document.documentElement.hasAttribute('data-power-saving')
+export function once(el,frames,duration,delay=0,done,fill='backwards'){
+ const animation=el.animate(frames,{duration,delay,fill,easing:'ease-out'})
+ function finish(){
+  if(!effects.delete(finish))return
+  animation.cancel()
+  done?.()
+ }
+ effects.add(finish)
+ animation.onfinish=animation.oncancel=finish
+}
+function countScore(el,end){
+ if(!end)return
+ let frame,value=0
+ const at=performance.now()
+ el.textContent=0
+ function finish(){
+  cancelAnimationFrame(frame)
+  el.textContent=end
+  effects.delete(finish)
+ }
+ function tick(now){
+  const t=Math.max(0,(now-at)/400)
+  if(t>=1||!el.isConnected||!accents())return finish()
+  const next=Math.round(end*(1-(1-t)**2))
+  if(value!==next){value=next;el.textContent=next}
+  frame=requestAnimationFrame(tick)
+ }
+ effects.add(finish)
+ frame=requestAnimationFrame(tick)
+}
+export function showBiome({name,detail}){
+ if(!accents())return
+ const ribbon=document.createElement('div')
+ ribbon.className='biome-ribbon'
+ ribbon.setAttribute('role','status')
+ ribbon.innerHTML='<strong>'+name+'</strong><span>'+detail.split('.')[0]+'.</span>'
+ $('#stage').append(ribbon)
+ once(ribbon,[{opacity:0,transform:'translateY(-9px)'},{opacity:1,transform:'none'}],180)
+ once(ribbon,[{opacity:1},{opacity:0,transform:'translateY(-6px)'}],200,1000,()=>ribbon.remove(),'none')
+}
+export function showRewards(){
+ if(!accents())return
+ for(const [i,row] of document.querySelectorAll('.prize .reward-row').entries()){
+  once(row,[{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}],230,45*i)
+  const foil=row.querySelector('.legendary .card-foil')
+  if(!foil)continue
+  const glint=document.createElement('span')
+  glint.className='reward-glint'
+  foil.append(glint)
+  once(glint,[{opacity:0,transform:'translateX(-100%)'},{opacity:1,offset:.4},
+   {opacity:0,transform:'translateX(100%)'}],350,90+45*i,()=>glint.remove())
+ }
+}
+export function showScore(points,celebrate){
+ if(!accents())return
+ const score=$('.results .metrics .yellow')
+ countScore(score,points)
+ if(celebrate){
+  const target=$('.results .rise-toast b')||score
+  once(target,[{transform:'scale(1)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],260,270)
+  const stars=document.createElement('span')
+  stars.className='score-stars'
+  stars.setAttribute('aria-hidden','true')
+  stars.textContent='✦　　★　　✦'
+  $('.results .metrics').append(stars)
+  once(stars,[{opacity:0,transform:'scale(.7)'},{opacity:1,offset:.4},
+   {opacity:0,transform:'translateY(-42px) scale(1.2)'}],360,180,()=>stars.remove())
+ }
+}
 const banners={
  start:['sword','Начало боя'],boss:['crown','Босс акта!'],enemy:['skull','Ход врагов'],hero:['energy','Ваш ход']
 }
@@ -71,11 +147,21 @@ export function clearCards(before,after,action,fx){
   const burn=burned.has(c.uid)||used&&melted.includes(c.id)
   if(!ending&&!used&&!burn&&action.type!=='potion'&&!after)continue
   if(burn){
-   el.animate([{filter:'brightness(1)',clipPath:'inset(0 0 0 0)'},{filter:'brightness(2) sepia(1) saturate(7)',offset:.38,clipPath:'inset(0 0 23% 0)'},{filter:'brightness(4)',clipPath:'inset(0 0 100% 0)'}],{duration:284,delay,fill:'forwards'})
-   for(let j=0;j<15;j++){
+   if(!accents())continue
+   const face=el.querySelector('.card'),heat=document.createElement('span')
+   heat.className='card-heat'
+   face.append(heat)
+   once(heat,[{opacity:0,transform:'translateY(20%)'},{opacity:1,transform:'none'}],180,delay,()=>heat.remove())
+   face.style.opacity='0'
+   once(face,[{opacity:1,transform:'none'},{opacity:1,offset:.42},
+    {opacity:0,transform:'translateY(-22px) scale(.72)'}],284,delay)
+   for(let j=0;j<7;j++){
     const dx=Math.cos(j*2.4)*35
-    const ember=transient(stage,'exhaust-ember','',[{transform:'translate('+dx+'px,32px)',opacity:1},{transform:'translate('+dx*1.6+'px,'+(-72-j*6)+'px) scale(.15)',opacity:0}],265+j*11,delay+j*7)
+    const ember=document.createElement('span')
+    ember.className='exhaust-ember'
     ember.style.left=u-left+'px';ember.style.top=v-top+'px'
+    stage.append(ember)
+    once(ember,[{transform:'translate('+dx+'px,32px)',opacity:1},{transform:'translate('+dx*1.6+'px,'+(-72-j*6)+'px) scale(.15)',opacity:0}],265+j*11,delay+j*7,()=>ember.remove())
    }
   }else{
    const power=after?.powers?.some(v=>v.uid===c.uid)

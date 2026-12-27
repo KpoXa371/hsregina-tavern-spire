@@ -114,23 +114,18 @@ function mascotOnDais(ctx,portrait,won){
   ellipse(ctx,146,628,32,7,'#160d26c9')
   ellipse(ctx,222,641,30,7,'#160d26c9')
  }else ellipse(ctx,166,641,49,8,'#160d26c9')
- ctx.save()
- // Контровой свет идёт от двух противоположных сторон силуэта.
- for(const [dx,color] of [[-5,'#c68bff'],[5,'#ffce61']]){
-  ctx.shadowOffsetX=dx
-  ctx.shadowColor=color
-  ctx.shadowBlur=15
-  ctx.drawImage(layer,x,y)
-  ctx.shadowBlur=3
-  ctx.drawImage(layer,x,y)
- }
- ctx.restore()
  const outline=document.createElement('canvas')
  outline.width=layer.width
  outline.height=layer.height
  const ink=outline.getContext('2d')
  ink.drawImage(layer,0,0)
  ink.globalCompositeOperation='source-in'
+ // Две цветные кромки на том же трафарете без размытия большого PNG.
+ for(const [dx,color] of [[-5,'#c68bff'],[5,'#ffce61']]){
+  ink.fillStyle=color
+  ink.fillRect(0,0,outline.width,outline.height)
+  ctx.drawImage(outline,x+dx,y)
+ }
  ink.fillStyle='#201326'
  ink.fillRect(0,0,outline.width,outline.height)
  for(let i=0;i<12;i++){

@@ -44,6 +44,39 @@ module.exports=async function checkHand(open,snap){
    y:el.getBoundingClientRect().top
   }
  }))
+ // Перерисовываем тот же бой через меню. Так проверяем живой веер, включая
+ // цены, метки и подсветку чисел, без 672 перезагрузок на каждый экран.
+ const catalogue=()=>p.evaluate(async()=>{
+  const {account}=await import('./js/client.mjs')
+  const {CARDS,HEROES,cardInfo,createRun,act,available}=await import('./js/engine.mjs')
+  const click=name=>document.querySelector('[data-a="'+name+'"]').click()
+  const faults=[],run=account.run
+  let count=0
+  for(const hero of Object.keys(HEROES)){
+   const next=createRun({hero,seed:'hand-test',runId:'hand',date:'2026-03-19'})
+   act(next,{type:'node',id:available(next)[0].id})
+   Object.assign(run,next)
+   const all=Object.values(CARDS).filter(c=>(HEROES[c.hero]?c.hero:'keeper')===hero)
+   for(const gold of [false,true])for(let n=0;n<all.length;n+=5){
+    click('pause');click('home')
+    run.battle.hand=Array.from({length:5},(_,i)=>({id:all[(n+i)%all.length].id,uid:run.battle.nextUid++,gold}))
+    click('resume')
+    const cards=document.querySelectorAll('.hand.fan .card.inhand')
+    if(cards.length!==5)throw new Error('В руке нет пяти карт')
+    for(let i=0;i<5&&n+i<all.length;i++){
+     const el=cards[i],v=cardInfo(run.battle.hand[i],run)
+     const title=el.querySelector('.card-title'),desc=el.querySelector('.card-desc')
+     const fire=el.querySelector('[title="Сжигание"][aria-label="Сжигание"]')
+     const corner=fire||el.querySelector('.pip')
+     if(!desc.textContent||!!fire!==!!v.exhaust||title.offsetTop<corner.offsetTop+corner.offsetHeight-1||
+        [title,desc].some(t=>t.scrollWidth>t.clientWidth+1||t.scrollHeight>t.clientHeight+1||t.offsetTop+t.offsetHeight>el.clientHeight+1))
+      faults.push([all[n+i].id,gold,title.textContent,desc.textContent,title.offsetTop,corner.offsetTop+corner.offsetHeight,desc.offsetTop+desc.offsetHeight,el.clientHeight])
+     count++
+    }
+   }
+  }
+  return {count,faults}
+ })
  try{
   const s=fixture('keeper',['guard','allin','dagger','fervor','twins'])
   Object.assign(s.battle.hand[0],{gold:true,triplet:true,temp:true})
@@ -174,5 +207,30 @@ module.exports=async function checkHand(open,snap){
   assert(await p.locator('html[data-power-saving]').count())
   assert((await measure()).every(c=>c.tired===(c.price>0)&&c.red===c.tired))
   assert.equal(await p.locator('.handcard.tired .card-foil:visible').count(),0)
+  await p.emulateMedia({reducedMotion:'reduce'})
+  for(const [width,height] of [[340,740],[390,844]]){
+   await p.setViewportSize({width,height})
+   const sample=fixture('dragon',['crimsonSky','firstDragon','glareWing','ironFeather','shedScale'])
+   sample.battle.hand.forEach(c=>c.gold=true)
+   await start(sample)
+   await snap('v55-dragon-'+width,p)
+   const {count,faults}=await catalogue()
+   assert.equal(count,672)
+   assert.deepEqual(faults,[],width+'px '+JSON.stringify(faults.slice(0,8)))
+   const crowded=fixture('pack',['goldDen','twinSpirit','moonPact','secondSpring','greenTide','ashBird','scam','crownBurden','doubleLeap','spiritRecall'])
+   crowded.battle.status={}
+   crowded.battle.hand.forEach(c=>c.gold=c.id!=='scam')
+   crowded.battle.enemies=Array.from({length:3},()=>({...crowded.battle.enemies[0],status:{str:2,weak:2}}))
+   await start(crowded)
+   const visible=selector=>p.locator(selector).evaluateAll(els=>els.length>0&&els.every(el=>{
+    const r=el.getBoundingClientRect()
+    return r.height>0&&r.bottom<=innerHeight&&el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
+   }))
+   assert(await visible('.handcard,.creature,.endbtn,[data-a="hand"]'))
+   assert.equal(await p.locator('.hand [title="Сжигание"]').count(),5)
+   await snap('v55-pack-'+width,p)
+   await tap('select:0')
+   assert(await visible('.creature,.endbtn,[data-a="cast"]'))
+  }
  }finally{await p.close()}
 }

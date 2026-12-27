@@ -117,7 +117,8 @@ html[data-idle-paused] :is(.node.rest,.goldBtn):after{animation-play-state:pause
  .foe.aim .creature:before{--halo:#ffb020dd}
  .bfx-active .creature:before{--halo:#ff588fcc}
  :is(.creature>svg,#fighter>svg,.fullhero>svg,.portrait.active>svg,.portrait-hero>svg,.portrait-boss>svg,.tavern-sprite,.spirit-slot>svg){will-change:auto!important}
- #overlay{backdrop-filter:none;background:rgba(7,5,21,.86)}
+ :is(.title h1,.results h1,.relic-picture,.drop-art,.crown .ico,.cardback.design .ico,.archonart,
+ .storyart .mascot,.storyitem,.comic-token,.comic-fx,.comic-balloon,.comic-portrait),.comic-balloon-body:before{filter:none!important}
  .card-foil:before,.goldBtn:after{animation:none;transform:none;opacity:.22}
  :not(.legendary)>.card-foil{mask:none;padding:0}
  :not(.legendary)>.card-foil:before{background:linear-gradient(136deg,#ffdf94aa,transparent 35%)}

@@ -31,14 +31,23 @@ module.exports=async function checkTypes(open,snap){
    const run=createRun({hero:'keeper',seed:'draft-ui-47',date:'2026-03-19',runId:'types'})
    run.deck.push(...['capstan','doubleWall','rampart','slam'].map(id=>({id,gold:true})))
    act(run,{type:'node',id:'a1f1x0'})
-   for(const count of [8,10]){
+   for(const count of [6,7,8,9,10]){
     const s=structuredClone(run)
     const b=s.battle
     b.energy=2
     b.hand=['strike','guard','fervor','allin','blank','scam','twins','goldleaf','dagger','feast'].slice(0,count)
       .map((id,i)=>({id,gold:i===1,uid:b.nextUid++,...(i===1?{temp:true,triplet:true}:{})}))
     await load(s)
-    await snap('types-'+w+'-fan-'+count,p)
+    if(count===8||count===10)await snap('types-'+w+'-fan-'+count,p)
+    const overlaps=()=>p.locator('.handcard').evaluateAll(nodes=>nodes.flatMap(node=>{
+     const desc=node.querySelector('.card-desc')
+     const rect=desc.getBoundingClientRect()
+     const test=(x,y)=>document.elementFromPoint(x,y)?.closest('.handcard')===node
+     return [rect.top+2,rect.bottom-2].every(y=>test(rect.left+2,y)&&test(rect.right-2,y))?[]:[node.dataset.hand]
+    }))
+    assert.deepEqual(await overlaps(),[],w+'px · '+count+' карт')
+    assert.ok(await p.locator('.direct-loss').evaluate(el=>
+     el.getBoundingClientRect().bottom<=document.querySelector('.actionbar').getBoundingClientRect().top))
     const result=await p.locator('.handcard').evaluateAll(nodes=>nodes.map(el=>{
      const mark=el.querySelector('.kind-medallion'),pill=el.querySelector('.kind-chip')
      const visible=e=>{
@@ -57,7 +66,8 @@ module.exports=async function checkTypes(open,snap){
     assert.notEqual(colors[3],colors[0])
     await p.locator('[data-hand="1"] .kind-medallion').tap()
     await ready('.actionbar .kind-action[data-kind="skill"]')
-    await snap('types-'+w+'-action-'+count,p)
+    if(count===8||count===10)await snap('types-'+w+'-action-'+count,p)
+    assert.deepEqual(await overlaps(),[],w+'px после выбора')
     assert.deepEqual(await p.locator('.inhand .pip,.inhand .kind-medallion,.inhand .triplet-badge').evaluateAll(nodes=>nodes.filter(el=>{
      const r=el.getBoundingClientRect()
      return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('.handcard')!==el.closest('.handcard')

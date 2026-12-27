@@ -39,6 +39,11 @@ export function createHaptics({enabled=()=>true,app=()=>globalThis.Telegram?.Web
  return buzz
 }
 
+export function heavyImpact({type,value,hp,finisher}){
+ return !!finisher||type==='shield'||type==='triplet'||
+  value>=22&&(type==='damage'||type==='lightning'||type==='poison'&&hp!=null)
+}
+
 export function combatPulse(event){
  switch(event.type){
   case 'triplet':return 'success'
@@ -46,4 +51,5 @@ export function combatPulse(event){
   case 'rattle':case 'drone':return 'medium'
   case 'damage':if(event.target==='hero'&&event.value>=15)return 'warning'
  }
+ if(heavyImpact(event))return 'heavy'
 }

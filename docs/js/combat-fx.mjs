@@ -1,6 +1,6 @@
 // События ядра воспроизводятся над предыдущим кадром. Изменения шкал не меняют сохранение.
-import {compact,fxRatio} from './display-budget.mjs'
-import {combatPulse} from './haptics.mjs'
+import {fxRatio} from './display-budget.mjs'
+import {combatPulse,heavyImpact} from './haptics.mjs'
 import {CARDS,STATUS} from './content.mjs'
 import {icon,spiritArt} from './art.mjs'
 import {mangaPortrait} from './comic.mjs'
@@ -17,6 +17,7 @@ const hasImpact=e=>e.type==='damage'||e.type==='lightning'||e.type==='shield'||e
 const enemyPause=125
 const enemyDuration=swings=>620+110*Math.max(0,swings-1)
 const revivalLead=175,revivalGlow=805,bossImpact=235
+const hitStop=45,recovery=90
 const basicStrikes={chronoStrike:'clockblade',alchemistStrike:'sickle',mechStrike:'wrench',packStrike:'hunter',pirateStrike:'sabre'}
 const basicGuards={chronoGuard:'clock',alchemistGuard:'thorns',mechGuard:'plate',packGuard:'paw',pirateGuard:'bulwark'}
 const needsTime=e=>!['draw','drone','relic','gold','shard','victory'].includes(e.type)
@@ -334,17 +335,55 @@ export function choreography({before,action,fx}){
  }
  // Только настоящая победа. Последний удар может прийтись на Яд, Шипы или
  // Хрип в середине чужого хода. Волна идёт параллельно существующему такту награды.
- if(before.battle.type==='boss'&&fx.some(e=>e.type==='cleared')){
+ const boss=before.battle.type==='boss'
+ let bossAt
+ if((boss||before.battle.type==='elite')&&fx.some(e=>e.type==='cleared')){
   let final,death
   for(const beat of schedule)for(const e of beat.timed){
    if(e.type==='death'){final=beat;death=e}
   }
   if(death){
-   death.bossFinish=bossImpact
+   death.finisher=true
+   if(boss){death.bossFinish=bossImpact;bossAt=death.time}
    final.finisher=death
   }
  }
- return {segments:schedule,duration:elapsed}
+ const stops=[],combo=play?(before.battle.plays||0)+1:1
+ for(const beat of schedule){
+  // Массовый разряд звучит один раз на все цели. Одновременные повторы
+  // разводим по звуку, не сдвигая события в боевом журнале.
+  const series=new Map()
+  for(const e of beat.timed){
+   e.combo=combo
+   if(e.type==='lightning'||e.type==='rattle'||e.type==='salvo'){
+    const key=e.type==='lightning'?e.target:e.type
+    const prev=series.get(key)
+    if(prev){
+     e.combo=prev.combo+1
+     e.delay=clamp(prev.time+(prev.delay||0)+40-e.time,0,120)
+    }
+    series.set(key,e)
+   }
+   if(!heavyImpact(e))continue
+   // Плотная серия получает общую паузу с приоритетом добивания.
+   if(e.finisher&&e.time-stops.at(-1)<hitStop+recovery)stops.pop()
+   if(!stops.length||e.time-stops.at(-1)>=hitStop+recovery)stops.push(e.time)
+  }
+ }
+ return {segments:schedule,duration:elapsed,stops,bossAt}
+}
+
+// На 45 мс оставляем кадр контакта. Отскок наверстывает паузу внутри
+// текущего такта, поэтому управление и награды доступны в прежний момент.
+export function combatTime({timeline,speed,eco,reduced},now){
+ if(speed!==1||eco||reduced||now>=timeline.duration)return now
+ for(const time of timeline.stops){
+  if(now<time)break
+  if(now<=time+hitStop)return time
+  const end=Math.min(time+hitStop+recovery,timeline.duration)
+  if(now<end)return now-hitStop*(end-now)/(end-time-hitStop)
+ }
+ return now
 }
 
 export function reaction(fx){
@@ -360,6 +399,7 @@ function comment(ctx){
  if(!says||ctx.spoken)return
  ctx.spoken=true
  const [pose,text,badge]=says
+ if(pose!=='smug')ctx.sound('mascot',pose)
  const box=document.createElement('aside')
  box.className='bfx-comment'
  box.setAttribute('role','status')
@@ -373,7 +413,7 @@ function comment(ctx){
  clearTimeout(memoTimer);memoTimer=setTimeout(()=>box.remove(),1800)
 }
 export function rush(){
- if(active)active.speed=4
+ if(active){active.speed=4;active.shake?.cancel()}
 }
 
 // Росчерк строится в системе координат от замаха к точке удара. Две дуги
@@ -834,7 +874,6 @@ function drawSpirit(ctx,e,age){
   const lift=k==='hunt'?-24:k==='intercept'?8:fire?-18:-10
   const scale=(k==='intercept'?-.25:.32)*pulse+(fire||k==='summon'?-.9*clamp(1-t*3):0)
   p.sprite.style.transform='translateY('+lift*pulse+'px) scale('+(1+scale)+')'
-  if(!ctx.light)p.sprite.style.filter='brightness('+(1+pulse*.7)+') drop-shadow(0 0 '+6*pulse+'px '+(fire?gold:jade)+')'
  }
  if(k==='hunt'||t>=1)return
  if(k==='intercept'){
@@ -887,12 +926,12 @@ function revive(ctx,p,amount){
 function trigger(ctx,beat,e){
  const nearFinish=beat.finisher&&Math.abs(beat.finisher.time-e.time)<70
  const pulse=combatPulse(e)
- if(pulse&&!nearFinish)ctx.buzz(pulse)
+ if(pulse&&(!nearFinish||e.finisher))ctx.buzz(pulse)
  if(e.type==='drone')return
  const p=ctx.actors[e.target],k=e.type,v=e.value
  if(k==='aspect'||k==='breath'){
   const tone=k==='breath'?'dragonBreath':e.id==='scale'?'toScale':'toFlame'
-  if(!beat.played.has(tone)){ctx.sound(tone);beat.played.add(tone)}
+  if(!beat.played.has(tone)){ctx.sound(tone,{combo:e.combo});beat.played.add(tone)}
   return
  }
  if(k==='revive'){
@@ -915,17 +954,17 @@ function trigger(ctx,beat,e){
  if(k==='draw'&&beat.kind==='turn')return
  if(k==='skip'&&!ctx.reduced)label(ctx,p,'Перемотка',sky)
  if(k==='triplet'||k==='phase'||k==='victory'||p&&p.who!=='hero'&&v>=25&&hasImpact(e))comment(ctx)
- const sound=({divine:'block',triplet:'relic',curse:'phase',escape:'draw'})[k]||k
+ const sound=({divine:'block',triplet:'relic',curse:'draw',escape:'draw'})[k]||k
+ const repeat=e.delay!=null&&ctx.speed===1&&!ctx.reduced
+ const key=repeat?sound+e.combo:sound
  if(e.bossFinish){
-  ctx.sound('bossFinish')
-  ctx.buzz('heavy')
   if(!ctx.reduced&&p){
    e.burstAt=p.at
    p.root.classList.add('boss-finish')
   }
- }else if(k!=='skip'&&!beat.played.has(sound)&&!(k==='death'&&beat.played.has('damage'))&&
-  !(beat.finisher?.target===e.target&&e.hp===0)){
-  ctx.sound(sound);beat.played.add(sound)
+ }else if(k!=='skip'&&!beat.played.has(key)&&!(k==='death'&&beat.played.has('damage'))&&
+  !(beat.finisher?.bossFinish&&beat.finisher.target===e.target&&e.hp===0)){
+  ctx.sound(sound,{combo:e.combo,value:v,delay:repeat?e.delay:0});beat.played.add(key)
  }
  if(p&&e.hp!=null)setLife(ctx,p,e.hp)
  if(p&&e.block!=null)setBlock(p,e.block)
@@ -952,15 +991,26 @@ function trigger(ctx,beat,e){
   }
   label(ctx,p,text,color,big)
  }
- if(p&&(hasImpact(e)||k==='poison'&&e.hp!=null)){
-  p.recoil=e.time
+ const motion=!ctx.eco&&!ctx.reduced&&ctx.speed===1
+ if(p&&(hasImpact(e)||k==='poison'&&e.hp!=null||motion&&(k==='triplet'||e.finisher))){
+  const heavy=heavyImpact(e)
+  if(heavy||p.recoil!==e.time){
+   p.recoil=e.time
+   p.kick=null
+   if(heavy&&motion){
+    const from=e.spot||ctx.actors[p.who==='hero'?beat.source:'hero']
+    const dx=from&&from!==p?p.x-from.x:0,dy=from&&from!==p?p.y-from.y:k==='triplet'?-1:1
+    const scale=56/(Math.hypot(dx,dy)||1)
+    p.kick={x:dx*scale,y:dy*scale}
+   }
+  }
   if(!beat.buzzed&&!nearFinish){
-   const heavy=v>=25||beat.events.some(q=>q.type==='death'||q.type==='phase')
-   ctx.buzz(heavy?'heavy':'medium')
-   if(!ctx.reduced&&heavy){
-    $('#room>svg')?.animate([0,1,-1,.4,-.23,0].map(n=>({
+   const accent=heavy||beat.events.some(q=>q.type==='death'||q.type==='phase')
+   if(!pulse&&!beat.timed.some(q=>q.time>=e.time&&q.time-e.time<70&&heavyImpact(q)))ctx.buzz(accent?'heavy':'medium')
+   if(motion&&accent){
+    ctx.shake=$('#room>svg')?.animate([0,1,-1,.4,-.23,0].map(n=>({
      transform:'scale('+(1+.035*Math.abs(n))+') translate('+(n*3)+'px,'+(n*2)+'px)'
-    })),{duration:160/ctx.speed})
+    })),{duration:160})
    }
    beat.buzzed=true
   }
@@ -969,7 +1019,7 @@ function trigger(ctx,beat,e){
  if(p&&k==='death')p.dead=e.time
 }
 function activate(ctx,beat){
- if(beat.arrows?.some(a=>a.style==='emberClaw'))ctx.sound('emberClaw')
+ if(beat.arrows?.some(a=>a.style==='emberClaw'))ctx.sound('emberClaw',{combo:beat.timed[0]?.combo})
  if(!ctx.reduced&&beat.kind==='enemy'&&!ctx.phaseFlash){ctx.phaseFlash=true;flashPhase('enemy')}
  const {actors}=ctx
  const who=actors[beat.source]
@@ -1023,11 +1073,11 @@ function gesture(ctx,beat,t,now){
   if(age>=0&&age<185){
    const z=age/185,shock=Math.sin(Math.PI*Math.sqrt(z))*(1-z)
    const side=p.who==='hero'?-1:1
-   x+=side*27*shock;y-=side*39*shock
+   const kick=ctx.speed===1&&p.kick
+   x+=(kick?kick.x:side*27)*shock;y+=(kick?kick.y:-side*39)*shock
    rotation+=side*16*shock
    scale-=.15*shock
-   if(!ctx.light)p.sprite.style.filter='brightness('+(1+clamp(1-age/130)*2.65)+')'
-  }else if(p.sprite.style.filter)p.sprite.style.filter=''
+  }
   if(p.dead!=null){
    const d=clamp((now-p.dead)/185)
    scale*=1-.48*d;y-=22*d;rotation+=24*d
@@ -1295,8 +1345,15 @@ function drawEvent(ctx,e,age){
   scatter(g,e.burstAt||p,age/279,c,'spark')
  }else if(k==='triplet'||k==='phase')scatter(g,p,age/339,gold,'spark')
 }
-function progress(ctx,now){
- const {segments,duration}=ctx.timeline
+function progress(ctx,elapsed){
+ const {segments,duration,bossAt}=ctx.timeline
+ if(bossAt!=null&&!ctx.bossCued&&(bossAt-elapsed)/ctx.speed<=110){
+  ctx.bossCued=true
+  ctx.sound('bossFinish',{lead:Math.max(0,(bossAt-elapsed)/ctx.speed)})
+ }
+ const now=combatTime(ctx,elapsed)
+ if(ctx.last===now)return
+ ctx.last=now
  if(!ctx.reduced)clear(ctx)
  for(const beat of segments){
   if(now<beat.start)break
@@ -1317,14 +1374,14 @@ function progress(ctx,now){
    if(!beat.announced&&beat.plan?.gift==='str'&&t>=.55){
     beat.announced=true
     label(ctx,ctx.actors[beat.plan.ally],'Сила +'+beat.plan.value,gold)
-    ctx.sound('phase')
+    ctx.sound('click')
    }
    if(!beat.announced&&beat.plan?.status&&beat.plan.status!=='shield'&&t>=.44){
     beat.announced=true
     const plan=beat.plan
     if(plan.evaded)label(ctx,ctx.actors.hero,'Заслон!',gold)
     else label(ctx,ctx.actors[plan.type==='buff'?beat.source:'hero'],STATUS[plan.status].name+' '+plan.value,plan.status==='poison'?green:violet)
-    ctx.sound(plan.status==='poison'&&!plan.evaded?'poison':'phase')
+    ctx.sound(plan.evaded?'block':plan.status==='poison'?'poison':'click')
    }
   }
  }
@@ -1361,7 +1418,7 @@ export async function animateCombat({before,after,action,fx,buzz,sound}){
  if(document.hidden)return
  const stage=by('stage')
  const victoryPulse=before.battle.type==='boss'||after.relics.some(id=>!before.relics.includes(id))?'success':'heavy'
- const ctx={stage,after,victoryPulse,light:compact.matches||fxRatio()===1,eco:document.documentElement.hasAttribute('data-power-saving'),actors:{},offset:{},relics:new Set(),speed:1,
+ const ctx={stage,after,victoryPulse,eco:document.documentElement.hasAttribute('data-power-saving'),actors:{},offset:{},relics:new Set(),speed:1,
   timeline:choreography({before,action,fx}),says:reaction(fx),reduced:reduced(),buzz,sound}
  if(ctx.reduced){
   const {left,top,width,height}=stage.getBoundingClientRect()
@@ -1390,12 +1447,13 @@ export async function animateCombat({before,after,action,fx,buzz,sound}){
    })
   }
  }finally{
+  ctx.shake?.cancel()
   if(ctx.canvas)release(ctx)
   for(const drone of ctx.drones||[])drone.style.scale=''
   stage.classList.remove('bfx-running')
   for(const p of Object.values(ctx.actors)){
    p.root.classList.remove('bfx-active','boss-finish')
-   p.sprite.style.transform=p.sprite.style.filter=p.sprite.style.opacity=''
+   p.sprite.style.transform=p.sprite.style.opacity=''
   }
   if(active===ctx)active=null
  }

@@ -3,15 +3,15 @@ import assert from 'node:assert/strict'
 
 // Сохраняем команды Web Audio, чтобы проверить удар и перезвон на одной шкале времени.
 function audioGraph(){
- const voices=[]
+ const voices=[],targets=[]
  const param=()=>({
   setValueAtTime(value){this.value=value},
-  exponentialRampToValueAtTime(value,time){assert.ok(value>0&&Number.isFinite(time))},
-  setTargetAtTime(value){this.target=value},cancelScheduledValues(){}
+  exponentialRampToValueAtTime(value,time){assert.ok(value>0&&Number.isFinite(time));this.peak??=value},
+  setTargetAtTime(value,time){this.target=value;targets.push({value,time})},cancelScheduledValues(){}
  })
  const node=()=>({
   connect(to){this.output=to;return to},disconnect(){this.output=null},
-  start(t){this.startAt=t;voices.push(this)},stop(t){this.stopAt=t}
+  start(t,offset){this.startAt=t;this.offset=offset;voices.push(this)},stop(t){this.stopAt=t}
  })
  const ctx=Object.assign(new EventTarget(),{
   currentTime:8,sampleRate:24000,state:'running',destination:node(),
@@ -23,26 +23,46 @@ function audioGraph(){
   createDelay:()=>({...node(),delayTime:param()}),
   createDynamicsCompressor:()=>({...node(),threshold:{},knee:{},ratio:{},attack:{},release:{}})
  })
- return {ctx,voices}
+ return {ctx,voices,targets}
 }
 
-test('Ковка · удар и звон металла, искры, затем аккорд появления ★ на шине эффектов',async t=>{
+async function setup(t,light=false){
  t.mock.timers.enable({apis:['setTimeout']})
- const {ctx,voices}=audioGraph()
+ const {ctx,voices,targets}=audioGraph()
  ctx.suspend=async()=>{ctx.state='suspended'}
  ctx.resume=async()=>{ctx.state='running'}
  const window=new EventTarget(),events={}
  window.Telegram={WebApp:{onEvent(name,fn){events[name]=fn}}}
  window.AudioContext=class{constructor(){return ctx}}
  const localStorage={getItem:()=>null,setItem(){}}
- for(const [key,value] of Object.entries({window,localStorage,document:new EventTarget(),matchMedia:()=>({matches:false})})){
+ const document=new EventTarget()
+ document.documentElement={hasAttribute:key=>light&&key==='data-power-saving'}
+ for(const [key,value] of Object.entries({window,localStorage,document,matchMedia:()=>({matches:false})})){
   const saved=Object.getOwnPropertyDescriptor(globalThis,key)
   Object.defineProperty(globalThis,key,{configurable:true,value})
   t.after(()=>saved?Object.defineProperty(globalThis,key,saved):delete globalThis[key])
  }
- const {sound,setLevel,toggleSound}=await import('../docs/js/fx.mjs')
+ const {sound,setLevel,toggleSound}=await import('../docs/js/fx.mjs?test='+encodeURIComponent(t.name))
  setLevel('music',0)
  setLevel('effects',50)
+ function release(){
+  const active=voices.splice(0)
+  for(const src of active){
+   const filter=src.buffer?src.output:null
+   const env=filter?filter.output:src.output
+   src.onended()
+   assert.equal(src.output,null)
+   if(filter)assert.equal(filter.output,null)
+   assert.equal(env.output,null)
+   assert.equal(src.onended,null)
+  }
+  return active
+ }
+ return {ctx,voices,targets,events,sound,setLevel,toggleSound,release}
+}
+
+test('Ковка · удар и звон металла, искры, затем аккорд появления ★ на шине эффектов',async t=>{
+ const {ctx,voices,events,sound,setLevel,toggleSound}=await setup(t)
  const right=sound('forge','right')
  const pitch=voices[0].frequency.value
  assert.equal(typeof right,'function')
@@ -105,4 +125,85 @@ test('Ковка · удар и звон металла, искры, затем 
  sound('forge')
  assert.equal(voices.length,count)
  assert.equal(bus.gain.target,0)
+})
+
+test('Звуки действий и семи биомов различаются, укладываются в бюджет и отключают все узлы',async t=>{
+ const {ctx,voices,sound,release}=await setup(t,true)
+ const seen=new Set()
+ function check(type,min,max,cue){
+  sound(type,cue)
+  const end=Math.max(...voices.map(v=>v.stopAt))-ctx.currentTime
+  assert(end>=min&&end<=max,type+' '+(cue||'')+' '+end)
+  const signature=JSON.stringify(voices.map(v=>[v.type,v.frequency?.value,v.output.frequency?.value,v.startAt]))
+  assert(!seen.has(signature),cue||type)
+  seen.add(signature)
+  release()
+ }
+ for(const type of ['click','heal','poison','phase','cardTap','cardPlay','potion','buy','freeze','reroll','rest','page','defeat','fullGuard','legendary']){
+  check(type,.06,.35)
+ }
+ for(const id of ['cellar','forge','citadel','harbor','greenhouse','hearth','library'])check('biome',.7,1,id)
+ for(const pose of ['victory-wheel','love','shock','rage','sad']){
+  sound('mascot',pose)
+  assert([1,2].includes(release().length))
+  ctx.currentTime+=.49
+  sound('mascot','love')
+  assert.equal(voices.length,0)
+  ctx.currentTime+=.01
+ }
+})
+
+test('Комбо поднимает тон до квинты, а сильный удар добавляет обертон и громкость',async t=>{
+ const {sound,voices,release}=await setup(t,true)
+ const random=t.mock.method(Math,'random',()=>.5)
+ for(const type of ['cardPlay','damage','lightning','rattle','salvo']){
+  const notes=[1,2,3,4,50].map(combo=>{
+   sound(type,{combo})
+   return release().find(v=>v.frequency).frequency.value
+  })
+  assert.deepEqual(notes.map(f=>Math.round(12*Math.log2(f/notes[0]))),[0,2,4,7,7])
+ }
+ for(const type of ['damage','cardTap']){
+  const pitches=[0,.5,.999].map(n=>{
+   random.mock.mockImplementation(()=>n)
+   sound(type)
+   return release().find(v=>v.frequency).frequency.value
+  })
+  const [low,mid,high]=pitches
+  assert(low>=mid*.96&&high<=mid*1.04&&low<mid&&high>mid)
+ }
+ sound('damage',{value:6})
+ const quiet=voices.find(v=>v.frequency).output.gain.peak
+ const light=release().length
+ sound('damage',{value:20})
+ assert(voices.find(v=>v.frequency).output.gain.peak>quiet)
+ assert(release().length>light)
+})
+
+test('Экономия заряда ограничивает голоса, сохраняет удар босса и возвращает места после onended',async t=>{
+ const {ctx,voices,sound,targets,release}=await setup(t,true)
+ sound('shield')
+ const notes=release().filter(v=>v.frequency)
+ assert(notes.length>=4&&notes.length<=5)
+ for(let i=0;i<80;i++)sound('lightning',{combo:i+1,delay:35})
+ assert(voices.every(v=>v.startAt===ctx.currentTime+.035))
+ const offsets=voices.filter(v=>v.buffer).map(v=>v.offset)
+ assert.equal(new Set(offsets).size,offsets.length)
+ assert(offsets.every(n=>n>=0&&n+.29<=1))
+ const start=voices.length
+ assert(start>8&&voices[0].output.gain.peak>voices[8].output.gain.peak)
+ sound('bossFinish')
+ assert.equal(voices[start].startAt,ctx.currentTime+.11)
+ assert.equal(targets.at(-2).value,0)
+ assert.equal(targets.at(-1).time,ctx.currentTime+.11)
+ assert.equal(targets.at(-1).value,.3)
+ const fanfare=voices.length
+ sound('victory')
+ assert(voices[fanfare].startAt>voices[start].startAt)
+ assert(release().length<=16)
+ sound('bossFinish',{lead:0})
+ assert.equal(voices[0].startAt,ctx.currentTime)
+ release()
+ t.mock.timers.tick(2500)
+ assert.equal(ctx.state,'suspended')
 })

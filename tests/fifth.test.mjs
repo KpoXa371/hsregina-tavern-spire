@@ -69,7 +69,8 @@ test('У всех 36 карт работают ★, Триплет, повтор
      const snapshot=structuredClone(s)
      const view=cardInfo(c,s,e)
      const brief=view.briefParts.map(p=>p.text).join('')
-     assert(brief.length>1&&brief.length<=38,id+' '+brief)
+     const limit=['mutagen','blackMark'].includes(view.build)||id==='winterDen'?52:38
+     assert(brief.length>1&&brief.length<=limit,id+' '+brief)
      assert.doesNotMatch(view.desc+brief,/undefined|NaN|Infinity|#|%|\.\./,id)
      const prediction=forecast(s,0,-1,0)[0]
      assert.deepEqual(s,snapshot,id)

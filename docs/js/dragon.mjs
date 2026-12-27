@@ -218,24 +218,26 @@ export function dragonBrief(c,b,steps,values){
  const t=(...xs)=>xs.map(x=>typeof x==='string'?{text:x,change:0}:x)
  const age=' · '+(c.age||0)+'/3'
  const n=steps[0][1],m=steps[1]?.[1]
+ const strip=loss=>'−щит, −Блок, −'+loss+' Силы'
+ const dive=' с ½ Блока. ×2 ≤50% ХП врага'
  switch(c.id){
   case 'dragonStrike':return t(num(),' урона')
   case 'dragonGuard':return t(num(),' Блока')
   case 'drakeCall':return t(num(),' урона. Клич на '+m)
   case 'hushPups':return t(num(),' Блока. Клич +'+m)
-  case 'ironFeather':return t('Блок ',num(),'. Клич +'+m+'. Срыв '+steps[2][1])
+  case 'ironFeather':return t('Блок ',num(),'. Клич +'+m+' Блока. '+strip(steps[2][1]))
   case 'galeNote':return t('Всем '+n+'. Добор '+m)
   case 'twinThroat':return t('Кличи ×'+(n+1))
   case 'rumbleHall':return t(num(),' урона. Клич +'+m+' Блока')
-  case 'cliffDrop':return t(num(),' урона')
-  case 'peakChoir':return t('Всем ',num(),'. Ещё 3 клича')
+  case 'cliffDrop':return t(num(),' урона'+dive)
+  case 'peakChoir':return t('Всем ',num(),'. Кличи '+m+'×2 и +'+steps[2][1]+' Блока')
   case 'flipWing':case 'auroraWing':return t('Облик ×'+n+'. Добор '+m)
   case 'turnTail':case 'loopWing':return t(num(),' урона. Облик ×'+m)
-  case 'shedScale':return t(num(),' Блока и поворот')
-  case 'tailWind':return t('За поворот +1⚡ и добор '+n)
-  case 'coalShower':return t('Ожог '+n+'. Блок ',num(1))
+  case 'shedScale':return t(num(),' Блока и смена Облика')
+  case 'tailWind':return t('За 1-ю смену Облика в ход +1⚡, добор '+n)
+  case 'coalShower':return t('Всем Ожог '+n+'. Блок ',num(1))
   case 'fireTongue':return t(num(),' урона. Ожог '+m+'. Клич на '+steps[2][1])
-  case 'hotBellows':return t('До 20 Ожогов ×2 и +'+n+'. +1 карта')
+  case 'hotBellows':return t('Всем Ожог ×2 и +'+n+'. +1 карта')
   case 'smokeRing':return t('Всем Ожог '+n+'. Дыхание. Добор '+steps[2][1])
   case 'cherryCoal':return t('Дыхание. После каждого Ожог '+n)
   case 'caldera':return t('Всем ',num(),' урона и '+m+' Ожога. Дыхание')
@@ -246,8 +248,8 @@ export function dragonBrief(c,b,steps,values){
   case 'vaultFlight':return t('Всем ',num(),age)
   case 'scaleMail':return t(num(),' Блока. Резерв '+m+'. Смена Облика')
   case 'redTalon':return t('−'+n+' Блока. Удар ',num(1),'. Клич +'+steps[2][1]+' Блока')
-  case 'glareWing':return t('Срыв '+n+'. Клич +'+m+' Блока. Удар ',num(2))
-  case 'crimsonSky':return t('Срыв '+n+'. Удар на ',num(1))
-  case 'firstDragon':return t('Щит, Ожог, взрыв и поворот')
+  case 'glareWing':return t(strip(n)+'. Клич +'+m+' Блока. Удар ',num(2))
+  case 'crimsonSky':return t(strip(n)+'. ',num(1),dive)
+  case 'firstDragon':return t('Щит, всем Ожог '+m+', Дыхание и Облик')
  }
 }

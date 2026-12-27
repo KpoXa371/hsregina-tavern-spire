@@ -5,6 +5,10 @@ import {CURRENT_PATCH,PATCH_NOTES,markPatchSeen,shouldShowPatchNote} from '../do
 
 test('Что нового · первая запись задаёт версию, у каждого пункта есть значок и текст',()=>{
  assert.equal(CURRENT_PATCH,PATCH_NOTES[0].version)
+ assert.equal(CURRENT_PATCH,'5.5.0')
+ assert.equal(PATCH_NOTES[0].title,'Что нового · v5.5')
+ assert.equal(PATCH_NOTES[0].items.length,4)
+ assert.equal(PATCH_NOTES[1].version,'5.4.0')
  assert.equal(new Set(PATCH_NOTES.map(p=>p.version)).size,PATCH_NOTES.length)
  for(const patch of PATCH_NOTES){
   assert.match(patch.version,/^\d+\.\d+\.\d+$/)

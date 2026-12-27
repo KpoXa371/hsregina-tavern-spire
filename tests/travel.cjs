@@ -103,6 +103,12 @@ module.exports=async function checkTravel(open,snap){
    await enter(s)
    assert.equal(await p.locator('#stage').getAttribute('data-climate'),String(({cellar:1,forge:2,citadel:3,harbor:5,greenhouse:6,hearth:7,library:8})[s.biomes[chapter-1]]||chapter))
    assert.equal(await p.locator('#fighter.idle-hurt').count(),1)
+   const edge=await p.locator('.battle.critical').evaluate(el=>{
+    const style=getComputedStyle(el,'::after')
+    return [style.backgroundImage,style.animationName,style.pointerEvents]
+   })
+   assert.match(edge[0],/radial-gradient/)
+   assert.deepEqual(edge.slice(1),['none','none'])
    assert.equal(await p.locator('.foe.idle-hurt.idle-air.idle-windup').count(),1)
    const stamp=()=>p.locator('#atmosphere').evaluate(el=>el.toDataURL())
    const first=await stamp()

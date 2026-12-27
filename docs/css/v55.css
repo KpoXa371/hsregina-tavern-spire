@@ -1,0 +1,63 @@
+.inhand .exhaust-mark{
+ position:absolute;z-index:5;left:-3px;top:22px;display:grid;place-items:center;
+ width:17px;height:17px;border-radius:50%;border:1px solid #ffc060;
+ background:#671d18;color:#ffdd73;pointer-events:none
+}
+.exhaust-mark .ico{width:13px;height:13px}
+.fan .exhaust-mark{top:18px;width:15px;height:15px}
+/* В полной руке видны все подписи. На низком экране остаётся веер с раскрытием по тапу. */
+@media(min-height:730px){
+ .battle:has(.dense){overflow-y:auto;overflow-x:clip}
+ .battle:has(.dense) .enemyrow{min-height:128px}
+ .battle:has(.dense) .many3{min-height:172px;--badges:var(--badge)}
+ .battle:has(.dense) .foe .statuses{max-height:var(--badge,26px)}
+ .battle .hand.dense{
+  --disc:20px;flex-wrap:wrap;height:auto;gap:8px .8cqw;padding:8px 0 3px
+ }
+ .battle .dense:not(:has(>:nth-child(9))){padding-inline:10cqw}
+ .battle .dense:not(:has(>:nth-child(7))){padding-inline:19cqw}
+ .battle .hand.dense .handcard{position:relative;inset:auto;transform:none;flex:none}
+ .battle .hand.dense .handcard:is(.chosen,.aim-source){transform:translateY(-3px)}
+ .battle .hand.dense .handcard .kind-medallion{right:2px;top:-6px}
+ .battle .hand.dense .handcard .triplet-badge{right:0;top:18px}
+ .battle:has(.dense) .player{min-height:72px}
+ .battle:has(.dense) #fighter{height:clamp(68px,9dvh,92px)}
+ .battle:has(.dense) .self .lifebar{margin-block:4px}
+ .battle:has(.dense) .self :is(.statuses,.direct-loss){display:inline-flex;vertical-align:middle;margin-top:1px}
+ .battle:has(.dense) .self .direct-loss{margin-left:3px}
+ .battle:has(.dense) .actionbar{min-height:38px;padding-block:2px}
+ /* Кнопка списка стоит рядом со счётчиком, пока игрок выбирает карту. */
+ .battle:has(.dense) .actionbar:has(>.hint){
+  align-self:center;position:relative;z-index:3;margin:0 0 -40px;padding:4px 0 0;
+  min-height:40px;border:0;background:none;transform:translateX(32px)
+ }
+ .battle:has(.dense) .actionbar>.hint{display:none}
+ .battle:has(.dense) .rowplay .dim{padding-right:39px}
+ .battle:has(.dense) .turnhead{height:30px}
+ .battle:has(.dense) .rowplay{padding-top:4px}
+ .battle:has(.dense) .rowplay :is(.mana,.endbtn,.goldBtn){height:36px;min-height:36px}
+ .battle:has(.dense) .foe .statuses:empty{display:none}
+ .battle:has(.dense) .spirit-row{flex-basis:48px}
+}
+@media(min-height:730px) and (max-height:740px){
+ .battle:has(.dense) .many3{min-height:150px}
+}
+.prize .legendary .card-foil::before{animation:none;opacity:.16}
+.results .metrics{position:relative}
+.score-stars{position:absolute;inset:0 20%;display:grid;place-items:center;pointer-events:none;color:#ffe599;font-size:23px}
+.biome-ribbon{
+ position:absolute;z-index:34;inset:23% 0 auto;pointer-events:none;
+ display:grid;gap:4px;padding:13px 20px;text-align:center;text-wrap:balance;
+ border-block:1px solid var(--tint,#efbd75);color:#fff3e0;font-size:13px;
+ background:linear-gradient(100deg,#22162bde,#130f22fa 32% 68%,#22162bde)
+}
+.biome-ribbon strong{color:var(--tint,#ffdb8d);font:800 19px/1.1 var(--head)}
+.rest-glow{background:radial-gradient(ellipse,transparent 46%,#ffab3d52 79%,#ff751a96)}
+.current-hp:has(.hp-strip){height:1em;overflow:hidden;font-variant-numeric:tabular-nums}
+.hp-strip{display:block;white-space:pre;line-height:1;text-align:right}
+.reward-glint,.card-heat,.torn-card::after,.battle.critical::after{
+ position:absolute;inset:0;pointer-events:none;border-radius:inherit
+}
+.reward-glint{background:linear-gradient(110deg,transparent 30%,#ffd04b4d 44%,#fffacaad 50%,#ffdb5955 56%,transparent 70%)}
+.card-heat,.torn-card::after{content:"";z-index:7;background:linear-gradient(160deg,transparent 12%,#ffc24966 55%,#ff5417ef)}
+.battle.critical::after{content:"";z-index:27;background:radial-gradient(ellipse,transparent 56%,#5b011c4d 79%,#460013b8)}

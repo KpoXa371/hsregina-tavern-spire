@@ -14,7 +14,7 @@ module.exports=async function checkChangelog(open){
  const beforeUpdate=async()=>{
   await p.evaluate(()=>{
    const key='spire.game.v2.guest',account=JSON.parse(localStorage[key])
-   delete account.profile.seenPatch
+   account.profile.seenPatch='5.4.0'
    localStorage[key]=JSON.stringify(account)
   })
   await p.reload()
@@ -39,7 +39,7 @@ module.exports=async function checkChangelog(open){
   ]){
    await beforeUpdate()
    await sheet.waitFor()
-   assert.equal(await seen(),undefined)
+   assert.equal(await seen(),'5.4.0')
    await close()
    await sheet.waitFor({state:'detached'})
    assert.equal(await seen(),CURRENT_PATCH)
@@ -91,6 +91,6 @@ module.exports=async function checkChangelog(open){
   await p.reload()
   await p.locator('.coach').waitFor()
   assert.equal(await sheet.count(),0)
-  assert.equal(await seen(),undefined)
+  assert.equal(await seen(),'5.4.0')
  }finally{await p.close()}
 }

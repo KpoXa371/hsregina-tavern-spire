@@ -261,7 +261,7 @@ test('Веер Капитана. 39 пар коротких текстов, пе
    const c={id:def.id,gold}
    b.hand=[c]
    const text=description(c)
-   assert(text.length>4&&text.length<=40,def.id+' · '+text)
+   assert(text.length>4&&text.length<=(text.includes('Дублон')?54:40),def.id+' · '+text)
    assert.doesNotMatch(text,/undefined|NaN|→|#|…|\.\./)
   }
  }

@@ -1,5 +1,6 @@
 import {icon,cardArt,potionArt,relicArt} from './art.mjs'
 import {eventTargets,CARDS} from './engine.mjs'
+import {once} from './flight.mjs'
 
 const $=q=>document.querySelector(q)
 const enabled=()=>!document.hidden&&typeof Element.prototype.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -35,7 +36,7 @@ function ring(l,pos,delay=0){
 }
 function burst(l,pos,kind,delay=0){
  const heal=kind==='heal'
- for(let i=0;i<20;i++){
+ for(let i=0;i<(heal?7:20);i++){
   const angle=2.39996*i
   const side=Math.sin(angle)
   const dist=52+(i%7)*12
@@ -86,14 +87,17 @@ function eraseCard(l,s,action){
  }
  if(node)node.style.visibility='hidden'
  const split='54% 0,43% 29%,56% 37%,41% 61%,52% 66%,39% 100%'
+ const halves=[]
  for(const side of [-1,1]){
   const half=piece()
+  half.classList.add('torn-card')
   half.style.clipPath='polygon('+(side===1?'100%':'0')+' 0,'+split+','+(side===1?'100%':'0')+' 100%)'
-  move(half,[{opacity:1,transform:'none'},{offset:.39,opacity:.95,filter:'brightness(1.4)',transform:'translateX('+side*15+'px) rotate('+side*4+'deg)'},
-   {opacity:0,filter:'brightness(2) blur(4px)',transform:'translate('+side*79+'px,57px) rotate('+side*28+'deg) scale(.55)'}],491)
+  halves.push(new Promise(resolve=>once(half,[{opacity:1,transform:'none'},
+   {offset:.39,opacity:.95,transform:'translateX('+side*15+'px) rotate('+side*4+'deg)'},
+   {opacity:0,transform:'translate('+side*79+'px,57px) rotate('+side*28+'deg) scale(.55)'}],491,0,resolve)))
  }
  burst(l,pos,'flake',51)
- return 490
+ return Promise.all(halves)
 }
 // Наковальня остаётся под картой при любом размере экрана.
 const anvil=`<svg viewBox="0 0 360 112" xmlns="http://www.w3.org/2000/svg">
@@ -396,19 +400,14 @@ export async function workbench(original,upgraded,sound,buzz){
 export async function beforeTravel(s,action){
  if(!enabled())return
  const eventRemoval=action.type==='choose'&&['cull','cleanse','cleanbad'].includes(eventTargets(s,action.index)?.kind)
- if(!eventRemoval&&!['remove','node','rest'].includes(action.type))return
+ if(!eventRemoval&&!['remove','node'].includes(action.type))return
+ if(action.type!=='node'&&document.documentElement.hasAttribute('data-power-saving'))return
  const l=layer()
- let time=0
  try{
-  if(action.type==='node')time=trail(l,s,action)
-  else if(action.type==='rest'){
-   const pos=l.point($('.encounter .sceneicon'))
-   burst(l,pos,'heal')
-   ring(l,pos)
-   time=493
-  }else time=eraseCard(l,s,action)
-  // Во время сворачивания WebView Web Animations могут не прислать finish.
-  if(time)await new Promise(resolve=>setTimeout(resolve,time))
+  if(action.type==='node'){
+   const time=trail(l,s,action)
+   await new Promise(resolve=>setTimeout(resolve,time))
+  }else await eraseCard(l,s,action)
  }finally{
   const node=$('#overlay .card.full')
   if(node)node.style.visibility=''
@@ -424,8 +423,30 @@ function fly(l,from,to,content,coin,delay,bend){
   {offset:.9,opacity:.98},{opacity:0,transform:'translate('+x+'px,'+y+'px) rotate('+(coin?360:0)+'deg) scale(.5)'}],duration,delay,'ease-in-out')
  return delay+duration
 }
+// Лента чисел движется целиком. В процессе лечения не меняем разметку по кадрам.
+function healed(from,to){
+ const hp=$('.meters .current-hp'),steps=Math.min(20,to-from)
+ if(!hp||steps<=0)return
+ const strip=document.createElement('span')
+ strip.className='hp-strip'
+ strip.setAttribute('aria-hidden','true')
+ strip.textContent=Array.from({length:steps+1},(_,i)=>Math.round(from+(to-from)*i/steps)).join('\n')
+ hp.setAttribute('aria-label',to)
+ hp.replaceChildren(strip)
+ once(strip,[{transform:'none',easing:'steps('+steps+',end)'},{transform:'translateY(-'+steps+'em)'}],350,0,()=>{
+  hp.textContent=to
+  hp.removeAttribute('aria-label')
+ })
+}
 export function afterTravel(before,s,action){
  if(!before||!enabled()||!$('.hud'))return
+ if(action.type==='rest'&&!document.documentElement.hasAttribute('data-power-saving')){
+  const l=layer()
+  l.element.classList.add('rest-glow')
+  burst(l,{x:l.width/2,y:l.height*.6},'heal')
+  once(l.element,[{opacity:0},{opacity:1,offset:.24},{opacity:0}],500,0,()=>l.element.remove())
+  healed(before.hp,s.hp)
+ }
  const relics=s.relics.filter(id=>!before.relics.includes(id))
  const oldPots=[...before.potions]
  const potions=s.potions.flatMap((id,index)=>{
@@ -465,7 +486,8 @@ export function afterTravel(before,s,action){
   const goal=l.point(el)
   const time=fly(l,point,goal,art,false,delay,point.x>l.width*.5?-45:45)
   ring(l,goal,time-103)
-  if(el)move(el,[{filter:'brightness(1)'},{filter:'brightness(2.7)'},{filter:'brightness(1)'}],370,time-82)
+  if(el&&!document.documentElement.hasAttribute('data-power-saving'))
+   once(el,[{transform:'none'},{transform:'scale(1.16)'},{transform:'none'}],260,time-82)
   end=Math.max(time,end);delay+=135
  }
  const belt=$('.belt .relics')

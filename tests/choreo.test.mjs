@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createRun,act,available,ENEMIES,CARDS,POTIONS} from '../docs/js/engine.mjs'
-import {choreography,reaction} from '../docs/js/combat-fx.mjs'
+import {choreography,combatTime,reaction} from '../docs/js/combat-fx.mjs'
 
 const foe=(id,step=0)=>({id,step,hp:200,maxHp:200,status:{},phase:1,scale:1,block:0})
 function enter(...enemies){return enterAs('keeper',...enemies)}
@@ -116,6 +116,49 @@ test('Триплет, 25 урона, фаза босса и победа на 1�
  assert.equal(thin.hp,9)
  assert.equal(win.reaction[1],'На тоненького!')
  assert.equal(reaction([{target:'hero',type:'damage',value:25}]),null)
+})
+
+test('Пауза при контакте занимает 45 мс внутри такта и пропускается при ускорении и экономии',()=>{
+ const before=enter(),action={type:'play',index:0}
+ const plan=(...fx)=>choreography({before,action,fx})
+ const impact={type:'damage',target:0,value:22,hp:3}
+ const simple=plan({...impact,value:21})
+ assert.deepEqual(simple.stops,[])
+ for(const event of [impact,{...impact,type:'lightning'},{type:'shield',target:0},{type:'triplet',target:'hero'}]){
+  const timeline=plan(event)
+  const ctx={timeline,speed:1}
+  const time=timeline.segments[0].timed[0].time
+  assert.deepEqual(timeline.stops,[time])
+  assert.equal(combatTime(ctx,time-1),time-1)
+  assert.equal(combatTime(ctx,time+45),time)
+  assert(combatTime(ctx,time+46)>time)
+  assert.equal(combatTime(ctx,time+135),time+135)
+  assert.equal(combatTime(ctx,timeline.duration),timeline.duration)
+  for(const setting of [{speed:4},{eco:true},{reduced:true}]){
+   assert.equal(combatTime({...ctx,...setting},time+10),time+10)
+  }
+ }
+ const both=plan(impact,{...impact,target:1})
+ assert.equal(both.stops.length,1)
+ assert.equal(both.duration,simple.duration)
+})
+
+test('В серии растёт тон каждой молнии, Хрипа и залпа. Две цели одной молнии звучат вместе',()=>{
+ const before=enter(foe('rat'),foe('goblin'))
+ before.battle.plays=1
+ const fx=[
+  {type:'lightning',target:0},{type:'lightning',target:1},
+  {type:'lightning',target:0},{type:'lightning',target:1},{type:'lightning',target:1}
+ ]
+ const series=fx=>choreography({before,action:{type:'play',index:0},fx}).segments[0].timed
+ assert.deepEqual(series(fx).map(e=>e.combo),[2,2,3,3,4])
+ assert.deepEqual(series(fx).map(e=>e.delay||0),[0,0,40,40,80])
+ for(const type of ['rattle','salvo']){
+  const target=type==='rattle'?'pack':'hero'
+  assert.deepEqual(series([{type,target},{type,target}]).map(e=>e.combo),[2,3])
+ }
+ before.battle.plays=0
+ assert.equal(series(fx)[0].combo,1)
 })
 
 test('Для каждой карты, каждого зелья и всех фаз противника составляется конечная последовательность',()=>{
@@ -290,11 +333,17 @@ test('Золотой удар завершает только настоящий
   const [hit]=hits
   assert.equal(hit.type,'death')
   assert.equal(hit.target,0)
+  assert.deepEqual(plan.stops,[hit.time])
+  assert.equal(plan.bossAt,hit.time)
   assert(hit.bossFinish>=200&&hit.bossFinish<=250)
   assert(hit.time+hit.bossFinish<=plan.duration)
   const ordinary=choreography({before:{battle:{type:'fight',hand:[]}},action:{type:method==='strike'?'play':'end'},fx:plan.fx})
   assert.equal(ordinary.duration,plan.duration)
   assert.equal(finalHits(ordinary).length,0)
+  assert.deepEqual(ordinary.stops,[])
+  const elite=choreography({before:{battle:{type:'elite',hand:[]}},action:{type:method==='strike'?'play':'end'},fx:plan.fx})
+  assert.deepEqual(elite.stops,[hit.time])
+  assert.equal(elite.bossAt,undefined)
  }
  const phase=next()
  phase.battle.type='boss'

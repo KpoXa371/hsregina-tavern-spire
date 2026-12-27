@@ -694,7 +694,7 @@ export function cardInfo(c,s,targetEnemy){
   const dual=(a,first,b,second)=>[a,first,b,second].map(v=>typeof v==='string'?{text:v,change:0}:v)
   const squad=()=>(b.pack||[]).reduce((sum,d)=>sum+huntPower(b,d),0)
   const timerBolt=()=>1+count(b.status,'delayedBolt'),timerBlock=()=>5*count(b.status,'delayedGuard')
-  let miniValue=null,lashDamage=0
+  let miniValue=null,lashDamage=0,gemBlock,firstCoins=0
   function special(k,n){
     const p=b.status
     switch(k){
@@ -812,7 +812,10 @@ export function cardInfo(c,s,targetEnemy){
     }
     if(k==='rubySalvo'){
       const gems=b.hand.filter(v=>v.id==='gem').length
-      if(gems){append('. Разыгрывает все Самоцветы из руки и даёт +');append(String(salvoBlock(s)),1);append(' Блока')}
+      if(gems){
+        gemBlock=salvoBlock(s)
+        append('. Разыгрывает все Самоцветы из руки и даёт +');append(String(gemBlock),1);append(' Блока')
+      }
       else append('. В руке нет Самоцветов')
     }
     if(k==='scrapJet')append(b.drones?.length?'. Разбирает первого дрона и повышает Перегрев':'. Нет дрона для разборки')
@@ -836,8 +839,8 @@ export function cardInfo(c,s,targetEnemy){
       if(invoice.refund)extra(1,'Возвращает ',' Дублон')
     }
     if(s.hero==='pirate'&&def.type==='attack'&&!b.attacks){
-      const amount=1+(b.status.plunder||0)+Number(own(s,'redSash'))
-      line('За атаку +');append(coin(amount),1)
+      firstCoins=1+(b.status.plunder||0)+Number(own(s,'redSash'))
+      line('За атаку +');append(coin(firstCoins),1)
     }
     if(s.hero==='pirate'&&def.type==='attack'&&b.attacks===1&&own(s,'pirateHook'))extra(5,'+',' Блока')
     extra(bonus.fang+bonus.venom,'Яд +',target?'':' всем')
@@ -889,7 +892,9 @@ export function cardInfo(c,s,targetEnemy){
       const {type,power}=fusionResult(b)
       briefParts=dual('Слияние ',colored(power),type==='shield'?' Блока и щит':' урона и щит','')
     }
-    if(c.id==='goldDen')briefParts=dual('Блок ',colored(values[1][0],steps[1][1]),'. За духа ★ к атаке +',colored(n,n))
+    if(c.id==='highTable'&&levelOf(b)>=3)briefParts=dual('+',miniValue,' Блока и карта',levelOf(b)>=5?' и щит':'')
+    if(c.id==='goldDen')briefParts=dual('Блок ',colored(values[1][0],steps[1][1]),'. Перерождение +'+n+' Блока. За духа ★ атака +',colored(n,n))
+    if(c.id==='twinSpirit')briefParts.push({text:' '+steps[1][1],change:0})
     if(c.id==='stampede')briefParts=dual('Вся Стая бьёт на ',colored(squad()),'','')
     if(c.id==='doubleWall')briefParts=dual('Блок +',miniValue,'. Удар на ',colored(values[1][0],steps[1][1]))
     if(c.id==='vaultRam')briefParts=dual('Удар ',miniValue,' и Блок ',colored(Math.floor(count(b.status,'reserve')/2)))
@@ -910,15 +915,22 @@ export function cardInfo(c,s,targetEnemy){
       briefParts=dual('+',colored(total,n),' '+form(total,'карта','карты','карт'),stock?' и щит за Запас':' без щита')
     }
     if(c.id==='supercell')briefParts=dual('Всем ',miniValue,' и Гроза на ',colored(count(b.status,'storm')))
-    if(c.id==='rubySalvo')briefParts=dual('Удар на ',miniValue,'. Розыгрыш Самоцветов','')
+    if(c.id==='rubySalvo')briefParts=dual('Удар ',miniValue,gemBlock==null?'. Нет Самоцветов':'. Играет все Самоцветы. Блок ',gemBlock==null?'':colored(gemBlock))
     if(c.id==='rainCall')briefParts=[{text:'Гроза бьёт всех на ',change:0},{text:String(steps[0][1]+count(b.status,'storm')),change:b.status.storm?1:0}]
     if(c.id==='dejaVu')briefParts=repeat?[{text:'Повтор «'+CARDS[repeat.id].name+'»',change:0}]:[{text:'Нет повтора. +1 карта',change:0}]
   }
   if(b&&fifthBuilds[def.build])briefParts=fifthBrief(c.id,steps,values)
   else if(b&&def.hero==='dragon')briefParts=dragonBrief(c,b,steps,values)
-  else if(b&&def.hero==='pirate')briefParts=pirateBrief(c,b,steps,values,invoice,own(s,'redSash'))
+  else if(b&&def.hero==='pirate')briefParts=pirateBrief(c,b,steps,values,invoice)
   else if(b&&!brief&&(desc.length>30||c.triplet||c.id==='gem'))briefParts=handBrief(c,b,steps,values)
-  return {...def,briefParts,gold:!!c.gold,triplet:!!c.triplet,cost,baseCost:costOf(c),target,spirit:needsSpirit(def),desc,description:desc,parts}
+  // На миниатюре Сжигание уже отмечено огоньком. Полное описание оставляем для осмотра.
+  if(b&&exhaust&&!briefParts)briefParts=parts.map(p=>({...p,text:p.text.replace(/ Сжигание\.$/,'')}))
+  if(briefParts&&def.type==='attack'&&(firstCoins||def.hero==='pirate')){
+    const earned=firstCoins+(steps.find(([k])=>k==='doubloons')?.[1]||0)
+    if(earned)briefParts.push({text:'. +'+coin(earned),change:0})
+  }
+  if(briefParts&&invoice?.cost&&invoice.block)briefParts.push({text:'. Блок '+invoice.block,change:0})
+  return {...def,briefParts,exhaust:!!exhaust,gold:!!c.gold,triplet:!!c.triplet,cost,baseCost:costOf(c),target,spirit:needsSpirit(def),desc,description:desc,parts}
 }
 export function canPlay(s,index){
   const b=s.battle,c=b?.hand[index]
