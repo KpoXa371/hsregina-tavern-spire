@@ -1,4 +1,10 @@
-const tg=window.Telegram?.WebApp
+import {HEROES,score} from './engine.mjs'
+import {builds} from './arsenal.mjs'
+import {rank} from './limits.mjs'
+import {runLoadout} from './records.mjs'
+import {form} from './words.mjs'
+
+const tg=globalThis.window?.Telegram?.WebApp
 const ok=v=>Boolean(tg?.isVersionAtLeast?.(v))
 export function telegram(back){
  if(!tg)return
@@ -21,4 +27,25 @@ export function telegram(back){
 }
 export function nav(visible){
  if(ok('6.1'))visible?tg.BackButton.show():tg.BackButton.hide()
+}
+
+export function challengeURL(run,streak=0){
+ const build=builds[runLoadout(run)?.build]
+ const hero=HEROES[run.hero].name+(build?' · «'+build+'»':'')
+ const result=run.trueEnding?'Истинный финал':run.won?'Победа':'Этаж '+run.totalFloor
+ const points=score(run)
+ const fire=run.won&&streak>=2?'🔥 Серия побед — '+streak+' · ':''
+ const text=hero+' · '+result+' · Возвышение '+rank[run.ascension]+'\n'+
+  fire+points+' '+form(points,'очко','очка','очков')+'! Побьёшь мой результат в Шпиле Таверны?'
+ const url='https://t.me/hsregina_spire_bot/game'
+ return 'https://t.me/share/url?url='+encodeURIComponent(url)+'&text='+encodeURIComponent(text)
+}
+
+export function challengeFriend(run,streak,host=window){
+ const link=challengeURL(run,streak)
+ const app=host.Telegram?.WebApp
+ if(typeof app?.openTelegramLink==='function'){
+  try{return app.openTelegramLink(link)}catch{ /* Старые версии SDK могут не поддерживать пересылку. */ }
+ }
+ host.open(link,'_blank','noopener,noreferrer')
 }

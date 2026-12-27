@@ -119,7 +119,15 @@ const forgeDial=`<svg viewBox="-200 -200 400 400" xmlns="http://www.w3.org/2000/
  <circle r="193"/><circle r="185" stroke-dasharray="2 7" stroke-width="4"/><circle r="174" stroke-width="1.5"/><circle r="157"/>
  ${Array.from({length:16},(_,i)=>'<path transform="rotate('+i*22.5+')" d="M-31 -154 0 -171 31 -154M-6 -162 0 -179 6 -162 0 -142Z"/>').join('')}
 </svg>`
-const strikeAt=235,revealAt=660,forgeDuration=1480
+// Позиция бойка задаётся относительно центра карты. Рисунок, звук и
+// вибрация используют одну шкалу, в том числе в коротком спокойном режиме.
+const blows=[
+ {at:215,calm:0,side:1,x:24,y:-58,cue:'right'},
+ {at:525,calm:170,side:-1,x:-24,y:-38,cue:'left'},
+ {at:855,calm:340,side:0,x:0,y:-48,cue:'center'}
+]
+const finalAt=blows.at(-1).at,revealAt=1240,sparksEnd=1980
+
 const progress=(t,start,length)=>clamp((t-start)/length,0,1)
 let skipForge=null
 export function rushForge(){
@@ -130,15 +138,14 @@ export function rushForge(){
 
 // Горящая кромка движется по настоящей карте. Искры летят с неё, затем
 // сходятся на новой рамке. Случайные числа забега здесь не используются.
-function forgeFire(canvas,w,h){
- const eco=document.documentElement.hasAttribute('data-power-saving')
+function forgeFire(canvas,w,h,eco,scaleCard){
  const scale=eco?1:Math.min(devicePixelRatio||1,1.5)
  canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)
  const ctx=canvas.getContext('2d')
  if(!ctx)return null
  ctx.scale(scale,scale)
  const palette=['#ff7839','#ffc648','#fff9c1','#ffb64e','#ff9841']
- const rays=Array.from({length:eco?56:120},(_,i)=>{
+ const rays=Array.from({length:eco?42:120},(_,i)=>{
   const a=i*2.39996,r=60+(i*79%171)
   return {x:Math.cos(a),y:Math.sin(a),r,color:palette[i%5]}
  })
@@ -177,19 +184,25 @@ function forgeFire(canvas,w,h){
     const lift=((i*43+t*.071)%h)
     spark((i*97)%w+x*14,h-lift,1,6,1.2,color,.68*Math.sin(lift/h*Math.PI))
    }
-   const impact=progress(t,strikeAt+i%33,300+i%8*16)
-   if(impact>0&&impact<1){
-    const d=r*(1-(1-impact)**2)
-    spark(cx+x*d,cy-65+y*d+46*impact*impact,x*(24-18*impact),y*(24-18*impact),1.5,color,1-impact)
+   for(const hit of blows){
+    const first=hit.side!==0
+    const impact=progress(t,hit.at+i%8,(first?194:280)+i%8*9)
+    if(!impact||impact>=1||first&&i%2)continue
+    // От боковых ударов искры летят поперёк карты. Третий разрывает оболочку по кругу.
+    const vx=first?-hit.side*(.55+x*.53):x
+    const vy=first?y*.69-.38:y
+    const d=r*(1-(1-impact)**3),length=(first?22:30)*(1-impact*.86)
+    spark(cx+hit.x*scaleCard+vx*d,cy+hit.y*scaleCard+vy*d+59*impact*impact,
+     vx*length,vy*length,first?1.5:2.1,color,1-impact)
    }
-   const u=(i*41%113)/113,spread=progress(t,260+u*216,241+i%9*13)
+   const u=(i*41%113)/113,spread=progress(t,finalAt+25+u*216,241+i%9*13)
    if(spread>0&&spread<1){
     const sx=cx+((i*37%101)/100-.5)*width+x*r*spread*.73
     const sy=cy+(u-.5)*height+(y*96-76)*spread+81*spread*spread
     const size=(i%5===1?10:4)*(1-spread)
     spark(sx,sy,(x-y)*size*2,(x+y)*size*2,size,color,1-spread*spread)
    }
-   const join=progress(t,480+i%51,194+i%16*6)
+   const join=progress(t,revealAt-206+i%51,188+i%16*6)
    if(join>0&&join<1){
     const d=1-join
     spark(cx+x*(width*.49+r*d),cy+y*(height*.49+r*d),-x*15,-y*15,1.7,color,Math.sin(join*Math.PI))
@@ -206,59 +219,118 @@ function forgeFire(canvas,w,h){
 
 // При пропуске сначала показываем готовую карту. Повторный тап закрывает сцену.
 export async function workbench(original,upgraded,sound,buzz){
- if(document.hidden)return
  const {element,width,height}=layer()
- const calm=!enabled()
+ const calm=!enabled(),eco=document.documentElement.hasAttribute('data-power-saving')
  element.classList.add('forge-stage')
  element.removeAttribute('aria-hidden')
- element.setAttribute('role','status')
+ element.setAttribute('role','dialog')
+ element.setAttribute('aria-modal','true')
+ element.setAttribute('aria-label','Ковка карты')
  element.innerHTML=`
   <div class="forge-work">
    <div class="forge-dial">${forgeDial}</div>
    <div class="forge-anvil">${anvil}</div>
    <div class="forge-raw">${original}</div>
-   <div class="forge-result">${upgraded}</div>
-   <div class="forge-title">Ковка карты</div>
+   <div class="forge-result" aria-hidden="true">${upgraded}</div>
+   <div class="forge-title" role="status">Ковка карты</div>
    ${calm?'':'<div class="way-hammer">'+hammer+'</div><div class="forge-flash"></div><div class="way-star"></div>'}
   </div>
   ${calm?'':'<canvas aria-hidden="true"></canvas>'}
-  <small>Коснитесь экрана, чтобы пропустить</small>`
+  <div class="forge-actions">
+   <small>Коснитесь экрана, чтобы пропустить</small>
+   <button type="button" class="goldBtn forge-continue" hidden>Продолжить</button>
+  </div>`
  const find=key=>element.querySelector('.'+key)
  const work=find('forge-work'),raw=find('forge-raw'),result=find('forge-result')
  const title=find('forge-title'),dial=find('forge-dial'),tool=find('way-hammer')
  const flash=find('forge-flash'),star=find('way-star')
- const size=Math.min(1,(height-60)/(work.offsetHeight+234))
- work.style.transform='scale('+size+')'
+ const actions=find('forge-actions'),proceed=find('forge-continue'),hint=element.querySelector('small')
+ // Под картой оставляем место для наковальни и отдельную строку для действия.
+ function fit(){
+  const half=work.offsetHeight/2
+  const size=Math.min(1,(actions.offsetTop-work.offsetTop-half)/(half+134))
+  work.style.transform='scale('+size+')'
+  return size
+ }
+ const size=fit()
  const box=work.getBoundingClientRect(),area=element.getBoundingClientRect()
  const cx=box.left+box.width/2-area.left,cy=box.top+box.height/2-area.top
- const fire=calm?null:forgeFire(element.querySelector('canvas'),width,height)
- const duration=calm?630:forgeDuration
- let struck=false,shown=false,frame=0,timeout
+ const canvas=element.querySelector('canvas')
+ let fire=calm?null:forgeFire(canvas,width,height,eco,size)
+ const reveal=calm?470:revealAt
+ const end=calm?reveal+55:sparksEnd
+ const sounds=[]
+ let count=0,shown=false,frame=0,watcher,resize
+ function cue(name,strength){
+  const stop=sound('forge',name)
+  if(typeof stop==='function')sounds.push(stop)
+  buzz(strength)
+ }
+ function show(skipped=false){
+  shown=true
+  title.style.opacity=1
+  title.textContent='Улучшено!'
+  element.classList.add('forged')
+  raw.setAttribute('aria-hidden','true')
+  result.removeAttribute('aria-hidden')
+  hint.hidden=true
+  proceed.hidden=false
+  proceed.focus({preventScroll:true})
+  if(!skipped)cue('gold','success')
+  // Системный жест «Назад» в браузерах с CloseWatcher. В Telegram его обрабатывает BackButton.
+  if(typeof CloseWatcher==='function'&&!globalThis.Telegram?.WebApp?.initData){
+   watcher=new CloseWatcher()
+   watcher.onclose=rushForge
+  }
+ }
+ function settle(){
+  cancelAnimationFrame(frame)
+  if(canvas){
+   canvas.width=0
+   canvas.remove()
+  }
+  fire=null
+  raw.style.opacity=0
+  result.style.opacity=1
+  result.style.transform='none'
+  fit()
+  if(typeof ResizeObserver==='function'){
+   resize=new ResizeObserver(fit)
+   resize.observe(element)
+   resize.observe(work)
+  }
+ }
  function draw(t){
-  if(!struck&&t>=(calm?0:strikeAt)){
-   struck=true
-   sound('forge')
-   buzz('heavy')
+  while(count<blows.length&&t>=(calm?blows[count].calm:blows[count].at)){
+   const hit=blows[count++]
+   element.dataset.hit=count
+   // Не складываем пропущенные удары в один кадр при возврате из фона.
+   if(t<(calm?hit.calm:hit.at)+145)cue(hit.cue,hit.side?'medium':'heavy')
   }
-  if(!shown&&t>=(calm?100:revealAt)){
-   shown=true
-   title.textContent='Улучшено!'
-   element.classList.add('forged')
-   if(!calm)buzz('success')
-  }
+  if(!shown&&t>=reveal)show()
   if(calm){
-   const blend=progress(t,0,150)
+   const blend=progress(t,reveal-55,110)
    raw.style.opacity=1-blend;result.style.opacity=blend
    return
   }
-  const swing=progress(t,0,strikeAt),bounce=progress(t,strikeAt+45,186)
-  const lift=1-swing**3+bounce
-  tool.style.transform='translate('+lift*25+'px,'+(-lift*78)+'px) rotate('+(lift*74-5)+'deg)'
-  tool.style.opacity=1-bounce
-  const quake=progress(t,strikeAt,161)
-  const jolt=Math.sin(quake*Math.PI*5)*(1-quake)
-  work.style.transform='translate('+jolt*4+'px,'+jolt*8+'px) scale('+size+')'
-  const heat=progress(t,274,301)
+  // Убираем подпись до вертикального замаха. Его рукоять проходит над картой.
+  if(!shown)title.style.opacity=1-progress(t,blows[1].at+21,82)
+  const i=count&&t>=blows[count-1].at+105?Math.min(count,blows.length-1):Math.max(0,count-1)
+  const hit=blows[i],side=hit.side,final=side===0
+  const swing=progress(t,i?blows[i-1].at+105:0,i?hit.at-blows[i-1].at-105:hit.at)
+  const bounce=progress(t,hit.at+24,81),lift=1-swing**3+bounce
+  const x=hit.x+side*lift*54,y=hit.y-lift*(final?145:97)
+  const angle=final?-150+lift*17:-73-lift*42
+  // Третий удар приходится широкой гранью бойка точно в центр.
+  tool.style.transform='translate3d('+x+'px,'+y+'px,0) scaleX('+(side||1)+')'+
+   (final?' translate(51px,-27px) scale(1.22)':'')+' rotate('+angle+'deg)'
+  tool.style.opacity=Math.min(swing*6,1-bounce)
+  const last=blows[count-1],age=last?t-last.at:-1
+  const quake=progress(age,0,156)
+  const jolt=Math.sin(quake*Math.PI*5)*(1-quake)*(eco?.35:1)
+  const dx=-jolt*(last?.side||0)*6,dy=jolt*(last?.side?4:9)
+  work.style.transform='translate('+dx+'px,'+dy+'px) scale('+size+')'
+  const heat=progress(t,finalAt+58,247)
   let edge=null
   if(heat>0&&heat<1){
    edge=Array.from({length:57},(_,i)=>[
@@ -268,39 +340,55 @@ export async function workbench(original,upgraded,sound,buzz){
    raw.style.clipPath='polygon('+edge.map(([x,y])=>x/size+'px '+y/size+'px').join(',')+',108% 110%,-8% 110%)'
   }
   raw.style.opacity=heat===1?0:1
-  const born=progress(t,578,207)
-  result.style.opacity=Math.min(1,born*1.75)
+  const born=progress(t,revealAt-94,188)
+  result.style.opacity=Math.min(1,born*1.85)
   result.style.transform='scale('+(1-.32*(1-born)**3+.055*Math.sin(Math.PI*born))+')'
-  const impact=progress(t,strikeAt,195)
+  const impact=age<0?1:progress(age,0,177)
+  const punch=last?.side?1:1.55
+  const point='translate('+(last?.x||0)+'px,'+(last?.y||0)+'px)'
   star.style.opacity=1-impact
-  star.style.transform='scale('+(t<strikeAt?0:1+impact*4)+') rotate('+impact*47+'deg)'
-  const shine=progress(t,531,276)
-  flash.style.opacity=t<531?Math.sin(impact*Math.PI)*.9:Math.sin(shine*Math.PI)*.92
-  flash.style.transform=t<531?'translateY(-65px) scale('+(impact+.23)+')':'scale('+(shine*1.8+.28)+')'
-  dial.style.transform='rotate('+(t*.012+born*12)+'deg)'
-  fire?.(t,cx+jolt*4,cy+jolt*8,box.width,box.height,edge)
+  star.style.transform=point+' scale('+(1+impact*4)*punch+') rotate('+impact*47+'deg)'
+  const shine=progress(t,revealAt-122,241)
+  flash.style.opacity=(shine?Math.sin(shine*Math.PI)*.92:Math.sin(impact*Math.PI)*.57*punch)*(eco?.65:1)
+  flash.style.transform=shine?'scale('+(shine*1.8+.28)+')':point+' scale('+(impact+.23)*punch+')'
+  if(!eco)dial.style.transform='rotate('+(t*.012+born*12)+'deg)'
+  fire?.(t,cx+dx,cy+dy,box.width,box.height,edge)
  }
  try{
   await new Promise(resolve=>{
-   let start=performance.now()
+   const start=performance.now()
    const tick=()=>{
     const t=performance.now()-start
     draw(t)
-    if(t>=duration)resolve()
+    if(t>=end)settle()
     else frame=requestAnimationFrame(tick)
    }
    skipForge=()=>{
+    for(const stop of sounds.splice(0))stop()
     if(shown)return resolve()
-    start=performance.now()-(duration-240)
-    draw(duration-240)
+    element.classList.add('forge-skipped')
+    settle()
+    show(true)
    }
-   // WebView может заморозить requestAnimationFrame при сворачивании.
-   timeout=setTimeout(resolve,duration+400)
+   // Прерываем замах при касании. Следующий за ним click относится к тому же жесту.
+   let skippedOnPress=false
+   element.onpointerdown=e=>{
+    if(e.button!==0||!e.isPrimary)return
+    skippedOnPress=!shown
+    if(skippedOnPress)rushForge()
+   }
+   element.onpointercancel=()=>{skippedOnPress=false}
+   element.onclick=e=>{
+    e.stopPropagation()
+    if(!skippedOnPress)rushForge()
+    skippedOnPress=false
+   }
    tick()
   })
  }finally{
   cancelAnimationFrame(frame)
-  clearTimeout(timeout)
+  resize?.disconnect()
+  watcher?.destroy()
   skipForge=null
   element.remove()
  }

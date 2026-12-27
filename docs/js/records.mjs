@@ -109,10 +109,38 @@ async function daily(date=moscowDay()){
  const index=new DataView(bytes).getUint32(0,false)%heroIds.length
  return {date,dailySeed,dailyHero:heroIds[index]}
 }
+// В истории сначала идут последние походы. Если она уже сокращена, после
+// первой сотни лежат только рекорды, между которыми могли быть поражения.
+export function migrateStreak(p,history=[]){
+ const valid=n=>Number.isSafeInteger(n)&&n>=0
+ if(!valid(p.streak)||!valid(p.bestStreak)){
+  let latest=0,best=0,chain=0,atStart=true
+  const seen=new Set()
+  for(const entry of p.runs>history.length?history.slice(0,100):history){
+   if(entry?.runId&&seen.has(entry.runId))continue
+   if(entry?.runId)seen.add(entry.runId)
+   if((entry?.win??entry?.won)===true){
+    chain++
+    if(atStart)latest++
+    best=Math.max(best,chain)
+   }else{
+    chain=0
+    atStart=false
+   }
+  }
+  if(!valid(p.streak))p.streak=latest
+  if(!valid(p.bestStreak))p.bestStreak=best
+ }
+ p.bestStreak=Math.max(p.bestStreak,p.streak)
+ return p
+}
 function record(p,run,points){
  migrateLadder(p)
+ migrateStreak(p)
  const t=run.stats
  p.runs++;p.best=Math.max(p.best,points)
+ p.streak=run.won?p.streak+1:0
+ p.bestStreak=Math.max(p.bestStreak,p.streak)
  if(run.won){
   p.wins++
   if(!p.unlocks.includes(run.hero))p.unlocks.push(run.hero)

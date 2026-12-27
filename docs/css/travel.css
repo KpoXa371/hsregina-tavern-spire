@@ -1,7 +1,7 @@
 /* Слой перелёта не участвует в раскладке и не перехватывает нажатия. */
 .way-fx{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:32;contain:strict}
 .way-fx>span{display:block;position:absolute;pointer-events:none;line-height:1}
-.way-fx .way-hammer{width:125px;height:133px;transform-origin:72% 89%;filter:drop-shadow(0 3px 4px #21142c)}
+.way-fx .way-hammer{width:125px;height:133px;transform-origin:18px 74px}
 .way-fx .way-flare{background:radial-gradient(closest-side,#fff,#fff9abbf 20%,#ffc44088 42%,transparent);width:246px;height:246px}
 .way-fx .way-star,.way-fx .way-flake{width:17px;height:17px;background:#fff174}
 .way-fx .way-star{clip-path:polygon(47% 0,62% 36%,100% 48%,64% 59%,51% 100%,38% 62%,0 51%,37% 40%)}
@@ -69,7 +69,9 @@
 
 /* Мастерская с наковальней и двумя полноценными версиями карты */
 .way-fx.forge-stage{
- display:grid;place-items:center;pointer-events:auto;touch-action:manipulation;cursor:pointer;
+ display:grid;grid-template-rows:minmax(0,1fr) 50px;place-items:center;
+ padding-block:max(8px,env(safe-area-inset-top),var(--inset-top,0px)) max(16px,env(safe-area-inset-bottom),var(--inset-bottom,0px));
+ pointer-events:auto;touch-action:manipulation;cursor:pointer;
  background:radial-gradient(ellipse at 50% 64%,#a64a1f 0%,#59223b 29%,#271635 56%,#120b21 77%,#0d0819)
 }
 .forge-stage::before{
@@ -78,7 +80,21 @@
  mask-image:radial-gradient(ellipse,#000 20%,transparent 77%)
 }
 .forge-stage>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.forge-stage>small{position:absolute;bottom:max(4%,var(--inset-bottom,0px));color:#debbb4;font-size:12px}
+.forge-actions{position:relative;width:min(78%,272px);height:100%;display:grid;place-items:center}
+.forge-actions small{color:#efd0c9;font-size:12px;text-align:center}
+.forge-actions [hidden],.forge-continue::after{display:none}
+.forge-continue{min-height:46px;box-shadow:0 3px 0 #9c511b,0 0 22px #f59d312e}
+.forge-continue:focus-visible{outline:2px solid #fff4bf;outline-offset:4px}
+.forged .forge-work::before{
+ content:"";position:absolute;inset:-18%;z-index:-1;pointer-events:none;
+ background:radial-gradient(ellipse,#ffcd7570 30%,#ff943742 53%,transparent 71%)
+}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-power-saving]) .forged .forge-work::before{animation:forge-warmth 2.4s ease-in-out infinite alternate}
+ html:not([data-power-saving]) .forge-continue{animation:forge-in .18s ease-out}
+}
+@keyframes forge-warmth{from{opacity:.42}to{opacity:1}}
+@keyframes forge-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 .forge-work{display:grid;position:relative;place-items:center;width:min(64cqw,248px);isolation:isolate}
 .forge-raw,.forge-result{grid-area:1/1;display:grid;align-self:stretch;width:100%}
 .forge-result{opacity:0}
@@ -89,13 +105,33 @@
  box-shadow:inset 0 0 18px #ffa81755,0 0 0 2px #a6581d,0 0 19px #ffcd55aa,0 0 68px #fb922b69
 }
 .forge-result .card-title{color:#ffeb95;text-shadow:0 1px 2px #240e0a}
-.forge-result .card-foil::before{animation:forge-sheen .62s .71s ease-in-out both}
+.forge-result .card-foil::before{animation:none}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-power-saving]) .forged:not(.forge-skipped) .forge-result .card-foil::before{animation:forge-sheen .59s .05s ease-in-out both}
+}
+.forge-raw{position:relative}
+.forge-raw::after{
+ content:"";position:absolute;inset:0;pointer-events:none;border-radius:16px;opacity:0;
+ background:radial-gradient(ellipse at 60% 32%,#ffb937aa 0%,#ff5a1238 31%,transparent 62%);
+ box-shadow:inset 0 0 30px #ff5b14c2
+}
+.forge-stage[data-hit="1"] .forge-raw::after{opacity:.55}
+.forge-stage[data-hit="2"] .forge-raw::after{
+ opacity:1;background:radial-gradient(ellipse at 39% 39%,#ffdc7fca,#ff6d2899 24%,#ff5a1230 52%,transparent 80%)
+}
+.forge-stage[data-hit="3"] .forge-raw::after{
+ opacity:1;background:radial-gradient(ellipse at 50% 35%,#fffccc,#ffcb4ccc 20%,#ff761766 55%,#a1311724)
+}
+.forge-skipped :is(canvas,.forge-flash,.way-hammer,.way-star){display:none}
+.forge-work .way-hammer>svg{filter:drop-shadow(0 3px 4px #21142c)}
+[data-power-saving] .forge-work .way-hammer>svg{filter:none}
 @keyframes forge-sheen{from{transform:translate3d(-110%,0,0)}to{transform:translate3d(110%,0,0)}}
 .forge-title{
  position:absolute;bottom:calc(100% + 50px);width:140%;white-space:nowrap;display:flex;
  align-items:center;justify-content:center;gap:13px;font:24px/1.3 var(--head);letter-spacing:.3px;
  color:#ffdd9e;text-shadow:0 2px 3px #370c22
 }
+.forge-stage:not(.forged) .forge-title{bottom:calc(100% + 94px)}
 .forge-title::before,.forge-title::after{content:"";width:57px;height:10px;background:linear-gradient(90deg,transparent,#ffd675);clip-path:polygon(0 43%,80% 43%,89% 0,100% 50%,89% 100%,80% 57%,0 57%)}
 .forge-title::after{transform:rotate(180deg)}
 .forged .forge-title{color:#fff4ab;text-shadow:0 0 16px #fc9032,0 2px 3px #370c22;font-size:28px}
@@ -103,13 +139,25 @@
 .forge-dial{width:154%;aspect-ratio:1;z-index:-2;color:#ffbb5c70}
 .forged .forge-dial{color:#ffca66a6}
 .forge-anvil{top:calc(100% + 6px);width:140%;z-index:-1}
-.forge-work .way-hammer{left:50%;top:calc(50% - 65px);margin:-74px 0 0 -18px;z-index:4}
+.forge-work .way-hammer{left:50%;top:50%;margin:-74px 0 0 -18px;z-index:4}
 .forge-flash{
  width:135%;aspect-ratio:1;opacity:0;z-index:5;
  background:radial-gradient(closest-side,#fffbd8 4%,#ffe499 19%,#ffaf3c85 39%,transparent 78%)
 }
-.forge-work .way-star{top:calc(50% - 74px);z-index:6;background:#fffbea}
+.forge-work .way-star{z-index:6;background:#fffbea}
 @media(prefers-reduced-motion:reduce){
  .forge-stage .forge-dial{color:#ffbb5c70}
+ .forge-raw::after{display:none}
  .forge-stage .forge-title{font-size:24px;text-shadow:none}
+}
+
+/* Последняя отметка на шкале босса гаснет вместе с ударной волной. */
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-power-saving]) .foe.boss-finish .lifebar{
+  animation:boss-ember .235s ease-out
+ }
+}
+@keyframes boss-ember{
+ from{box-shadow:0 0 0 2px #fff3ad,0 0 24px #ffae21,inset 0 0 12px #fff7ab}
+ to{box-shadow:0 0 0 5px #ffe16c00,0 0 42px #f7a30c00}
 }

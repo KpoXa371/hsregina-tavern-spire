@@ -15,7 +15,7 @@ const gold='#ffce4d',sky='#62e0ff',violet='#ca8cff',red='#ff725e',green='#a4fa55
 const hasImpact=e=>e.type==='damage'||e.type==='lightning'||e.type==='shield'||e.type==='block'&&e.value<0
 const enemyPause=125
 const enemyDuration=swings=>620+110*Math.max(0,swings-1)
-const revivalLead=175,revivalGlow=805
+const revivalLead=175,revivalGlow=805,bossImpact=235
 const basicStrikes={chronoStrike:'clockblade',alchemistStrike:'sickle',mechStrike:'wrench',packStrike:'hunter',pirateStrike:'sabre'}
 const basicGuards={chronoGuard:'clock',alchemistGuard:'thorns',mechGuard:'plate',packGuard:'paw',pirateGuard:'bulwark'}
 const needsTime=e=>!['draw','drone','relic','gold','shard','victory'].includes(e.type)
@@ -266,6 +266,18 @@ export function choreography({before,action,fx}){
   })
   timed.sort((a,b)=>a.time-b.time)
   enqueue({...beat,start:elapsed,duration,arrows,swings,offense,timed})
+ }
+ // Только настоящая победа. Последний удар может прийтись на Яд, Шипы или
+ // Хрип в середине чужого хода. Волна идёт параллельно существующему такту награды.
+ if(before.battle.type==='boss'&&fx.some(e=>e.type==='cleared')){
+  let final,death
+  for(const beat of schedule)for(const e of beat.timed){
+   if(e.type==='death'){final=beat;death=e}
+  }
+  if(death){
+   death.bossFinish=bossImpact
+   final.finisher=death
+  }
  }
  return {segments:schedule,duration:elapsed}
 }
@@ -789,8 +801,9 @@ function revive(ctx,p,amount){
  ctx.buzz('success')
 }
 function trigger(ctx,beat,e){
+ const nearFinish=beat.finisher&&Math.abs(beat.finisher.time-e.time)<70
  const pulse=combatPulse(e)
- if(pulse)ctx.buzz(pulse)
+ if(pulse&&!nearFinish)ctx.buzz(pulse)
  if(e.type==='drone')return
  const p=ctx.actors[e.target],k=e.type,v=e.value
  if(k==='aspect'||k==='breath'){
@@ -819,7 +832,15 @@ function trigger(ctx,beat,e){
  if(k==='skip'&&!ctx.reduced)label(ctx,p,'Перемотка',sky)
  if(k==='triplet'||k==='phase'||k==='victory'||p&&p.who!=='hero'&&v>=25&&hasImpact(e))comment(ctx)
  const sound=({divine:'block',triplet:'relic',curse:'phase',escape:'draw'})[k]||k
- if(k!=='skip'&&!beat.played.has(sound)&&!(k==='death'&&beat.played.has('damage'))){
+ if(e.bossFinish){
+  ctx.sound('bossFinish')
+  ctx.buzz('heavy')
+  if(!ctx.reduced&&p){
+   e.burstAt=p.at
+   p.root.classList.add('boss-finish')
+  }
+ }else if(k!=='skip'&&!beat.played.has(sound)&&!(k==='death'&&beat.played.has('damage'))&&
+  !(beat.finisher?.target===e.target&&e.hp===0)){
   ctx.sound(sound);beat.played.add(sound)
  }
  if(p&&e.hp!=null)setLife(ctx,p,e.hp)
@@ -846,7 +867,7 @@ function trigger(ctx,beat,e){
  }
  if(p&&(hasImpact(e)||k==='poison'&&e.hp!=null)){
   p.recoil=e.time
-  if(!beat.buzzed){
+  if(!beat.buzzed&&!nearFinish){
    const heavy=v>=25||beat.events.some(q=>q.type==='death'||q.type==='phase')
    ctx.buzz(heavy?'heavy':'medium')
    if(!ctx.reduced&&heavy){
@@ -1042,6 +1063,37 @@ function returnThorns(g,from,to,age,travel){
  }
  g.restore()
 }
+// Золотой венец схлопывается в центре удара и разлетается расходящейся волной.
+function bossWave(g,center,t,eco){
+ if(t<0||t>=1)return
+ const reach=1-(1-t)**2,r=14+125*reach,power=1-t*t
+ g.save()
+ g.translate(center.x,center.y)
+ g.globalCompositeOperation='lighter'
+ g.globalAlpha=power
+ if(!eco)glow(g,'#ff912a',9)
+ ring(g,0,0,r,gold,2+power*4)
+ ring(g,0,0,r*.86,'#fff4c2',1.8)
+ g.shadowBlur=0
+ for(let i=0;i<8;i++){
+  const a=TAU*i/8+t*.48
+  ring(g,0,0,r*1.07,'#ffac34',2,a,a+.43)
+  star(g,Math.cos(a)*r,Math.sin(a)*r,3+6*power,'#fff8cc')
+ }
+ for(let i=0;i<(eco?24:56);i++){
+  const angle=i*2.39996,x=Math.cos(angle),y=Math.sin(angle)
+  const d=9+(78+i*67%121)*reach,tail=d-(9+i%9*3)*power
+  const drift=36*t*t-26*t
+  line(g,[{x:x*tail,y:y*tail+drift},{x:x*d,y:y*d+drift}],i%3?'#ffc140':'#fff8db',1+i%3)
+ }
+ if(t<.68){
+  const size=66*(1-t/.68)
+  star(g,0,0,size,'#fff7b0')
+  g.rotate(Math.PI/4)
+  star(g,0,0,size*.72,'#ff973d')
+ }
+ g.restore()
+}
 function drawEvent(ctx,e,age){
  const p=ctx.actors[e.target],g=ctx.g
  if(e.target==='pack'){drawSpirit(ctx,e,age);return}
@@ -1064,6 +1116,10 @@ function drawEvent(ctx,e,age){
  }
  if(k==='block'&&e.value>0||k==='divine'||k==='phase')ward(g,p.at,(age+70)/(e.wardStyle?201:283),k!=='block',e.wardStyle)
  if(age<0)return
+ if(e.bossFinish){
+  bossWave(g,e.burstAt||p.at,age/e.bossFinish,ctx.eco)
+  return
+ }
  if(k==='revive'){
   const t=age/revivalGlow
   ward(g,p.at,t,true)
@@ -1153,7 +1209,7 @@ export async function animateCombat({before,after,action,fx,buzz,sound}){
  if(document.hidden)return
  const stage=by('stage')
  const victoryPulse=before.battle.type==='boss'||after.relics.some(id=>!before.relics.includes(id))?'success':'heavy'
- const ctx={stage,after,victoryPulse,actors:{},offset:{},relics:new Set(),speed:1,
+ const ctx={stage,after,victoryPulse,eco:document.documentElement.hasAttribute('data-power-saving'),actors:{},offset:{},relics:new Set(),speed:1,
   timeline:choreography({before,action,fx}),says:reaction(fx),reduced:reduced(),buzz,sound}
  if(ctx.reduced){
   const {left,top,width,height}=stage.getBoundingClientRect()
@@ -1184,7 +1240,7 @@ export async function animateCombat({before,after,action,fx,buzz,sound}){
   ctx.canvas?.remove()
   stage.classList.remove('bfx-running')
   for(const p of Object.values(ctx.actors)){
-   p.root.classList.remove('bfx-active')
+   p.root.classList.remove('bfx-active','boss-finish')
    p.sprite.style.transform=p.sprite.style.filter=p.sprite.style.opacity=''
   }
   if(active===ctx)active=null

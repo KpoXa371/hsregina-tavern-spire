@@ -272,3 +272,38 @@ test('Базовые атаки и заслоны сохраняют темп г
  assert.deepEqual([...strikes],['slash','clockblade','sickle','wrench','hunter','sabre'])
  assert.deepEqual([...wards],['shield','clock','thorns','plate','paw','bulwark'])
 })
+
+test('Золотой удар завершает только настоящий бой с боссом, включая Яд и Шипы, без задержки награды',()=>{
+ const finalHits=plan=>plan.segments.flatMap(b=>b.timed.filter(e=>e.bossFinish))
+ const next=()=>enter({...foe('lich'),hp:1,phase:2})
+ for(const method of ['strike','poison','thorns']){
+  const run=next()
+  run.battle.type='boss'
+  if(method==='poison')run.battle.enemies[0].status.poison=3
+  if(method==='thorns'){
+   run.battle.enemies[0].step=ENEMIES.lich.second.findIndex(v=>/^a/.test(v))
+   run.battle.status.thorns=4
+  }
+  const plan=method==='strike'?play(run,'strike'):move(run)
+  const hits=finalHits(plan)
+  assert.equal(hits.length,1,method)
+  const [hit]=hits
+  assert.equal(hit.type,'death')
+  assert.equal(hit.target,0)
+  assert(hit.bossFinish>=200&&hit.bossFinish<=250)
+  assert(hit.time+hit.bossFinish<=plan.duration)
+  const ordinary=choreography({before:{battle:{type:'fight',hand:[]}},action:{type:method==='strike'?'play':'end'},fx:plan.fx})
+  assert.equal(ordinary.duration,plan.duration)
+  assert.equal(finalHits(ordinary).length,0)
+ }
+ const phase=next()
+ phase.battle.type='boss'
+ phase.battle.enemies[0].phase=1
+ assert.equal(finalHits(play(phase,'strike')).length,0)
+ const revive=next()
+ revive.battle.type='boss'
+ revive.battle.enemies[0].status.revive=1
+ const plan=play(revive,'strike')
+ assert(plan.fx.some(v=>v.hp===0))
+ assert.equal(finalHits(plan).length,0)
+})

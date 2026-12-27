@@ -1,0 +1,15 @@
+/* Янтарная кромка остаётся снаружи оправы. Её цвет и самоцвет по-прежнему
+   отвечают за редкость. При выборе карты остаётся только искорка у цены. */
+.handcard.combo-ready:not(.tired,.chosen,.aim-source) {
+ box-shadow:0 0 0 2px #ffc342,0 -3px 11px 2px #ffae21b0,0 4px 12px #f18416a3;
+}
+.handcard.combo-ready:not(.tired)::after {
+ content:"";position:absolute;pointer-events:none;z-index:6;
+ top:22px;left:-4px;width:13px;height:17px;
+ background:radial-gradient(ellipse,#fffce2 12%,#ffdc62 39%,#ff9b0a 70%);
+ clip-path:polygon(50% 0,65% 35%,100% 50%,65% 63%,50% 100%,34% 63%,0 50%,34% 35%);
+}
+.handcard.combo-ready:not(.tired) .pip {
+ box-shadow:0 0 0 1px #ffdc65,0 0 7px 2px #ffa322c9,0 1px 3px #371a0c;
+}
+.fan .handcard.combo-ready:not(.tired)::after {top:18px;width:11px;height:14px}

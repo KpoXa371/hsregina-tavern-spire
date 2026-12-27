@@ -115,6 +115,8 @@ async function run(){
    await page.screenshot({path:out+'/'+name+'.png'})
   }
   const only=process.argv.slice(2).find(arg=>arg.endsWith('-only'))
+  if(!only||only==='--polish-only')await require('./polish.cjs')(open,snap)
+  if(only==='--polish-only'){assert.deepEqual(failures,[]);return}
   if(!only||only==='--card-types-only')await require('./card-types.cjs')(open,snap)
   if(only==='--card-types-only'){assert.deepEqual(failures,[]);return}
   if(!only||only==='--dragon-only')await require('./dragon.cjs')(open,snap)
@@ -128,7 +130,7 @@ async function run(){
   if(!only||only==='--forge-only')await require('./forge.cjs')(open,snap)
   if(only==='--forge-only'){
    assert.deepEqual(failures,[])
-   console.log('Campfire forging, reduced motion, skip and dictionary tags passed')
+   console.log('Campfire forging, reveal, manual dismissal, reduced motion and dictionary tags passed')
    return
   }
   if(!only||only==='--defense-only')await require('./defense.cjs')(open,snap)
@@ -332,7 +334,9 @@ async function run(){
   await snap('shop-after')
   assert.equal(await p.locator('.counter-shop image').getAttribute('href'),'./assets/pose-positive-finish.png')
   await click('leave');await node('a1f3x0');await snap('rest')
-  await click('forge');await click('smith:deck:0');await snap('forge');await click('improve:0');await p.waitForSelector('.node.live')
+  await click('forge');await click('smith:deck:0');await snap('forge');await click('improve:0')
+  await p.locator('.forge-stage.forged .forge-continue').tap()
+  await p.waitForSelector('.node.live')
   assert((await read()).run.deck[0].gold)
   await node('a1f4x0');await snap('event')
   assert.equal(await p.locator('.comic-event .event-scene').count(),1)

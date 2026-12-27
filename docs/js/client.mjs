@@ -1,6 +1,6 @@
 import {SUPABASE_URL,SUPABASE_ANON_KEY,VERIFY_TELEGRAM} from './config.js'
 import {hasCloud,readCloud,writeCloud} from './cloud.mjs'
-import {remote,summary,moscowDay,daily,record,localTop,playerName} from './records.mjs'
+import {remote,summary,moscowDay,daily,record,localTop,playerName,migrateStreak} from './records.mjs'
 import {heroIds,migrateLadder} from './limits.mjs'
 import {score} from './engine.mjs'
 import {createHaptics} from './haptics.mjs'
@@ -28,7 +28,7 @@ const isPreReset=v=>!!(v&&v.updatedAt>=1700000000000&&v.epoch!==SAVE_EPOCH)
 const account={
  version:2,epoch:SAVE_EPOCH,revision:0,updatedAt:0,playerKey:randomHex(32),guest:!user,
  run:null,history:[],queue:[],unlocked:[],profile:{
-  name:nickname,powerSaving:false,haptics:true,runs:0,wins:0,best:0,ascension:0,unlocks:[],cards:[],achievements:[],badges,challenges
+  name:nickname,powerSaving:false,haptics:true,runs:0,wins:0,best:0,streak:0,bestStreak:0,ascension:0,unlocks:[],cards:[],achievements:[],badges,challenges
  }
 }
 export const buzz=createHaptics({enabled:()=>account.profile.haptics!==false,app:()=>tg})
@@ -159,6 +159,7 @@ async function restore(warn,changed){
   try{await recoverCloud()}catch{message('Telegram CloudStorage недоступно. Загружено локальное сохранение.')}
  }
  migrateLadder(account.profile)
+ migrateStreak(account.profile,account.history)
  await refreshDay()
  cache()
  if(hasCloud()&&readyForCloud&&account.revision!==synced&&account.revision>0)void sendCloud()
@@ -176,6 +177,8 @@ async function start({mode,hero,ascension}){
  return {startedAt,runId:randomHex(16),seed:mode==='daily'?account.dailySeed:randomHex(32),date,hero,mode,ascension}
 }
 function save(run){
+ // Смена похода через «Новый забег» равна сдаче для серии, но в рейтинг не идёт.
+ if(account.run&&account.run.phase!=='result'&&account.run.runId!==run.runId)account.profile.streak=0
  account.run=run
  const finished=run.phase==='result'
  if(finished&&!account.history.some(v=>v.runId===run.runId)){

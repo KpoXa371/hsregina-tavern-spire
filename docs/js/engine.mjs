@@ -1,4 +1,4 @@
-import {removeDeckCard,selectOffers,offerSlots,startingSlots} from './draft.mjs'
+import {draftWeights,removeDeckCard,selectOffers,offerSlots,startingSlots} from './draft.mjs'
 export {buildAffinity,draftWeights,weightedPick} from './draft.mjs'
 import {fifthRules,fifthBrief,fifthBuilds,fifthArea,fifthStrikes,fifthBonus,poisonTick} from './fifth.mjs'
 import {handBrief} from './card-brief.mjs'
@@ -182,7 +182,6 @@ function shopRelics(s){
     const first=draw(bag)
     selected.push(preferred.includes(first)?first:draw(preferred.length?preferred:unseen))
   }
-  s.seenShopRelics=seen.filter(id=>!selected.includes(id)).concat(selected)
   return selected
 }
 export function makeMap(s,layout=s.layout??4){
@@ -251,7 +250,7 @@ export function createRun({runId,seed,date,mode='normal',hero,ascension=0,unlock
   const s={version:3,layout:4,rules:[],accessories:[],runId,seed,date,mode,hero,ascension:mode==='daily'?0:ascension,unlocks,
     act:1,floor:0,totalFloor:0,phase:'map',won:false,trueEnding:false,shards:[],hp:h.hp,maxHp:h.hp,gold:100,
     deck:h.deck.map(id=>fresh(id)),relics:[h.relic],potions:[h.potion],path:[],history:[],
-    battle:null,shop:null,event:null,reward:null,removals:0,log:[],
+    battle:null,shop:null,frozenShopItem:null,event:null,reward:null,removals:0,log:[],
     stats:{fights:0,elites:0,bosses:0,perfect:0,kills:0,cardsPlayed:0,goldEarned:0}}
   s.starterSlots=startingSlots(s)
   if(mode==='daily')applyPacts(s)
@@ -269,7 +268,7 @@ export function score(s){
   return s.version>=3?Math.floor(base*(100+10*s.ascension)/100):Math.floor(base*(10+s.ascension)/10)
 }
 
-const areaStrike=k=>fifthArea.includes(k)||pirateArea.includes(k)||['carpetFly','sixStars','supercell','goldRain','silentStorm','ironSun'].includes(k)||k==='all'||k==='surge'||k==='rampart'
+export const areaStrike=k=>fifthArea.includes(k)||pirateArea.includes(k)||['carpetFly','sixStars','supercell','goldRain','silentStorm','ironSun'].includes(k)||k==='all'||k==='surge'||k==='rampart'
 function hasTarget(k){return strikes.has(k)&&!areaStrike(k)||['weak','vuln','poison','multiply','burn','rendWing','blackMark','corrosion'].includes(k)}
 function ops(c,s){
   const list=CARDS[c.id].ops
@@ -407,6 +406,9 @@ const strikes=new Set(['roarHit','turnHit','emberHit','diveHit',...fifthStrikes,
   'vaultRam','shardCount','sixStars','ashComet','supercell','feverBurst','rubySalvo','thornLash','venomSpine',
   'carpetFly','plasmaCut','scrapJet','sunriseFang','goldRain','silentStorm','ironSun'])
 const defenses=new Set(['barrowGuard',...pirateDefenses,'block','doubleWall','highTable','cloudBank','bileShell','gearTracks','arcBank'])
+// Подсветка руки использует те же группы эффектов, что и расчёт удара и Блока.
+export const isStrike=k=>strikes.has(k)
+export const isDefense=k=>defenses.has(k)
 function rawDefense(b,k,n){
   if(pirateDefenses.includes(k))return n+pirateBonus(b,k)
   switch(k){
@@ -2112,17 +2114,56 @@ function returnMap(s){
   s.phase='map'
 }
 const shopPrice=(s,v)=>Math.floor(v*shopDiscount(s)*(rule(s,'patron')?.8:1)*(risen(s,9)?115:100)/100)+(rule(s,'toll')?15:0)
+const cardPrice=id=>({common:38,rare:59,epic:86,legendary:125})[CARDS[id].rarity]
+const sameGood=(a,b)=>a?.id===b.id&&a.type===b.type
+function freeze(s,index){
+  const item=s.shop.items[index]
+  need(item&&!item.sold,'Можно отложить только непроданный товар')
+  if(sameGood(s.frozenShopItem,item)){s.frozenShopItem=null;return}
+  const {id,type}=item
+  need(type==='card'||type==='potion'||type==='relic'&&!obtained(s,id))
+  // В старых сохранениях у некоторых ценников не было поля base.
+  const base=item.base??(type==='card'?cardPrice(id):type==='potion'?29:
+    Array.from({length:20},(_,i)=>98+i).find(v=>shopPrice(s,v)===item.price)??98)
+  s.frozenShopItem={type,id,base}
+  // После повторной заморозки статус «Отложено для вас» больше не нужен.
+  delete item.reserved
+}
+function placeReservation(s,items){
+  const held=s.frozenShopItem
+  if(!held)return
+  s.frozenShopItem=null
+  const {type,id,base}=held
+  // Трофей мог достаться в промежуточном бою и даже успеть израсходоваться.
+  if(type==='relic'&&obtained(s,id))return
+  const section=items.filter(g=>g.type===type)
+  let slot=section.find(g=>sameGood(held,g))
+  if(!slot&&type==='card'){
+    // Сохраняем группы цен и по возможности оставляем предложение под сборку.
+    const tier=CARDS[id].rarity, matches=draftWeights(s).matches
+    const compatible=section.filter((g,i)=>i===4?tier==='legendary'||tier==='epic'&&CARDS[g.id].rarity==='epic':
+      i<2?tier==='common'||tier==='rare':tier==='rare'||tier==='epic')
+    const priority=g=>(matches(CARDS[g.id])?2:0)+(CARDS[g.id].rarity!==tier?1:0)
+    slot=compatible.sort((a,b)=>priority(a)-priority(b))[0]
+  }
+  slot??=section.at(-1)
+  if(slot)Object.assign(slot,{type,id,base,price:shopPrice(s,base),reserved:true})
+}
 function visitShop(s){
   const items=[],r=rng(s,'market')
   trigger(s,'coin')
   const offer=(type,id,base,sold=false)=>items.push({type,id,base,price:shopPrice(s,base),sold})
-  for(const id of draft(s,r,5,'shop'))offer('card',id,{common:38,rare:59,epic:86,legendary:125}[CARDS[id].rarity])
+  for(const id of draft(s,r,5,'shop'))offer('card',id,cardPrice(id))
   const picked=shopRelics(s)
   for(let i=0;i<2;i++){
     const base=98+Math.floor(r()*20)
     if(picked[i])offer('relic',picked[i],base)
   }
   for(const id of shuffle(potionPool(s),r).slice(0,3))offer('potion',id,29)
+  // Не меняем ни одного броска рынка. В историю попадают только видимые реликвии.
+  placeReservation(s,items)
+  const shown=items.filter(g=>g.type==='relic').map(g=>g.id)
+  s.seenShopRelics=(s.seenShopRelics||[]).filter(id=>!shown.includes(id)).concat(shown)
   s.shop={items,removal:shopPrice(s,45+20*s.removals)}
   s.phase='shop'
 }
@@ -2133,6 +2174,8 @@ function buy(s,index){
   if(item.type==='potion')need(s.potions.length<potionSlots(s),'Все ячейки заняты')
   s.gold-=item.price
   item.sold=true
+  if(sameGood(s.frozenShopItem,item))s.frozenShopItem=null
+  delete item.reserved
   fx('gold','hero',-item.price)
   if(item.type==='card')s.deck.push(fresh(item.id))
   else if(item.type==='relic'){
@@ -2466,6 +2509,7 @@ export function act(s,a){
       rest(s,a.type==='rest'?undefined:i);break
     case 'shop':
       if(a.type==='leave')returnMap(s)
+      else if(a.type==='freeze')freeze(s,i)
       else if(a.type==='buy')buy(s,i)
       else{
         need(a.type==='remove'&&s.shop.removal!==null&&s.gold>=s.shop.removal&&removable(s.deck[i])&&s.deck.length>1)

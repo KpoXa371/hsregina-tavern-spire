@@ -74,6 +74,7 @@ module.exports=async function checkTravel(open,snap){
   await tap('forge');await tap('smith:deck:0');await tap('improve:0')
   await effect('way-hammer');await effect('way-star')
   await snap('motion-forge',p)
+  await p.locator('.forge-stage.forged .forge-continue').tap()
   await scene('map')
   assert.equal((await read()).deck[0].gold,true)
   await enter(camp)

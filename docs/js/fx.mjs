@@ -83,38 +83,57 @@ function env(src,duration,volume,delay,output=src){
  output.connect(v).connect(bus)
  src.onended=()=>{src.disconnect();if(output!==src)output.disconnect();v.disconnect();src.onended=null}
  src.start(at);src.stop(at+duration+.01)
+ return ()=>{
+  if(!src.onended)return
+  const now=ctx.currentTime
+  v.gain.cancelScheduledValues(now)
+  v.gain.setTargetAtTime(.0001,now,.004)
+  src.stop(now+.018)
+ }
 }
 function note(freq,dur,volume,type='sine',delay=0,end=freq){
  const osc=ctx.createOscillator(); osc.type=type
  osc.frequency.setValueAtTime(freq,ctx.currentTime+delay)
  osc.frequency.exponentialRampToValueAtTime(end,ctx.currentTime+delay+dur)
- env(osc,dur,volume,delay)
+ return env(osc,dur,volume,delay)
 }
 function noise(dur,freq,vol,delay=0){
  const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter()
  src.buffer=wind; filter.type='bandpass';filter.frequency.value=freq
- src.connect(filter);env(src,dur,vol,delay,filter)
+ src.connect(filter);return env(src,dur,vol,delay,filter)
 }
-function forge(){
- // Тяжёлый стук и негармоничные резонансы наковальни. Верхние затихают первыми.
- note(216,.17,.35,'triangle',0,72)
- noise(.065,1850,.43)
- for(const [hz,tail,level] of [[548,.62,.135],[1162,.74,.105],[1170,.48,.055],[2045,.32,.067],[3230,.19,.037]]){
-  note(hz,tail,level)
+// Удары запрашиваются в кадре касания. Ничего из следующего такта не
+// планируется в Web Audio заранее. При пропуске гасим и оставшийся звон.
+function forge(cue){
+ const tails=[]
+ if(cue==='gold'){
+  for(const [i,hz] of [659.26,830.61,987.77].entries()){
+   const at=i*.045
+   tails.push(note(hz,.85,.115,'sine',at),note(hz*2.01,.31,.024,'sine',at))
+  }
+ }else{
+  const final=cue==='center',ratio=final?1:cue==='right'?1.18:1.32
+  tails.push(note(216*ratio,final?.19:.115,final?.38:.23,'triangle',0,final?64:98),
+   noise(.065,1850*ratio,final?.43:.27))
+  // Негармоничные резонансы наковальни. Верхние затихают первыми.
+  for(const [hz,tail,level] of [[548,.62,.135],[1162,.74,.105],[1170,.48,.055],[2045,.32,.067],[3230,.19,.037]]){
+   tails.push(note(hz*ratio,tail*(final?1:.56),level*(final?1:.75)))
+  }
+  tails.push(noise(final?.56:.19,3100,final?.19:.11,.035))
+  if(final)tails.push(noise(.36,4350,.095,.135))
  }
- // Искры разлетаются после удара, затем на золотой карте загорается звезда.
- noise(.56,3100,.19,.045)
- noise(.36,4350,.095,.135)
- for(const [i,hz] of [659.26,830.61,987.77].entries()){
-  const at=.43+i*.045
-  note(hz,.85,.115,'sine',at)
-  note(hz*2.01,.31,.024,'sine',at)
- }
+ return ()=>tails.forEach(stop=>stop())
 }
-export function sound(type){
+export function sound(type,cue){
  if(!ctx||muted||!levels.effects||document.hidden)return
  switch(type){
-  case 'forge':forge();break
+  case 'forge':return forge(cue||'center')
+  case 'bossFinish':
+   // Низкий раскат, удар металла и короткий стеклянный хвост перед фанфарами.
+   noise(.18,720,.44);noise(.2,4100,.18,.018)
+   note(155,.32,.51,'sine',0,38);note(304,.15,.23,'triangle',0,76)
+   for(const hz of [587.33,880,1760])note(hz,.34,.094,'sine',.032)
+   break
   case 'dragonBreath':
    noise(.43,530,.17);noise(.29,1760,.067,.08)
    note(162,.42,.16,'triangle',0,49);note(83,.36,.15,'sine',.065,39);break

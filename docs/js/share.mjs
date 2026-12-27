@@ -140,7 +140,7 @@ function mascotOnDais(ctx,portrait,won){
  for(const [sx,sy,r] of [[88,254,11],[291,214,9],[80,517,7],[260,449,7],[449,337,11]])spark(ctx,sx,sy,r,'#ffe498')
 }
 
-async function resultCanvas(s){
+async function resultCanvas(s,streak){
  const cards=highlights(s.deck,s.hero)
  const relics=s.relics.length>3?[s.relics[0],...s.relics.slice(-2)]:s.relics
  const [hero,avatar,portrait,art,badges]=await Promise.all([
@@ -218,6 +218,34 @@ async function resultCanvas(s){
  write(score(s).toLocaleString('ru-RU'),508,583,85,yellow,256,'left',true)
  write('ЭТАЖ',803,502,25,ice)
  write(s.totalFloor+' / '+lastFloor(s),800,583,59,white,204,'left',true)
+ if(s.won&&streak>=2){
+  const fire=ctx.createLinearGradient(511,640,1001,684)
+  fire.addColorStop(0,'#8e321c')
+  fire.addColorStop(1,'#461329')
+  frame(ctx,511,639,490,49,22,fire,'#ffb03d',2)
+  // Рисуем пламя вектором. В старых WebView у шрифтов часто нет цветных эмодзи.
+  ctx.save()
+  ctx.translate(552,664)
+  ctx.fillStyle='#ff892b'
+  ctx.beginPath()
+  ctx.moveTo(-2,-18)
+  ctx.bezierCurveTo(8,-13,4,-7,11,-4)
+  ctx.lineTo(13,-9)
+  ctx.bezierCurveTo(21,8,7,17,0,17)
+  ctx.bezierCurveTo(-15,16,-18,4,-11,-6)
+  ctx.lineTo(-8,-2)
+  ctx.bezierCurveTo(-4,-6,1,-7,-2,-18)
+  ctx.fill()
+  ctx.fillStyle='#fff284'
+  ctx.beginPath()
+  ctx.moveTo(1,-5)
+  ctx.bezierCurveTo(-1,4,-13,6,-3,14)
+  ctx.bezierCurveTo(7,18,11,7,1,-5)
+  ctx.fill()
+  ctx.restore()
+  write('СЕРИЯ ПОБЕД · '+streak,767,665,28,'#fff2b5',371,'center',true)
+  spark(ctx,964,663,10,yellow)
+ }
  rule(708)
 
  write('Лучшие карты',72,754,36,white,572,'left',true)
@@ -270,9 +298,9 @@ function saveLocal(blob){
  setTimeout(()=>URL.revokeObjectURL(link.href),60000)
 }
 
-export async function shareResult(s,action,toast){
+export async function shareResult(s,action,toast,streak=0){
  const share=action==='share'
- const canvas=await resultCanvas(s)
+ const canvas=await resultCanvas(s,streak)
  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
  if(!blob){toast('Не удалось создать PNG. Попробуйте ещё раз.');return}
  if(share && navigator.share && typeof File!=='undefined'){

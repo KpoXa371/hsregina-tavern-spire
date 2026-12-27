@@ -39,12 +39,28 @@ test('Ковка · удар и звон металла, искры, затем 
  const {sound,setLevel,toggleSound}=await import('../docs/js/fx.mjs')
  setLevel('music',0)
  setLevel('effects',50)
- sound('forge')
+ const right=sound('forge','right')
+ const pitch=voices[0].frequency.value
+ assert.equal(typeof right,'function')
+ right()
+ assert.ok(voices.every(v=>v.stopAt<8.02),'Звон гаснет при пропуске')
+ for(const v of voices.splice(0))v.onended()
+ sound('forge','left')
+ assert.notEqual(voices[0].frequency.value,pitch)
+ for(const v of voices.splice(0))v.onended()
+ sound('forge','center')
  const hit=voices.filter(v=>v.startAt===ctx.currentTime&&v.frequency)
  assert.ok(hit.some(v=>v.frequency.value<300))
  assert.ok(hit.filter(v=>v.frequency.value>1000).length>=2)
  assert.ok(voices.some(v=>v.buffer&&v.output.type==='bandpass'&&v.startAt>8&&v.startAt<8.2))
- const chime=voices.filter(v=>v.startAt>=8.42&&v.startAt<8.6&&v.frequency?.value<1100)
+ assert.equal(voices.filter(v=>v.startAt>=8.4).length,0,'Аккорд ждёт раскрытия карты')
+ const goldStart=voices.length
+ sound('forge','gold')
+ const chime=voices.slice(goldStart).filter(v=>v.startAt>=8&&v.startAt<8.1&&v.frequency?.value<1100)
+ const finishStart=voices.length
+ sound('bossFinish')
+ const finish=voices.slice(finishStart)
+ assert(finish.some(v=>v.frequency?.value===155)&&finish.some(v=>v.buffer))
  assert.ok(new Set(chime.map(v=>v.frequency.value)).size>=3)
  const bus=hit[0].output.output
  assert.equal(bus.gain.target,.3)
@@ -62,6 +78,7 @@ test('Ковка · удар и звон металла, искры, затем 
  document.hidden=false
  toggleSound()
  sound('forge')
+ sound('bossFinish')
  assert.equal(voices.length,count)
  setLevel('effects',50)
  setLevel('effects',0)
