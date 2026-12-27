@@ -585,6 +585,9 @@ progress::-webkit-progress-value{background:linear-gradient(90deg,#9b56f2,#ffc35
 .fan .inhand.curse .kind-chip{font-size:7px;padding:1px 2px}
 .fan .kind-medallion{width:21px;height:21px;padding:2px;right:2px}
 .fan .triplet-badge{top:18px;right:1px;font-size:10px;padding:1px 2px}
+/* На 4–5 картах подсветка выбранной захватывает левый угол соседки.
+   В плотной руке место уже зарезервировано при расчёте веера. */
+.hand:not(.dense):has(> :nth-child(4)) .handcard.chosen + .handcard .pip{left:calc(2.5cqw - 1px)}
 /* При наложении карт правая граница видимой области проходит у края следующей карты. */
 .hand.dense{--disc:clamp(16px,calc(var(--peek) / 2 - 2px),21px)}
 .dense .handcard:not(.chosen,.aim-source) .pip{width:var(--disc);height:var(--disc);font-size:12px;left:-4px}

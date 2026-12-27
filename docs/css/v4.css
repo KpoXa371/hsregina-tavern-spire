@@ -299,3 +299,7 @@ button.ranking{text-align:left;gap:8px;font-size:14px;padding:8px 4px;min-height
 @media(max-width:365px){
  .self .status.drake-meter{font-size:11px;padding-inline:4px}
 }
+
+/* Одна и та же оценка сделки в списке и перед подтверждением. */
+.trade-quote{display:inline-block;max-width:100%;padding:3px 6px;border:1px solid #d59d4e66;border-radius:7px;color:#ffe08c;background:#3e281b;font-size:12px;line-height:1.32;white-space:normal;overflow-wrap:anywhere}
+.trade-quote.final{display:block;text-align:center;padding:11px 8px;font-size:16px;font-weight:800;margin:10px 0}

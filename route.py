@@ -4,6 +4,8 @@
 """
 from functools import lru_cache
 
+MAP_LAYOUT = 5
+
 
 def _random(seed):
     mask = 0xFFFFFFFF
@@ -22,7 +24,7 @@ def _random(seed):
 
 
 @lru_cache(maxsize=384)
-def tower(seed, act, ascension=0, layout=4):
+def tower(seed, act, ascension=0, layout=MAP_LAYOUT):
     if act == 4:
         return {'a4f1x2': dict(id='a4f1x2', x=2, y=1, type='boss', next=[])}
     draw = _random(f'{seed}/map/{act}')
@@ -81,7 +83,8 @@ def tower(seed, act, ascension=0, layout=4):
     # В v3 при Возвышении I+ на выбранных этажах сохраняется хотя бы один обычный бой.
     # Меняем только тип комнаты после генерации, не расходуя числа из потока карты.
     if ascension >= 1:
-        for y in (8, 10, 13):
+        # В старых раскладках сохраняем дополнительную элиту на восьмом этаже.
+        for y in ((10, 13) if layout >= 5 else (8, 10, 13)):
             row = [n for n in nodes.values() if n['y'] == y]
             regular = next((n for n in row if n['type'] == 'fight'), None)
             candidate = next((n for n in row if n is not regular and n['type'] != 'elite'), None)

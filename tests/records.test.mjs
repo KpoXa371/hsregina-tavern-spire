@@ -45,10 +45,10 @@ test('Рейтинг принимает pack, отбрасывает неизв�
  assert.deepEqual((await rpc.top(null,'all')).items,[result])
 })
 
-test('Восстановление localStorage добавляет pack без потери активного забега и истории v3',async t=>{
+test('Восстановление localStorage добавляет pack без потери активного забега и истории текущей эпохи',async t=>{
  const key='spire.game.v2.guest'
- const old={version:2,revision:21,updatedAt:1234,playerKey:'0'.repeat(64),profile:v3(),
-  run:{hero:'mech',phase:'battle',deck:[{id:'strike'}]},history:[{hero:'keeper',score:4200}],queue:[]}
+ const old={version:2,epoch:'v5.3-clean',revision:21,updatedAt:1234,playerKey:'0'.repeat(64),profile:v3(),
+  run:{hero:'mech',phase:'battle',deck:[{id:'strike'}]},history:[{hero:'keeper',name:'Странник',score:4200}],queue:[]}
  const values=new Map([[key,JSON.stringify(old)]])
  const events={addEventListener(){}}
  for(const [id,value] of Object.entries({window:events,document:events,

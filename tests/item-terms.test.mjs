@@ -92,7 +92,7 @@ const relicTags={
   all:'torch flute coal drum incinerator',
   block:'boneChime roarPipe goldStraw skyBell rubyClasp buckler anchor leaf bell moon tideCompass soulLantern pirateHook towerKey haloChime chainCoil ashVial copperStill viperFang slagTongs buckle bottleRack masonry metronome horseshoe anchorChain keep incinerator generator ironVeil',
   heal:'ruby kettle rose bone pillow',gold:'anvil quill leaf magpie tinSpyglass stamp mintPress',
-  regen:'feather',power:'lens',str:'ring pin magpie frozenHeart',dex:'needle frozenHeart',
+  regen:'feather',power:'lens',str:'ring pin magpie frozenHeart bloodOath',dex:'needle frozenHeart',
   weak:'salt sunDebt rainCrown',echo:'mirror',vuln:'key frozenHeart',
   doubloons:'tideCompass silverScale redSash',wolf:'soulLantern forestCrown',
   rattle:'soulLantern moonTotem',packPower:'soulLantern howlStone',
@@ -111,9 +111,9 @@ const relicTags={
 }
 const potionTags={
   forms:'fireTea',burn:'fireTea sunFlask',breath:'sunFlask',mature:'nestMilk',battlecry:'echoWine',
-  _:'fire discover',block:'nestMilk echoWine frost seaRum granite foamAle shockwave',heal:'life nightshade',str:'rage',
+  _:'fire discover',block:'nestMilk echoWine frost seaRum granite foamAle shockwave purity',heal:'life nightshade',str:'rage',
   poison:'poison catalysis purity caustic nightshade',shield:'divine aegis ignition crownDew dynamoBrew',
-  energy:'mana liquidGold tinder inertia dynamoBrew',draw:'echoWine focus reforge tinder inertia liquidSecond',
+  energy:'mana liquidGold tinder inertia dynamoBrew recovery',draw:'echoWine focus reforge tinder inertia liquidSecond recovery',
   nextFree:'focus continuum',thorns:'spikes nightshade',regen:'growth',dex:'growth',all:'thunder',
   armor:'stones',doubloons:'seaRum liquidGold',kegs:'blackPowder',detonate:'blackPowder',
   smuggling:'liquidGold',gold:'liquidGold gild foamAle crownDew',polish:'gild foamAle crownDew',
@@ -127,9 +127,11 @@ const potionTags={
   phoenix:'emberFeather',storm:'stormHeart',sortie:'dynamoBrew'
 }
 const ruleTags={
-  _:'cauldron patron toll drought',gold:'engrave orchard antique',echo:'fullHouse',
-  shield:'fullHouse decree',gem:'orchard',energy:'mercury',draw:'spring',block:'castle bastion',
-  poison:'orchid',curse:'debts',weak:'omen',heal:'camp',ritual:'clocks',status:'snow',vuln:'live'
+  _:'cauldron patron toll drought',gold:'engrave orchard antique goldenWindow',echo:'fullHouse',
+  shield:'fullHouse decree',gem:'orchard',energy:'mercury wildTicket turnTax',draw:'spring shortHand',block:'castle bastion',
+  poison:'orchid',curse:'debts openTab',weak:'omen',heal:'camp',ritual:'clocks',status:'snow deadRoll',vuln:'live',
+  reroll:'freeRoll',accessory:'pocketCharm',duplicate:'encore',thorns:'thicket',regen:'thicket',
+  exhaust:'wildTicket',bleed:'wounds',evade:'smokeScreen'
 }
 test('Сверка всех реликвий, зелий и правил дня на пропуски и ложные срабатывания',()=>{
   for(const [items,tags] of [[RELICS,relicTags],[POTIONS,potionTags],[rules,ruleTags]]){

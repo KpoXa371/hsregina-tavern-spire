@@ -163,7 +163,7 @@ module.exports=async function checkGuide(open,snap){
   await inspectTags()
   await tap('back')
   const first=await read()
-  assert.equal(first.epoch,'v4.0-clean')
+  assert.equal(first.epoch,'v5.3-clean')
   assert.deepEqual(first.run,before)
   assert.equal(first.run.stats.cardsPlayed,0)
   assert.equal(first.run.battle.turn,1)

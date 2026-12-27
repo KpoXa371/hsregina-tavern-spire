@@ -192,6 +192,12 @@ const themes = {
 
 // Семейство, транспозиция в полутонах, поправка темпа и основной инструмент.
 const cast = {
+  caskCap:['folk',-3,4,'lute'],coinFox:['folk',3,2,'keys'],corkBaron:['folk',2,1,'harp'],
+  coinPaw:['folk',3,4,'bell'],dregsImp:['folk',-2,5,'keys'],
+  twinRam:['machine',-5,1,'harp'],steelNeedle:['machine',1,5,'bell'],railChief:['machine',-3,4,'keys'],
+  arcTurret:['machine',-1,5,'lute'],pressureJet:['machine',2,2,'flute'],
+  iceWarden:['frost',-4,2,'keys'],frostOwl:['frost',-1,3,'flute'],iceConductor:['frost',-3,3,'bell'],
+  auroraHarp:['frost',3,2,'harp'],snowPiper:['frost',-2,6,'flute'],
   vatGuard:['folk',-1,5,'keys'],yeastMouse:['folk',2,3,'flute'],barleyMoth:['folk',2,5,'bell'],
   cupMimic:['folk',1,3,'lute'],cloveCrow:['folk',-2,2,'flute'],taxFerret:['folk',1,4,'harp'],sodaGiant:['folk',-4,-3,'keys'],
   riveter:['machine',-3,1,'lute'],windKey:['machine',2,5,'keys'],steamCrab:['machine',1,3,'harp'],

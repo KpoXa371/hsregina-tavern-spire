@@ -131,6 +131,7 @@ test('Сохранение, очередь и повторная отправк�
  const first=await import('../docs/js/client.mjs?loadout-pending')
  first.board.canSubmit=false
  await init(first)
+ assert(first.setHeroName('Старый гость'))
  const legacy={runId:'old',hero:'keeper',mode:'daily',date:moscowDay(),score:70,time:1,floor:1}
  first.account.history.push(legacy)
  const ticket=await first.start({mode:'daily'})
@@ -149,7 +150,7 @@ test('Сохранение, очередь и повторная отправк�
  first.save(run)
  const pending=localStorage.getItem(key)
  const saved=JSON.parse(pending)
- assert.equal(saved.epoch,'v4.0-clean')
+ assert.equal(saved.epoch,'v5.3-clean')
  assert.equal(saved.history.length,2)
  assert.deepEqual(saved.history[0].loadout,wanted)
  assert.deepEqual(saved.history[1],legacy)

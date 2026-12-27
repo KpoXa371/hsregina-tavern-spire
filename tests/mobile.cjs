@@ -48,6 +48,11 @@ async function isolate(page){
 const out=process.env.SPIRE_SHOTS||'.tmp'
 fs.mkdirSync(out,{recursive:true})
 const executablePath=process.env.CHROME_PATH||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync)
+async function signBook(page,name='Янтарный Лис'){
+ await page.locator('#hero-name').fill(name)
+ await page.locator('.book-form [type="submit"]').click()
+ await page.waitForSelector('.guestbook',{state:'detached'})
+}
 async function toChoices(p){
   for(let i=0;i<6&&!await p.locator('[data-a^="reply:"]').count();i++)await p.locator('[data-a="advance"]').tap()
   await p.waitForSelector('[data-a^="reply:"]')
@@ -56,7 +61,7 @@ async function run(){
  const browser=await chromium.launch({executablePath,headless:true})
  const failures=[]
  try{
-  const open=async(width,height,touch=true,intro=false,tour=false)=>{
+  const open=async(width,height,touch=true,intro=false,tour=false,register=false)=>{
    const p=await browser.newPage({viewport:{width,height},isMobile:touch,hasTouch:touch,acceptDownloads:true})
    p.on('request',req=>{if(!req.url().startsWith(url)&&!req.url().startsWith('blob:')&&!req.url().startsWith('data:'))failures.push('Запрос вне каталога игры '+req.url())})
    p.on('pageerror',err=>failures.push(err.stack))
@@ -89,7 +94,10 @@ async function run(){
     })
     observer.observe(document,{subtree:true,childList:true})
    })
+   if(register)await p.addInitScript(register)
    await p.goto(url)
+   if(register)return p
+   await signBook(p)
    await p.waitForSelector('[data-a="skip"]')
    if(intro){
     await p.waitForFunction(()=>Object.keys(window.spriteTiming.loaded).length===8)
@@ -115,6 +123,15 @@ async function run(){
    await page.screenshot({path:out+'/'+name+'.png'})
   }
   const only=process.argv.slice(2).find(arg=>arg.endsWith('-only'))
+  if(!only||only==='--guestbook-only')await require('./guestbook.cjs')(open,snap)
+  if(only==='--guestbook-only'){assert.deepEqual(failures,[]);return}
+  if(!only||only==='--trades-only')await require('./trades.cjs')(open,snap)
+  if(only==='--trades-only'){assert.deepEqual(failures,[]);return}
+  for(const name of ['road','journal','squads']){
+   if(!only||only==='--v52-only'||only==='--'+name+'-only')await require('./'+name+'.cjs')(open,snap)
+   if(only==='--'+name+'-only'){assert.deepEqual(failures,[]);return}
+  }
+  if(only==='--v52-only'){assert.deepEqual(failures,[]);return}
   if(!only||only==='--polish-only')await require('./polish.cjs')(open,snap)
   if(only==='--polish-only'){assert.deepEqual(failures,[]);return}
   if(!only||only==='--card-types-only')await require('./card-types.cjs')(open,snap)
@@ -519,6 +536,7 @@ async function transfer(browser,snap,failures){
   return page
  }
  const a=await device({})
+ await signBook(a,'Северный Страж')
  const tap=name=>a.locator('[data-a="'+name+'"]').first().tap()
  await tap('skip');await tap('hero:chrono');await tap('normal')
  await toChoices(a);await tap('reply:1');await tap('advance');await tap('coachSkip');await tap('node:a1f1x0')
@@ -536,7 +554,9 @@ async function transfer(browser,snap,failures){
  await b.waitForSelector('.battle')
  await snap('synced',b)
  const copy=await b.evaluate(()=>JSON.parse(localStorage['spire.game.v2.tg.1103']))
- assert.equal(copy.profile.name,'@spire_guest')
+ assert.equal(copy.profile.name,'Северный Страж')
+ assert.equal(copy.profile.named,true)
+ assert.equal(await b.locator('.guestbook').count(),0)
  assert.equal(copy.profile.tutorial.skipped,true)
  assert.deepEqual(copy.run,data.profile.run)
  assert.deepEqual(copy.story,data.profile.story)

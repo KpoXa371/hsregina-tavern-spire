@@ -105,7 +105,7 @@ test('При повторах учитывается порядок получе
   const examples=[
     [card('haymaker'),[15,22]],
     [card('tongs'),[8,9]],
-    [card('arc'),[5,3]],
+    [card('arc'),[4,3]],
     [{...card('tongs',true),temp:true,triplet:true},[12,14,16,18]]
   ]
   for(const [c,values] of examples){

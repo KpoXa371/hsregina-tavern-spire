@@ -53,10 +53,11 @@ async function leaderboard(env: Env, request: typeof fetch): Promise<string> {
     if (typeof entry?.score !== "number" || !Number.isSafeInteger(entry.score) || entry.score < 0) {
       throw new Error("Unexpected score")
     }
-    const clean = typeof entry.name === "string"
-      ? entry.name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "").trim()
-      : ""
-    const label = escapeHTML(Array.from(clean).slice(0, 40).join("") || "Странник")
+    // Старая или повреждённая строка RPC не должна создать упоминание Telegram.
+    const name = typeof entry.name === "string" ? entry.name : ""
+    const label = escapeHTML(name.length >= 2 && name.length <= 24
+      && !/[^A-Za-zА-Яа-яЁё0-9_ -]/.test(name) && /[A-Za-zА-Яа-яЁё0-9]/.test(name)
+      && !/http/i.test(name) ? name : "Странник")
     return (i + 1) + ". " + label + (entry.verified === false ? " · гость" : "") + (entry.crown === true ? " 👑" : "") + (entry.peak === true ? " 🔥 XV" : "") + " — <b>" + entry.score + "</b>"
   })
   return [

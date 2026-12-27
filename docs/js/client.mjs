@@ -1,8 +1,10 @@
 import {SUPABASE_URL,SUPABASE_ANON_KEY,VERIFY_TELEGRAM} from './config.js'
 import {hasCloud,readCloud,writeCloud} from './cloud.mjs'
-import {remote,summary,moscowDay,daily,record,localTop,playerName,migrateStreak} from './records.mjs'
+import {look} from './season.mjs'
+import {remote,summary,moscowDay,daily,record,localTop,normalizeHeroName,migrateStreak,migrateWardrobe,JOURNAL_LIMIT} from './records.mjs'
 import {heroIds,migrateLadder} from './limits.mjs'
 import {score} from './engine.mjs'
+import {restoreLimits} from './combat-limits.mjs'
 import {createHaptics} from './haptics.mjs'
 export {telegram,nav} from './telegram.mjs'
 export {account,persist,restore,save,start,top,syncLabel,refreshDay,board}
@@ -10,25 +12,38 @@ export {account,persist,restore,save,start,top,syncLabel,refreshDay,board}
 const tg=window.Telegram?.WebApp
 const board=remote({url:SUPABASE_URL,key:SUPABASE_ANON_KEY,verify:VERIFY_TELEGRAM},tg?.initData)
 const user=tg?.initDataUnsafe?.user?.id
-const nickname=playerName(user?tg.initDataUnsafe.user:null)
 const key='spire.game.v2.'+(user?'tg.'+user:'guest')
 const randomHex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('')
 const badges={
+ armada:'Адмирал Золотого Флота',drake:'Хозяин Гнезда',hotStreak:'Трижды Топ-1',
  trueEnd:'По ту сторону броска',first:'Первый тост',elite:'Не по зубам',clean:'Без царапин',boss:'Этажом выше',
  gold:'Всё блестит',collector:'Полная стойка',daily:'На связи',win:'Топ-1!',trio:'Золотой триплет',squad:'За одним столом',fellowship:'Пятый стул',seven:'Семеро у огня',summit:'Выше звёзд',peak:'Вершина Шпиля'
 }
 const challenges={
+ armada:'Победить за Капитана Золотого Флота',drake:'Победить за Владыку Драконов и Пламени',hotStreak:'Одержать три победы подряд',
  trueEnd:'Разбить Печать и победить Архонта',first:'Завершить первый поход',elite:'Победить элиту',clean:'Трижды победить без потери здоровья за один забег',
  boss:'Одолеть первого босса',gold:'Закончить забег с пятью золотыми картами',collector:'Собрать десять реликвий за забег',
  daily:'Завершить забег дня',win:'Покорить Шпиль',trio:'Победить тремя разными героями',squad:'Победить четырьмя разными героями',
  fellowship:'Победить пятью разными героями',seven:'Победить всеми семью героями',summit:'Победить на Возвышении V',peak:'Победить на Возвышении XV'
 }
-const SAVE_EPOCH='v4.0-clean'
-const isPreReset=v=>!!(v&&v.updatedAt>=1700000000000&&v.epoch!==SAVE_EPOCH)
+const SAVE_EPOCH='v5.3-clean'
+const isPreReset=v=>!!v&&v.epoch!==SAVE_EPOCH
+let currentLocal=false,previousSettings=null,resetCloud=false
+// До первой синхронизации выбираем настройки из более свежего старого снимка.
+// Его ревизия нужна только для безопасной публикации новой эпохи.
+function resetFrom(v){
+ if(!currentLocal&&(!previousSettings||newer(v,previousSettings))){
+  account.profile.powerSaving=v.profile?.powerSaving===true
+  account.profile.haptics=v.profile?.haptics!==false
+  previousSettings={revision:v.revision,updatedAt:v.updatedAt}
+ }
+ account.revision=Math.max(account.revision,v.revision+1)
+ account.updatedAt=Math.max(Date.now(),account.updatedAt,v.updatedAt+1)
+}
 const account={
  version:2,epoch:SAVE_EPOCH,revision:0,updatedAt:0,playerKey:randomHex(32),guest:!user,
  run:null,history:[],queue:[],unlocked:[],profile:{
-  name:nickname,powerSaving:false,haptics:true,runs:0,wins:0,best:0,streak:0,bestStreak:0,ascension:0,unlocks:[],cards:[],achievements:[],badges,challenges
+  name:'Странник',named:false,powerSaving:false,haptics:true,runs:0,wins:0,best:0,streak:0,bestStreak:0,ascension:0,unlocks:[],cards:[],achievements:[],badges,challenges
  }
 }
 export const buzz=createHaptics({enabled:()=>account.profile.haptics!==false,app:()=>tg})
@@ -39,12 +54,28 @@ function valid(v){
 }
 function adopt(v){
  Object.assign(account,v)
+ restoreLimits(account.run?.battle)
  account.epoch=SAVE_EPOCH
  account.profile.badges=badges;account.profile.challenges=challenges
  account.guest=!user
- account.profile.name=nickname
+ applyHeroName(account.profile.named===true?normalizeHeroName(account.profile.name):'')
  account.profile.powerSaving=account.profile.powerSaving===true
  account.profile.haptics=account.profile.haptics!==false
+}
+function applyHeroName(name){
+ const profile=account.profile
+ profile.named=!!name
+ profile.name=name||'Странник'
+ for(const entry of account.history)if(entry&&typeof entry==='object')entry.name=profile.name
+ for(const entry of account.queue)if(entry&&typeof entry==='object')entry.displayName=profile.name
+}
+export function setHeroName(raw){
+ const name=normalizeHeroName(raw)
+ if(!name)return false
+ applyHeroName(name)
+ persist(true)
+ void sendScores()
+ return true
 }
 function newer(a,b){return a.revision>b.revision||a.revision===b.revision&&a.updatedAt>b.updatedAt}
 function cache(){
@@ -62,14 +93,13 @@ async function recoverCloud(){
  const state=await readCloud()
  if(state&&!valid(state))throw new Error('Несовместимая версия')
  if(isPreReset(state)){
-  account.profile.powerSaving=account.profile.powerSaving||state.profile?.powerSaving===true
-  account.revision=Math.max(account.revision,state.revision+1)
-  account.updatedAt=Math.max(Date.now(),state.updatedAt+1)
+  resetCloud=true
+  resetFrom(state)
   readyForCloud=true
   return
  }
- if(state&&newer(state,account)){
-  if(account.revision>0&&account.run?.runId!==state.run?.runId){
+ if(state&&(!currentLocal||newer(state,account))){
+  if(currentLocal&&account.revision>0&&account.run?.runId!==state.run?.runId){
    try{localStorage.setItem(key+'.backup',JSON.stringify(account))}catch{}
   }
   adopt(state)
@@ -88,15 +118,13 @@ async function sendCloud(){
    const state=await readCloud()
    if(state&&!valid(state))throw Object.assign(new Error(),{code:'CLOUD_STALE'})
    if(isPreReset(state)){
-    if(account.revision<=state.revision){
-     account.revision=state.revision+1
-     account.updatedAt=Math.max(Date.now(),state.updatedAt+1)
-     rev=account.revision;cache()
-    }
+    resetCloud=true
+    resetFrom(state)
+    rev=account.revision;cache()
    }else if(state&&(newer(state,account)||state.playerKey!==account.playerKey))throw Object.assign(new Error(),{code:'CLOUD_STALE'})
    readyForCloud=true
   }
-  if(await writeCloud(account))synced=rev
+  if(await writeCloud(account,{resetCloud})){synced=rev;resetCloud=false}
  }catch(err){
   if(err.code==='CLOUD_STALE'){
    blocked=true
@@ -108,6 +136,7 @@ async function sendCloud(){
  }
 }
 function persist(immediate=false){
+ currentLocal=true
  account.revision++;account.updatedAt=Date.now();cache()
  if(hasCloud()){
   clearTimeout(cloudTimer)
@@ -118,7 +147,7 @@ function persist(immediate=false){
 }
 async function sendScores(){
  clearTimeout(retryTimer)
- if(sending||!board.canSubmit||!account.queue.length)return
+ if(!account.profile.named||sending||!board.canSubmit||!account.queue.length)return
  sending=true
  let delay=6000
  const entry=account.queue[0]
@@ -147,19 +176,21 @@ async function restore(warn,changed){
  try{
   const local=JSON.parse(localStorage.getItem(key))
   if(valid(local)){
-   if(isPreReset(local)){
-    account.profile.powerSaving=local.profile?.powerSaving===true
-    account.revision=Math.max(account.revision,local.revision+1)
-    account.updatedAt=Math.max(Date.now(),local.updatedAt+1)
-    try{localStorage.removeItem(key+'.backup')}catch{}
-   }else adopt(local)
+   if(isPreReset(local))resetFrom(local)
+   else {currentLocal=true;adopt(local)}
   }
+  const backup=localStorage.getItem(key+'.backup')
+  if(backup&&isPreReset(JSON.parse(backup)))localStorage.removeItem(key+'.backup')
  }catch{}
  if(hasCloud()){
   try{await recoverCloud()}catch{message('Telegram CloudStorage недоступно. Загружено локальное сохранение.')}
  }
  migrateLadder(account.profile)
  migrateStreak(account.profile,account.history)
+ migrateWardrobe(account.profile)
+ // Сохраняем право на подарок только от непосредственно предыдущего похода.
+ account.profile.reachedBoss=account.run?account.run.totalFloor>=15:
+  (account.profile.reachedBoss??(account.history[0]?.floor>=15))
  await refreshDay()
  cache()
  if(hasCloud()&&readyForCloud&&account.revision!==synced&&account.revision>0)void sendCloud()
@@ -174,25 +205,31 @@ async function start({mode,hero,ascension}){
   Object.assign(account,await daily(date))
   hero=account.dailyHero;ascension=0
  }
- return {startedAt,runId:randomHex(16),seed:mode==='daily'?account.dailySeed:randomHex(32),date,hero,mode,ascension}
+ return {startedAt,roadGift:mode==='normal'&&account.profile.reachedBoss===true,runId:randomHex(16),seed:mode==='daily'?account.dailySeed:randomHex(32),date,hero,mode,ascension}
 }
 function save(run){
  // Смена похода через «Новый забег» равна сдаче для серии, но в рейтинг не идёт.
  if(account.run&&account.run.phase!=='result'&&account.run.runId!==run.runId)account.profile.streak=0
  account.run=run
+ account.profile.reachedBoss=run.totalFloor>=15
  const finished=run.phase==='result'
  if(finished&&!account.history.some(v=>v.runId===run.runId)){
   const points=score(run),time=Date.now()
   account.unlocked=record(account.profile,run,points)
-  const result=summary(run,points)
+  const result=summary(run,points,look(account.profile,'title'))
   const item={loadout:result.loadout,runId:run.runId,hero:run.hero,name:account.profile.name,mode:run.mode,
+   act:run.act,streak:account.profile.streak,foe:run.won?null:run.foe||null,
+   ...(run.relics.length>24?{relicCount:run.relics.length}:{}),
    peak:account.profile.achievements.includes('peak'),ascension:run.ascension,crown:!!run.trueEnding,score:points,win:run.won,floor:run.totalFloor,date:run.mode==='daily'?run.date:moscowDay(time),time,me:true}
   account.history.unshift(item)
+  // Когда запись выходит из журнала, её сборка по-прежнему нужна личному рейтингу.
+  const older=account.history[JOURNAL_LIMIT]
+  if(older)for(const field of ['foe','streak','act','relicCount'])delete older[field]
   // Храним последние походы и лучшие 50 результатов для каждого периода.
   const retain=new Set(['all','day','week'].flatMap(p=>localTop(account.history,p).items.map(v=>v.runId)))
   account.history=account.history.filter((v,i)=>i<100||retain.has(v.runId))
   if(board.canSubmit){
-   if(user&&!VERIFY_TELEGRAM)result.displayName=nickname
+   result.displayName=account.profile.name
    account.queue.push(result)
    if(account.queue.length>50)account.queue.shift()
   }
@@ -209,7 +246,7 @@ async function top(period,personal=false){
  }
  const local=localTop(account.history,period)
  const crown=account.profile.achievements.includes('trueEnd')
- local.items=local.items.map(v=>({...v,name:nickname,peak:account.profile.achievements.includes('peak')||v.peak,crown:crown||v.crown}))
+ local.items=local.items.map(v=>({...v,name:account.profile.name,peak:account.profile.achievements.includes('peak')||v.peak,crown:crown||v.crown}))
  return local
 }
 function flush(){void sendCloud();void sendScores()}
@@ -223,7 +260,7 @@ window.addEventListener('storage',e=>{
  if(e.key!==key||!e.newValue)return
  try{
   const v=JSON.parse(e.newValue)
-  if(valid(v)&&newer(v,account)){
+  if(valid(v)&&!isPreReset(v)&&newer(v,account)){
    blocked=true
    message('Поход открыт в другом окне. Обновите страницу.')
   }

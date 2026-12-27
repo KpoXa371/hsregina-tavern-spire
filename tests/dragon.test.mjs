@@ -17,7 +17,7 @@ function battle(...gear){
  const b=s.battle
  b.enemies=[foe()]
  b.hand=[]
- b.energy=30
+ b.energy=12
  return s
 }
 const deal=(s,...ids)=>s.battle.hand=ids.map(id=>({id,uid:s.battle.nextUid++}))
@@ -128,15 +128,15 @@ test('Облики · Пламя усиливает удар, Чешуя укр�
  cast(s,'dragonStrike')
  assert.equal(e.hp,1992);assert.equal(e.status.burn,1)
  cast(s,'shedScale')
- assert.equal(b.block,12);assert.equal(b.form,'scale')
+ assert.equal(b.block,CARDS.shedScale.ops[0][1]+6);assert.equal(b.form,'scale')
  assert.equal(cardInfo('dragonGuard',s).briefParts[0].text,'7')
  cast(s,'dragonGuard')
- assert.equal(b.block,19)
+ assert.equal(b.block,CARDS.shedScale.ops[0][1]+6+7)
  cast(s,'flipWing')
  assert.equal(b.form,'fire');assert.equal(b.breathMeter,2)
  const energy=b.energy
  const fx=cast(s,'flipWing')
- assert.equal(b.status.shield,1);assert.equal(b.energy,energy+1)
+ assert.equal(b.status.shield,1);assert.equal(b.energy,energy)
  assert.equal(b.shifts,3);assert.equal(b.breathMeter,0);assert.equal(b.form,'scale')
  assert.equal(e.hp,1992-8-2);assert(!e.status.burn)
  assert(fx.some(f=>f.type==='relic'&&f.id==='nestHeart'))
@@ -151,36 +151,38 @@ test('Дыхание · Клич и поворот делят счётчик. П
  cast(s,'coalShower')
  cast(s,'hotBellows')
  assert.equal(b.breathMeter,1)
- assert.deepEqual(b.enemies.map(t=>t.status.burn),[13,13])
+ const burn=2*CARDS.coalShower.ops[0][1]+CARDS.hotBellows.ops[0][1]
+ assert.deepEqual(b.enemies.map(t=>t.status.burn),[burn,burn])
  b.enemies[1].status.shield=1
  cast(s,'smokeRing')
  assert.equal(b.breathMeter,1)
- assert.deepEqual(b.enemies.map(t=>t.hp),[2000-2-11-26,1998])
+ const breath=11+2*(burn+CARDS.smokeRing.ops[0][1])
+ assert.deepEqual(b.enemies.map(t=>t.hp),[2000-2-breath,1998])
  assert(b.enemies.every(t=>!t.status.burn&&!t.status.shield))
  cast(s,'flipWing')
  const events=cast(s,'hushPups')
  assert.equal(events.filter(f=>f.type==='breath').length,1)
  assert.equal(b.breathMeter,0)
  assert.equal(b.cries,2)
- assert.equal(e.hp,1953)
- assert.match(cardInfo('rumbleHall',s).desc,/10 урона/)
- assert.match(cardInfo('loopWing',s).desc,/16 урона/)
+ assert.equal(e.hp,2000-2-breath-8)
+ assert(cardInfo('rumbleHall',s).desc.includes((CARDS.rumbleHall.ops[0][1]+2*2)+' урона'))
+ assert(cardInfo('loopWing',s).desc.includes((CARDS.loopWing.ops[0][1]+3)+' урона'))
 })
 
 test('Повтор клича снаряжением и талантом ограничен тремя. Щипцы и Свисток срабатывают раз за ход',()=>{
  const s=battle('choirHorn','emberCradle','coalTong','roarPipe'),b=s.battle,e=b.enemies[0]
  assert.equal(b.status.choirDrake,1)
- assert.equal(b.status.smolder,4)
+ assert.equal(b.status.smolder,7)
  cast(s,'twinThroat',true)
  const first=cast(s,'galeNote')
  assert.equal(b.cries,3)
  assert.equal(b.block,4)
- assert.equal(e.hp,2000-6-11-6);assert.equal(e.status.burn,4)
+ assert.equal(e.hp,2000-6-11-6);assert.equal(e.status.burn,7)
  assert.equal(first.filter(f=>f.id==='coalTong'&&f.type==='relic').length,1)
  cast(s,'galeNote')
  assert.equal(b.cries,6)
- assert.equal(b.block,4)
- assert.equal(e.hp,2000-23-6-11-8)
+ assert.equal(b.block,4+3) // Свисток и первая вспышка четырёх Ожогов
+ assert.equal(e.hp,2000-23-6-11-14)
  end(s)
  const second=cast(s,'galeNote')
  for(const id of ['coalTong','roarPipe'])assert.equal(second.filter(f=>f.id===id&&f.type==='relic').length,1)
@@ -188,18 +190,18 @@ test('Повтор клича снаряжением и талантом огр�
 
 test('Попутный ветер и Колокол срабатывают раз за ход, Рубиновая пряжка оставляет Резерв',()=>{
  const s=battle('skyBell','rubyClasp'),b=s.battle
- assert.equal(b.block,8)
- assert.equal(b.status.reserve,4)
+ assert.equal(b.block,12)
+ assert.equal(b.status.reserve,7)
  cast(s,'tailWind',true)
  const energy=b.energy
  cast(s,'flipWing')
- assert.equal(b.hand.length,3);assert.equal(b.energy,energy+1)
- assert.equal(b.block,18)
+ assert.equal(b.hand.length,3);assert.equal(b.energy,energy)
+ assert.equal(b.block,22)
  cast(s,'flipWing')
- assert.equal(b.hand.length,4);assert.equal(b.energy,energy+1)
- assert.equal(b.block,18)
+ assert.equal(b.hand.length,4);assert.equal(b.energy,energy-1)
+ assert.equal(b.block,22)
  end(s)
- assert.equal(b.block,4)
+ assert.equal(b.block,7)
  const fx=cast(s,'flipWing')
  assert.equal(fx.filter(f=>f.type==='relic'&&f.id==='skyBell').length,1)
 })
@@ -214,14 +216,14 @@ test('Выдержка · карты остаются в руке и расту�
  assert.deepEqual(s,before)
  const fx=end(s)
  assert(fx.some(f=>f.type==='relic'&&f.id==='goldStraw'))
- assert(fx.some(f=>f.type==='block'&&f.value===18))
+ assert(fx.some(f=>f.type==='block'&&f.value===4*CARDS.goldNest.ops[0][1]+6))
  assert.deepEqual(b.hand.slice(0,4).map(c=>c.id),['nestEgg','oldCoin','agedGold','vaultFlight'])
  assert.equal(b.hand.length,9)
  assert(b.discard.some(c=>c.id==='dragonGuard'))
  assert.equal(cardInfo(bank,s).cost,1)
  assert.equal(cardInfo(flight,s).cost,2)
- assert.equal(cardInfo(egg,s).briefParts[0].text,'15')
- assert.equal(cardInfo(coin,s).briefParts[0].text,'11')
+ assert.equal(cardInfo(egg,s).briefParts[0].text,String(CARDS.nestEgg.ops[0][1]+6+2))
+ assert.equal(cardInfo(coin,s).briefParts[0].text,String(CARDS.oldCoin.ops[0][1]+5))
  drink(s,'nestMilk')
  assert.equal(b.block,12)
  cast(s,'hotVault',true)
@@ -230,10 +232,11 @@ test('Выдержка · карты остаются в руке и расту�
  assert.equal(cardInfo(flight,s).cost,0)
  assert.equal(cardInfo(bank,s).cost,0)
  const info=cardInfo(flight,s)
- assert(info.parts.some(p=>p.text==='52'&&p.change===1))
+ const aged=CARDS.vaultFlight.ops[0][1]+3*10+2
+ assert(info.parts.some(p=>p.text===String(aged)&&p.change===1))
  const startHp=e.hp
  play(s,b.hand.indexOf(flight))
- assert.equal(e.hp,startHp-52)
+ assert.equal(e.hp,startHp-aged)
  assert.equal(flight.age,undefined)
  assert.equal(b.discard.at(-1),flight)
  assert.equal(cardInfo(flight,s).cost,3)
@@ -257,13 +260,14 @@ test('Зелья · чаша переключает Облик, эхо даёт 
    drink(s,'fireTea')
    assert.equal(e.status.burn,5);assert.equal(b.shifts,1)
    assert.equal(b.breathMeter,1);assert.equal(b.block,6)
-   const extra=4*(actNumber-1)
+   const extra=7*(actNumber-1)
    drink(s,'echoWine')
-   assert.equal(b.block,16);assert.equal(b.cries,2)
+   assert.equal(b.block,16+3*actNumber);assert.equal(b.cries,2)
    assert.equal(b.breathMeter,0);assert.equal(b.hand.length,1)
    assert.equal(e.hp,2000-8-10-extra)
    drink(s,'sunFlask')
    assert.equal(e.hp,2000-18-28-2*extra)
+   assert.equal(b.block,16+3*actNumber) // Блок за Ожог не повторяется в том же ходу
    assert(!e.status.burn)
  }
 })
@@ -272,21 +276,27 @@ test('Алое Крыло · снимает защиту, уменьшает С�
  const s=battle(),b=s.battle,e=b.enemies[0]
  b.block=11;e.block=30;e.status.shield=2;e.status.str=5
  cast(s,'glareWing')
- assert.equal(e.hp,1990)
+ assert.equal(e.hp,2000-CARDS.glareWing.ops[2][1]-2)
  assert.equal(e.block,0);assert(!e.status.shield)
  assert.equal(e.status.str,3)
  e.hp=1000
  const [c]=deal(s,'crimsonSky')
  const info=cardInfo(c,s,e)
- assert.match(info.desc,/44 урона/)
- assert(info.parts.some(p=>p.change===1&&p.text==='44'))
- assert.equal(forecast(s,0)[0].damage,44)
+ const damage=2*(CARDS.crimsonSky.ops[1][1]+Math.floor(b.block/2))+2
+ assert(info.desc.includes(damage+' урона'))
+ assert(info.parts.some(p=>p.change===1&&p.text===String(damage)))
+ assert.equal(forecast(s,0)[0].damage,damage)
  play(s)
- assert.equal(e.hp,956);assert(!e.status.str)
+ assert.equal(e.hp,1000-damage);assert(!e.status.str)
 })
 
 test('Повторная атака пересчитывает Ожог, смену Облика и пересечение порога половины ХП',()=>{
- for(const [id,expected] of [['fireTongue',[10,14]],['turnTail',[11,9]],['cliffDrop',[14,26]]]){
+ const fire=CARDS.fireTongue.ops[0][1]+2,turn=CARDS.turnTail.ops[0][1],dive=CARDS.cliffDrop.ops[0][1]
+ for(const [id,expected] of [
+   ['fireTongue',[fire,fire+CARDS.fireTongue.ops[1][1]+1]],
+   ['turnTail',[turn+2,turn]],
+   ['cliffDrop',[dive+2,2*dive+2]]
+ ]){
    const s=battle(),b=s.battle,e=b.enemies[0]
    e.hp=109;e.maxHp=200
    b.status.echo=1
@@ -295,7 +305,8 @@ test('Повторная атака пересчитывает Ожог, сме�
    const v=cardInfo(c,s,e)
    assert.deepEqual(s,before)
    const fx=play(s)
-   assert.deepEqual(fx.filter(f=>f.target===0&&f.type==='damage').map(f=>f.value),expected,id)
+   const hits=id==='fireTongue'?expected.flatMap(damage=>[damage,CARDS.fireTongue.ops[2][1]]):expected
+   assert.deepEqual(fx.filter(f=>f.target===0&&f.type==='damage').map(f=>f.value),hits,id)
    assert(v.desc.includes(expected.join(' → ')),v.desc)
  }
 })

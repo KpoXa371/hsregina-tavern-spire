@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {act,createRun,available,ENEMIES} from '../docs/js/engine.mjs'
 import {defenseForecast,planFor} from '../docs/js/forecast.mjs'
+import {spirits} from '../docs/js/pack.mjs'
 
 const foe=(id='goblin',step=2,scale=2)=>({
  id,step,scale,hp:220,maxHp:220,block:0,phase:1,status:{...ENEMIES[id].traits}
@@ -61,8 +62,10 @@ test('Стая перехватывает удар до Блока, Хрип М�
  b.block--
  check(s,{defended:false,attackDamage:1})
  b.pack[0].kind='bear'
- b.block=2
+ b.block=20-4-4-spirits.bear.power // Перехват, Фонарь и Хрип Медведя.
  check(s,{defended:true,intercepted:4,blocked:16})
+ b.block--
+ check(s,{defended:false,attackDamage:1})
  b.status.shield=1
  check(s,{defended:true,intercepted:0,blocked:0,shields:1})
  b.status={};b.block=0;b.pack[0].hp=21
@@ -73,11 +76,15 @@ test('Щитовой дрон, команда Капитана и Колокол
  const mech=battle('mech')
  mech.battle.drones=[{type:'shield',power:20}]
  check(mech,{defended:true,blocked:20})
- const captain=battle('pirate')
- Object.assign(captain.battle,{attacks:1,compassTurn:1,block:15})
- check(captain,{defended:true,blocked:20})
- captain.battle.attacks=0
- check(captain,{defended:false,attackDamage:5})
+ for(const chapter of [1,2,3,4]){
+  const captain=battle('pirate')
+  captain.act=chapter
+  const crew=4*chapter
+  Object.assign(captain.battle,{attacks:1,compassTurn:1,block:20-crew})
+  check(captain,{defended:true,blocked:20})
+  captain.battle.attacks=0
+  check(captain,{defended:false,attackDamage:crew})
+ }
  const bell=battle('chrono',foe('rat',0,1))
  bell.relics.push('bell')
  check(bell,{defended:true,blocked:6})

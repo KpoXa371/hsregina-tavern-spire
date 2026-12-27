@@ -661,7 +661,7 @@ test('Предел урона делится между ударами и сов
   Object.assign(e,{id:'engineer',step:1,scale:20,status:{}})
   const legacy=structuredClone(s)
   delete legacy.battle.enemies[0].attackLimit
-  assert.equal(intent(legacy,legacy.battle.enemies[0]).damage,120)
+  assert.equal(intent(legacy,legacy.battle.enemies[0]).damage,100)
   const plan=intent(s,e)
   assert.equal(plan.damage,13)
   assert.equal(plan.hits,3)

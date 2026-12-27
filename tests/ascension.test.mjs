@@ -56,11 +56,11 @@ test('I. Больше элиты без потери маршрутов, обы�
     let added=0
     high.map.forEach((v,j)=>{
       if(v.type!==low.map[j].type){
-        assert.ok([8,10,13].includes(v.y));assert.equal(v.type,'elite')
+        assert.ok([10,13].includes(v.y));assert.equal(v.type,'elite')
         added++
       }
     })
-    for(const y of [8,10,13]){
+    for(const y of [10,13]){
       const row=high.map.filter(n=>n.y===y)
       assert.ok(row.some(n=>n.type==='fight')&&row.some(n=>n.type==='elite'))
     }
@@ -71,7 +71,7 @@ test('II, VII. Усиленный удар, защита и слабость с�
   const [a,b,c]=[1,2,7].map(n=>enter(run(n),'fight'))
   const [x,y,z]=[a,b,c].map(s=>s.battle.enemies[0])
   assert.equal(x.id,y.id);assert.equal(x.hp,y.hp);assert.ok(z.hp>y.hp)
-  assert.ok(Math.abs(y.scale/x.scale-1.015)<1e-8)
+  assert.ok(Math.abs(y.scale/x.scale-1.025)<1e-8)
   for(const e of [x,y,z])Object.assign(e,{id:'rat',status:{},step:0})
   assert.equal(intent(a,x).hits,1)
   assert.equal(intent(b,y).hits,2)
@@ -317,7 +317,7 @@ test('XII. Хрономант выходит из цикла «Разлома с
 })
 
 test('XV. Каждый герой проходит оба боя III акта без подмены колоды, здоровья и наград',()=>{
-  const paths={keeper:0,chrono:5,alchemist:2,mech:2,pack:2,pirate:5,dragon:5}
+  const paths={keeper:1,chrono:4,alchemist:7,mech:7,pack:1,pirate:4,dragon:0}
   assert.deepEqual(Object.keys(paths).sort(),Object.keys(HEROES).sort())
   for(const [hero,id] of Object.entries(paths)){
     const s=createRun({runId:'engine-check',seed:'highest-'+id,date:'2026-01-02',hero,ascension:15,unlocks:[hero]})
@@ -339,7 +339,7 @@ test('XV. Каждый герой проходит оба боя III акта б
 })
 
 test('XV. Все герои побеждают Архонта на 47-м этаже в пределах лимитов рейтинга',()=>{
-  const paths={keeper:2016,chrono:2010,alchemist:2004,mech:2009,pack:2001,pirate:2010,dragon:2009}
+  const paths={keeper:2007,chrono:2006,alchemist:2014,mech:2009,pack:2008,pirate:2010,dragon:2040}
   for(const [hero,id] of Object.entries(paths)){
     const seed=createHash('sha256').update('tavern-test-'+id).digest('hex')
     const s=createRun({seed,hero,ascension:15,unlocks:[hero]})
@@ -358,7 +358,7 @@ test('XV. Все герои побеждают Архонта на 47-м эта�
 test('У сохранения v3.7 и нового похода разные комнаты после первого босса, путь остаётся прежним',()=>{
  const next=legacy=>{
   const s=boss(1,1,'regress0')
-  assert.equal(s.layout,4)
+  assert.equal(s.layout,5)
   if(legacy)delete s.layout
   clear(s)
   const copy=reload(s)

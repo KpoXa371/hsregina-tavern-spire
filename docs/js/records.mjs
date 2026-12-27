@@ -1,14 +1,31 @@
+import {styles} from './season.mjs'
 import {buildAffinity} from './draft.mjs'
-import {CARDS,RELICS} from './content.mjs'
+import {CARDS,RELICS,ENEMIES} from './content.mjs'
 import {heroBuilds,cardBranches} from './synergy.mjs'
 import {heroIds,migrateLadder} from './limits.mjs'
 export {remote,summary,moscowDay,daily,record,localTop}
 
-export function playerName(user){
- if(typeof user?.username==='string'&&/^[a-zA-Z0-9_]{1,32}$/.test(user.username))return '@'+user.username
- const first=typeof user?.first_name==='string'?user.first_name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]/gu,'').replace(/\s+/g,' ').trim():''
- return [...first].slice(0,40).join('')||(user?'Странник Таверны':'Гость')
+// Совпадает с правилами spire_submit. Переносы, табы и невидимые знаки недопустимы.
+const letters=/[A-Za-zА-Яа-яЁё0-9]/u
+export function normalizeHeroName(raw){
+ if(typeof raw!=='string'||/[^A-Za-zА-Яа-яЁё0-9_ @-]/u.test(raw))return ''
+ const name=raw.replace(/^ *@? */,'').replace(/ +$/,'').replace(/ +/g,' ')
+ if(name.length<2||name.length>24||!letters.test(name)||/@|http/i.test(name))return ''
+ return name
 }
+
+const titles=['Страж','Капитан','Чародей','Рыцарь','Певец','Мастер','Вестник','Летописец','Хранитель','Гроза','Фея','Леди']
+const lands=['Лунной бухты','Вьюги','Семи морей','Очага','Хрусталя','Таверны','Шпиля','Искр','Золотой стаи','Сумерек','Драконов','Рассвета']
+export function randomHeroName(){
+ const [a,b]=crypto.getRandomValues(new Uint32Array(2))
+ return titles[a%titles.length]+' '+lands[b%lands.length]
+}
+
+export function recordName(row,local,profileName){
+ if(local)return normalizeHeroName(profileName)||'Странник'
+ return row.name?.startsWith('@')?'Странник':normalizeHeroName(row.name)||'Странник'
+}
+
 const configError=()=>{
  const err=new Error('Проверьте публичные параметры Supabase в js/config.js')
  err.status=400
@@ -67,7 +84,8 @@ function remote({url,key,verify},initData,request=fetch){
 // Для рейтинга достаточно четырёх разных карт. Не передаём полную колоду,
 // историю ходов, временные поля экземпляров карт или внутренние данные профиля.
 const grades={common:0,rare:1,epic:2,legendary:3}
-export function runLoadout(run){
+const titleField=title=>typeof title==='string'&&Object.hasOwn(styles,title)?{title}:{}
+export function runLoadout(run,title='classic'){
  const {hero,deck,relics}=run
  if(!heroIds.includes(hero)||!Array.isArray(deck)||!Array.isArray(relics))return null
  const [lead,second]=Object.entries(buildAffinity(run)).sort((a,b)=>b[1]-a[1])
@@ -82,7 +100,7 @@ export function runLoadout(run){
  }
  const cards=[...best.values()].sort((a,b)=>value(b)-value(a)).slice(0,4)
   .map(({id,gold,triplet})=>({id,gold:!!gold,triplet:!!triplet}))
- return {build,deckSize:deck.length,cards,relics:relics.filter(id=>Object.hasOwn(RELICS,id)).slice(0,24)}
+ return {...titleField(title),build,deckSize:deck.length,cards,relics:relics.filter(id=>Object.hasOwn(RELICS,id)).slice(0,24)}
 }
 
 // Из старых или более новых версий рейтинга показываем только известные
@@ -94,13 +112,13 @@ export function readLoadout(data,hero){
  const known=(table,id)=>typeof id==='string'&&Object.hasOwn(table,id)
  const cards=data.cards.filter(c=>c&&known(CARDS,c.id)&&typeof c.gold==='boolean'&&typeof c.triplet==='boolean')
    .map(({id,gold,triplet})=>({id,gold,triplet}))
- return {deckSize:data.deckSize,build:heroBuilds[hero]?.includes(data.build)?data.build:null,cards,
+ return {...titleField(data.title),deckSize:data.deckSize,build:heroBuilds[hero]?.includes(data.build)?data.build:null,cards,
   relics:data.relics.filter(id=>known(RELICS,id))}
 }
-function summary(run,score){
+function summary(run,score,title){
  const {runId,mode,date,seed,hero,ascension,act,totalFloor,won,startedAt}=run
  const {fights,elites,bosses,perfect}=run.stats
- return {runId,mode,date,seed,hero,ascension,act,totalFloor,won,startedAt,score,loadout:runLoadout(run),shards:run.shards||[],trueEnding:!!run.trueEnding,stats:{fights,elites,bosses,perfect}}
+ return {runId,mode,date,seed,hero,ascension,act,totalFloor,won,startedAt,score,loadout:runLoadout(run,title),shards:run.shards||[],trueEnding:!!run.trueEnding,stats:{fights,elites,bosses,perfect}}
 }
 function moscowDay(now=Date.now()){return new Date(now+10800000).toISOString().slice(0,10)}
 async function daily(date=moscowDay()){
@@ -134,6 +152,31 @@ export function migrateStreak(p,history=[]){
  p.bestStreak=Math.max(p.bestStreak,p.streak)
  return p
 }
+// Не храним вторую копию сборки в облаке. Журнал читает последние 15
+// локальных результатов до сортировки, обрезки и глобальных значков рейтинга.
+export const JOURNAL_LIMIT=15
+export function journalEntries(history){
+ return history.filter(row=>row&&heroIds.includes(row.hero)&&Number.isSafeInteger(row.floor)&&Number.isSafeInteger(row.score)).slice(0,JOURNAL_LIMIT)
+}
+
+export function journalOutcome(t){
+ if(t.win)return t.crown?'Истинный финал':'Победа'
+ if(t.foe==='surrender')return 'Поход завершён досрочно'
+ const causes={event:'Ловушка события',poison:'Яд',bleed:'Кровотечение',scam:'Скам',debt:'Долг трактиру',bloodOath:RELICS.bloodOath?.name}
+ if(Object.hasOwn(causes,t.foe))return 'Причина поражения · '+causes[t.foe]
+ return Object.hasOwn(ENEMIES,t.foe)?'Последний удар · '+ENEMIES[t.foe].name:'Поражение'
+}
+
+function wardrobeWins(p){
+ return {armada:p.unlocks?.includes('pirate'),drake:p.unlocks?.includes('dragon'),hotStreak:p.bestStreak>=3}
+}
+export function migrateWardrobe(p){
+ p.achievements??=[]
+ for(const [id,earned] of Object.entries(wardrobeWins(p))){
+  if(earned&&!p.achievements.includes(id))p.achievements.push(id)
+ }
+ return p
+}
 function record(p,run,points){
  migrateLadder(p)
  migrateStreak(p)
@@ -157,6 +200,7 @@ function record(p,run,points){
  p.cards=[...new Set([...p.cards,...run.deck.map(c=>c.id)])]
  const winners=heroIds.filter(id=>p.unlocks.includes(id)).length
  const conditions={
+   ...wardrobeWins(p),
    trueEnd:!!run.trueEnding,first:true,elite:t.elites>0,clean:t.perfect>=3,boss:t.bosses>0,
    gold:run.deck.filter(c=>c.gold).length>=5,collector:run.relics.length>=10,daily:run.mode==='daily',
    win:run.won,trio:winners>=3,squad:winners>=4,fellowship:winners>=5,seven:winners>=7,

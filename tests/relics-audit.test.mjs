@@ -1,7 +1,8 @@
 import test from 'node:test'
 import './bone.mjs'
 import assert from 'node:assert/strict'
-import {createRun,act,available,canShard,shardPrice,cardInfo,RELICS,HEROES,POTIONS,classLoot,potionPool,potionSlots} from '../docs/js/engine.mjs'
+import {spirits} from '../docs/js/pack.mjs'
+import {createRun,act,available,canShard,shardPrice,cardInfo,CARDS,RELICS,HEROES,POTIONS,classLoot,potionPool,potionSlots} from '../docs/js/engine.mjs'
 
 // Сквозные сценарии через действия игры. В каждой группе проверяем и изменения
 // состояния, и обратную связь. Идентификаторы сценариев сверяем с каталогом.
@@ -73,8 +74,8 @@ audit('goblet sieve match','Кубок и Сито реагируют на од�
 audit('hourglass boots quartz ironLung blankSeal','Открывающие эффекты не повторяются, Кварц даёт энергию на третьем ходу',({battle,end})=>{
   const s=battle('chrono'),b=s.battle
   assert.equal(b.energy,5)
-  assert.equal(b.hand.length,8)
-  assert.deepEqual(b.discard.map(c=>c.id),['scam','scam'])
+  assert.equal(b.hand.length,9)
+  assert.deepEqual(b.discard.map(c=>c.id),['scam'])
   end(s)
   assert.equal(b.hand.length,6)
   assert.equal(b.energy,4)
@@ -293,17 +294,20 @@ audit('brassFuse admiralHat anchorChain','Два залпа подряд даю�
   b.doubloons=2
   b.spentDoubloons=2
   const fire=cast(s,'powderCharge')
-  assert.deepEqual(fire.filter(e=>e.type==='salvo').map(e=>e.value),[12,12])
+  assert.deepEqual(fire.filter(e=>e.type==='salvo').map(e=>e.value),[15,15])
   assert.equal(b.kegs,2)
   cast(s,'fireTrail')
   assert.equal(b.kegs,0)
-  assert.equal(b.block,6)
+  assert.equal(b.block,4)
 })
 
 audit('soulLantern boneWhistle greenCollar sunFur howlStone moonTotem emberPlume forestCrown',
   'Стая получает ХП, Эхо, Перерождение, Волка по нечётным ходам и бонус первого Хрипа',({battle,cast,end})=>{
   const s=battle('pack'),b=s.battle
-  assert.deepEqual(b.pack.map(d=>[d.kind,d.hp,d.reborn]),[['wolf',11,true],['frog',5,false],['wolf',11,false]])
+  assert.match(RELICS.greenCollar.desc,/\+2 ХП/)
+  assert.deepEqual(b.pack.map(d=>[d.kind,d.hp,d.reborn]),[
+    ['wolf',spirits.wolf.hp+2,true],['frog',spirits.frog.hp+2,false],['wolf',spirits.wolf.hp+2,false]
+  ])
   assert.equal(b.status.packPower,2)
   assert.equal(b.status.rattleEcho,1)
   cast(s,'falseDeath')
@@ -356,7 +360,7 @@ audit('towerKey tripleStamp mintPress leaf magpie stamp','Печать, золо
   cast(s,'strike',true)
   assert.equal(b.energy,3)
   assert.equal(b.block,10)
-  assert.equal(b.hand.length,hand+3)
+  assert.equal(b.hand.length,hand+2)
   const events=cast(s,'strike',true)
   assert.equal(activations(events,'towerKey')+activations(events,'tripleStamp'),0)
   assert.equal(activations(events,'mintPress'),1)
@@ -396,7 +400,7 @@ audit('copperStill viperFang spores lapidary nettles evergreen scarlet','Мик�
   assert.equal(b.block,8)
   e.status.poison=6
   end(s)
-  assert.equal(e.status.poison,8)
+  assert.equal(e.status.poison,6+4)
   assert.equal(b.hand.filter(c=>c.id==='gem').length,2)
   assert.equal(b.block,4)
 })
@@ -404,18 +408,18 @@ audit('copperStill viperFang spores lapidary nettles evergreen scarlet','Мик�
 audit('reactor satellite slagTongs weldMask magnetar horseshoe','Обычные и мега-дроны, импульс после слияния, первый Магнетизм и Перегрев',({battle,cast})=>{
   const s=battle('mech'),b=s.battle
   assert.deepEqual(b.drones.map(d=>d.type),['attack','shield','attack'])
-  assert.equal(b.status.inductor,2)
+  assert.equal(b.status.inductor,1)
   const before=b.hand.length
   cast(s,'moduleFusion')
   assert.equal(b.enemies[0].hp,994)
   assert.equal(b.drones[0].power,6)
-  assert.equal(b.block,5)
+  assert.equal(b.block,3)
   assert.equal(b.hand.length,before+1)
   cast(s,'lodestone')
-  assert.equal(b.block,5)
+  assert.equal(b.block,3)
   cast(s,'scrapJet')
   assert.equal(b.status.overheat,2)
-  assert.equal(b.block,8)
+  assert.equal(b.block,3+3+CARDS.scrapJet.ops[1][1])
 })
 
 audit('flywheel dynamo generator carrierDock','Энергодроны срабатывают однократно, Маховик — на первую разрядку. Вылет на третьем ходу',({battle,cast,end})=>{
@@ -469,17 +473,17 @@ audit('sunDebt frozenHeart brokenClock bloodOath rainCrown ironVeil','Сильн
   const s=battle(),b=s.battle,p=b.status
   assert.equal(b.energy,3)
   assert.equal(p.weak,3)
-  assert.equal(p.str,3)
+  assert.equal(p.str,4)
   assert.equal(p.dex,3)
   assert.equal(p.vuln,2)
   assert.equal(p.ritual,2)
-  assert.equal(b.block,9)
+  assert.equal(b.block,8)
   const next=end(s)
   assert.ok(next.some(e=>e.type==='skip'))
   assert.equal(b.enemies[0].hp,992)
   assert.equal(b.energy,3)
   assert.equal(s.hp,s.maxHp-1)
-  assert.equal(p.str,5)
+  assert.equal(p.str,6)
   end(s)
   assert.equal(b.energy,4)
 })
@@ -602,20 +606,23 @@ audit('nestHeart goldStraw skyBell rubyClasp choirHorn emberCradle roarPipe coal
  const b=s.battle,e=b.enemies[0]
  Object.assign(e,{id:'rat',status:{},hp:500,maxHp:500,block:0,phase:1,step:0})
  assert.equal(b.status.choirDrake,1)
- assert.equal(b.status.smolder,4)
- assert.equal(b.status.reserve,4)
- assert.equal(b.block,8)
+ assert.equal(b.status.smolder,7)
+ assert.equal(b.status.reserve,7)
+ assert.equal(b.block,12)
  cast(s,'drakeCall')
  assert.equal(b.cries,2)
- assert.equal(b.block,12)
+ assert.equal(b.block,16)
  cast(s,'flipWing')
- assert.equal(b.block,22)
- assert.equal(e.status.burn,4)
+ // Облик Чешуи, первый звон за ход и сгорание 4 Ожогов при Дыхании.
+ assert.equal(b.block,16+6+4+3*s.act)
+ assert.equal(b.cinderTurn,b.turn)
+ assert.equal(e.status.burn,7)
+ b.energy=4
  const energy=b.energy
  cast(s,'flipWing')
  cast(s,'flipWing')
  assert.equal(b.status.shield,1)
- assert.equal(b.energy,energy+1)
+ assert.equal(b.energy,energy-1)
  b.hand=[{id:'nestEgg',uid:b.nextUid++}]
  assert.equal(activations(end(s),'goldStraw'),1)
  assert.equal(b.hand[0].age,1)
@@ -625,7 +632,7 @@ audit('menuBell echoLens acidStopper hivePin boneChime inkMap','Профильн
   const s=start(hero,[id])
   visit(s)
   const b=s.battle
-  assert.equal((['alchemist','pirate'].includes(hero)?b.enemies[0]:b).status[key],hero==='pirate'?1:2,id)
+  assert.equal((['alchemist','pirate'].includes(hero)?b.enemies[0]:b).status[key],{pirate:1,keeper:2,chrono:3,alchemist:5,mech:3}[hero],id)
  }
  const s=start('pack',['boneChime','soulLantern'])
  visit(s)

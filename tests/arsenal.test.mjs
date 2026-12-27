@@ -67,12 +67,14 @@ test('Бастион переносит только остаток блока. 
   assert.equal(b.block,8)
   b.status.dex=2
   const next=cardInfo('rampart',s)
-  assert.match(next.desc,/\+10 Блока/)
-  assert.match(next.desc,/Всем 15 урона/)
+  const gained=CARDS.rampart.ops[0][1]+2
+  const damage=CARDS.rampart.ops[1][1]+Math.floor((8+gained)/2)
+  assert(next.desc.includes('+'+gained+' Блока'))
+  assert(next.desc.includes('Всем '+damage+' урона'))
   const hp=foe(s).hp
   cast(s,'rampart')
-  assert.equal(foe(s).hp,hp-15)
-  assert.equal(b.block,18)
+  assert.equal(foe(s).hp,hp-damage)
+  assert.equal(b.block,8+gained)
   b.block=4
   end(s)
   assert.equal(b.block,4)
@@ -86,13 +88,14 @@ test('Щит срабатывает на ударе и при ручном ра�
   const hp=foe(s).hp
   end(s)
   assert.equal(s.hp,s.maxHp)
-  assert.equal(foe(s).hp,hp-18)
+  const broken=8+CARDS.backflash.ops[0][1]
+  assert.equal(foe(s).hp,hp-broken)
   assert.equal(b.energy,4)
   assert.equal(b.hand.length,6)
   cast(s,'bubble')
   const energy=b.energy
   cast(s,'flare')
-  assert.equal(foe(s).hp,hp-18-8-10-12)
+  assert.equal(foe(s).hp,hp-2*broken-CARDS.flare.ops[0][1])
   assert.equal(b.energy,energy+1)
   assert(!b.status.shield)
   assert.match(cardInfo('flare',s).desc,/всем 0 урона/)
@@ -158,24 +161,25 @@ test('Яд распространяется после гибели. Вечно�
   foe(s).status.poison=7
   foe(s).hp=1
   cast(s,'carrier');cast(s,'dagger')
-  assert.equal(b.enemies[1].status.poison,11)
+  const spread=7+CARDS.carrier.ops[0][1]+2*CARDS.carrier.ops[1][1]
+  assert.equal(b.enemies[1].status.poison,spread)
   const hp=b.enemies[1].hp
   end(s)
-  assert.equal(b.enemies[1].hp,hp-11-1) // Перенесённый Яд и Шип ступки
-  assert.equal(b.enemies[1].status.poison,11)
+  assert.equal(b.enemies[1].hp,hp-spread-1) // Перенесённый Яд и Шип ступки
+  assert.equal(b.enemies[1].status.poison,spread)
 })
 
-test('Огранка растёт с +1/+1 до +4/+4. Реактор тратит здоровье сквозь щиты, Цветение лечит',()=>{
+test('Огранка растёт с +1/+1 до +5/+5. Реактор тратит здоровье сквозь щиты, Цветение лечит',()=>{
   const s=setup('alchemist')
   const b=s.battle
   cast(s,'cut')
   assert.equal(cardInfo('gem',s).desc,'+2 Силы. +2 Ловкости. +4 Блока. Сжигание.')
   cast(s,'crystal')
-  assert.equal(cardInfo('gem',s).desc,'+4 Силы. +4 Ловкости. +4 Блока. Сжигание.')
+  assert.equal(cardInfo('gem',s).desc,'+5 Силы. +5 Ловкости. +4 Блока. Сжигание.')
   cast(s,'prism');cast(s,'gem')
-  assert.equal(b.status.str,4)
-  assert.equal(b.status.dex,4)
-  assert.match(cardInfo('gem',s).desc,/\+5 Силы/)
+  assert.equal(b.status.str,5)
+  assert.equal(b.status.dex,5)
+  assert.match(cardInfo('gem',s).desc,/\+6 Силы/)
   b.status.shield=1
   cast(s,'briarSong')
   const hp=s.hp
@@ -184,8 +188,8 @@ test('Огранка растёт с +1/+1 до +4/+4. Реактор трати
   assert.equal(b.status.shield,1)
   const target=foe(s).hp
   end(s)
-  assert.equal(s.hp,hp-3)
-  assert.equal(foe(s).hp,target-4)
+  assert.equal(s.hp,hp-4+CARDS.briarSong.ops[1][1])
+  assert.equal(foe(s).hp,target-1-CARDS.briarSong.ops[0][1])
 })
 
 test('Все типы дронов усиливаются Магнетизмом. Энергодрон одноразовый, орбита ограничена пятью слотами',()=>{
@@ -309,7 +313,7 @@ import {cardArt} from '../docs/js/art.mjs'
 
 const deal=(s,...ids)=>{
  const b=s.battle
- b.energy=30;b.hand=ids.map(id=>({...drawCard(id),uid:b.nextUid++}))
+ b.energy=12;b.hand=ids.map(id=>({...drawCard(id),uid:b.nextUid++}))
  return b
 }
 const use=(s,index=0,choice)=>act(s,{type:'play',index,target:0,choice})
@@ -361,9 +365,9 @@ test('Текст карты показывает число шагов и зар
  const desc=(id,gold=false)=>cardInfo({id,gold}).desc
  for(const [id,base,star] of [
   ['circuitRun','1 дополнительный шаг','2 дополнительных шага'],
-  ['retort','4 Шипа','6 Шипов'],
+  ['retort','8 Шипов','12 Шипов'],
   ['emp','на 1 ход','на 2 хода'],
-  ['longLeap','1 прыжок','2 прыжка'],
+  ['longLeap','4 прыжка','6 прыжков'],
   ['funeralPyre','1 раз','2 раза'],
   ['reserveCell','2 карты','3 карты']
  ]){
@@ -424,7 +428,7 @@ test('Хрономант · прицельное сжигание, досроч�
  const s=setup('chrono'),b=deal(s,'fuelBolt','guard','scam')
  use(s,0,1)
  assert.deepEqual(b.exhaust.map(c=>c.id),['scam','fuelBolt'])
- assert.equal(b.energy,31)
+ assert.equal(b.energy,13)
  b.status.delayedBolt=2;b.status.delayedGuard=2;b.status.delayedDraw=2
  const before=foe(s).hp,hand=b.hand.length
  cast(s,'dueNow')
@@ -449,7 +453,7 @@ test('Алхимик · микстура использует выбранный
  use(s,0,1)
  assert.equal(foe(s).status.poison,old+6)
  assert.equal(b.status.thorns,5);assert.deepEqual(s.potions,belt)
- assert.match(cardInfo(b.hand[0],s).desc,new RegExp((10+5+old+6+4)+' урона'))
+ assert.match(cardInfo(b.hand[0],s).desc,new RegExp((CARDS.venomSpine.ops[0][1]+5+old+6+4)+' урона'))
  use(s,1)
  const energy=b.energy
  use(s,1)
@@ -473,14 +477,16 @@ test('Инженер · суммарная мощность модуля, ЭМИ
  use(s)
  assert.equal(b.status.shield,2);assert(!b.status.nextEnergy)
  assert.equal(b.spent,3)
- assert.match(cardInfo(b.hand[0],s).desc,/21 урона/)
+ const cut=CARDS.plasmaCut.ops[0][1]+3*(3+1)
+ assert(cardInfo(b.hand[0],s).desc.includes(cut+' урона'))
  use(s)
- assert.equal(foe(s).hp,4979)
+ assert.equal(foe(s).hp,5000-cut)
  cast(s,'redTurbine');cast(s,'kilnDrone')
- assert.equal(b.drones[1].power,4)
+ const heat=CARDS.redTurbine.ops[1][1]+CARDS.kilnDrone.ops[0][1]
+ assert.equal(b.drones[1].power,3+heat)
  const hp=foe(s).hp;cast(s,'scrapJet')
- assert.equal(hp-foe(s).hp,6+42+1+4)
- assert.equal(b.status.overheat,3)
+ assert.equal(hp-foe(s).hp,CARDS.scrapJet.ops[0][1]+2*21+heat+(3+heat))
+ assert.equal(b.status.overheat,heat+2)
  assert.equal(b.drones.length,1)
 })
 
@@ -593,7 +599,7 @@ test('Забрало вызывает импульс после слияния, 
  flashed(s,use(s),'weldMask')
  assert.equal(foe(s).hp,hp-8);assert.equal(b.drones[0].power,8)
  flashed(s,cast(s,'scrapJet'),'slagTongs')
- assert.equal(b.status.overheat,2);assert.equal(b.block,3)
+ assert.equal(b.status.overheat,2);assert.equal(b.block,3+CARDS.scrapJet.ops[1][1])
  assert.equal(flashes(cast(s,'scrapJet'),'slagTongs'),0)
  b.drones=[{type:'energy',power:1},{type:'energy',power:1}]
  flashed(s,cast(s,'sortie'),'flywheel')
@@ -611,7 +617,7 @@ test('Золотое руно усиливает Перерождение обы
  cast(s,'secondSpring')
  const first=cast(s,'feastSpirit')
  flashed(s,first,'sunFur')
- assert.equal(first.find(e=>e.type==='rebirth').hp,1+4+2)
+ assert.equal(first.find(e=>e.type==='rebirth').hp,1+CARDS.secondSpring.ops[0][1]+2)
  cast(s,'twinSpirit')
  assert(b.pack[0].gold)
  const second=cast(s,'feastSpirit')

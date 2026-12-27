@@ -6,7 +6,6 @@ import base64
 import binascii
 import threading
 import hashlib
-import unicodedata
 import hmac
 import json
 import logging
@@ -24,7 +23,7 @@ from urllib.parse import parse_qsl, urlsplit
 from uuid import uuid4
 
 import font_cache
-from route import tower
+from route import MAP_LAYOUT, tower
 
 try:
     from aiohttp import ClientError, ClientSession, ClientTimeout, web
@@ -37,7 +36,7 @@ except ModuleNotFoundError as exc:
 ROOT = Path(__file__).resolve().parent
 MSK = timezone(timedelta(hours=3))
 HEROES = ('keeper', 'chrono', 'alchemist', 'mech', 'pack', 'pirate', 'dragon')
-PHASES = ('map', 'battle', 'reward', 'shop', 'rest', 'event', 'accessory', 'result')
+PHASES = ('gift', 'map', 'battle', 'reward', 'shop', 'rest', 'event', 'accessory', 'result')
 TITLES = {
     'first': ('Первый тост', 'Завершить первый поход'),
     'elite': ('Не по зубам', 'Победить элиту'),
@@ -50,6 +49,10 @@ TITLES = {
     'trio': ('Золотой триплет', 'Победить тремя разными героями'),
     'squad': ('За одним столом', 'Победить четырьмя разными героями'),
     'fellowship': ('Пятый стул', 'Победить пятью разными героями'),
+    'seven': ('Семеро у огня', 'Победить всеми семью героями'),
+    'armada': ('Адмирал Золотого Флота', 'Победить за Капитана Золотого Флота'),
+    'drake': ('Хозяин Гнезда', 'Победить за Владыку Драконов и Пламени'),
+    'hotStreak': ('Трижды Топ-1', 'Одержать три победы подряд'),
     'summit': ('Выше звёзд', 'Победить на Возвышении V'),
     'peak': ('Вершина Шпиля', 'Победить на Возвышении XV'),
     'trueEnd': ('По ту сторону броска', 'Разбить Печать и победить Архонта'),
@@ -94,6 +97,20 @@ def check(condition, message='Некорректное состояние пох
         raise Refusal(message, status)
 
 
+def wanderer(player):
+    return 'Странник ' + hashlib.sha256(player.encode()).hexdigest()[:6]
+
+
+def game_name(player, raw):
+    """Те же допустимые символы, что у клиента и private.spire_game_name."""
+    if isinstance(raw, str):
+        name = re.sub(' +', ' ', raw.strip(' ').removeprefix('@').strip(' '))
+        if (re.fullmatch(r'[A-Za-zА-Яа-яЁё0-9_ -]{2,24}', name)
+                and re.search(r'[A-Za-zА-Яа-яЁё0-9]', name) and 'http' not in name.lower()):
+            return name
+    return wanderer(player)
+
+
 def telegram_identity(init_data, token, now=None):
     """Проверяем исходную строку initData до обращения к каким-либо полям профиля."""
     try:
@@ -116,18 +133,8 @@ def telegram_identity(init_data, token, now=None):
         user_id = user['id']
         if type(user_id) is not int or not 0 < user_id < 2**53:
             raise ValueError
-        name = user.get('username', '')
         key = 'tg:' + str(user_id)
-        if isinstance(name, str) and re.fullmatch(r'[A-Za-z0-9_]{1,32}', name):
-            return key, '@' + name
-        first = user.get('first_name')
-        if isinstance(first, str):
-            cleaned = ''.join(ch for ch in first if unicodedata.category(ch) not in
-                              ('Cc', 'Cf', 'Zl', 'Zp') and ch not in '<>')
-            cleaned = ' '.join(cleaned.split())[:40]
-            if cleaned:
-                return key, cleaned
-        return key, 'Странник ' + hashlib.sha256(key.encode()).hexdigest()[:6]
+        return key, wanderer(key)
     except (ValueError, KeyError, TypeError, RecursionError):
         raise Refusal('Подпись Telegram неверна или устарела. Откройте игру через бота заново.', 401) from None
 
@@ -140,16 +147,27 @@ def identity(headers, token, local):
     check(re.fullmatch(r'[a-zA-Z0-9_-]{16,96}', guest),
           'Не удалось определить гостевой профиль.', 401)
     tag = hashlib.sha256(guest.encode()).hexdigest()
-    return 'guest:' + tag, 'Гость ' + tag[:6]
+    key = 'guest:' + tag
+    return key, wanderer(key)
 
 
 def fresh_profile(name):
     return {'name': name, 'runs': 0, 'wins': 0, 'best': 0, 'ascension': 0,
             'heroAscension': {hero: 0 for hero in HEROES}, 'peak': False,
+            'streak': 0, 'bestStreak': 0,
             'achievements': [], 'cards': [], 'unlocks': [], 'crown': False}
 
 
+def wardrobe_wins(profile):
+    return {'armada': 'pirate' in profile['unlocks'], 'drake': 'dragon' in profile['unlocks'],
+            'hotStreak': profile['bestStreak'] >= 3}
+
+
 def migrate_profile(profile):
+    profile.setdefault('streak', 0)
+    profile.setdefault('bestStreak', profile['streak'])
+    profile['achievements'].extend(k for k, earned in wardrobe_wins(profile).items()
+                                   if earned and k not in profile['achievements'])
     profile.setdefault('crown', False)
     profile.setdefault('peak', 'peak' in profile['achievements'])
     levels = profile.get('heroAscension')
@@ -170,6 +188,8 @@ def record(profile, run, score):
     win = run['won']
     stats = run['stats']
     profile['runs'] += 1
+    profile['streak'] = profile['streak'] + 1 if win else 0
+    profile['bestStreak'] = max(profile['bestStreak'], profile['streak'])
     profile['crown'] = profile.get('crown', False) or run.get('trueEnding', False)
     profile['best'] = max(profile['best'], score)
     if win:
@@ -186,6 +206,7 @@ def record(profile, run, score):
     profile['cards'] = sorted(set(profile['cards']) | seen)
     winners = len(set(profile['unlocks']).intersection(HEROES))
     achieved = {
+        **wardrobe_wins(profile), 'seven': winners >= 7,
         'first': True, 'elite': stats['elites'] > 0, 'clean': stats['perfect'] >= 3,
         'boss': stats['bosses'] > 0, 'gold': sum(c.get('gold', False) for c in run['deck']) >= 5,
         'collector': len(run['relics']) >= 10, 'daily': run['mode'] == 'daily', 'win': win,
@@ -211,8 +232,11 @@ def validate_loadout(snapshot):
     def identifier(value):
         return isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9_]{1,40}', value)
 
-    check(isinstance(snapshot, dict) and snapshot.keys() == {'build', 'deckSize', 'cards', 'relics'},
-          message, 422)
+    keys = {'build', 'deckSize', 'cards', 'relics'}
+    check(isinstance(snapshot, dict) and keys <= snapshot.keys() <= (keys | {'title'}), message, 422)
+    if 'title' in snapshot:
+        title = snapshot['title']
+        check(isinstance(title, str) and (title == 'classic' or title in TITLES), message, 422)
     size, cards, relics = snapshot['deckSize'], snapshot['cards'], snapshot['relics']
     check(type(size) is int and 0 <= size <= 999 and
           (snapshot['build'] is None or identifier(snapshot['build'])) and
@@ -263,7 +287,7 @@ def floor_at(position, ascension):
     return act + 1, level + 1
 
 
-def validate_history(run, previous, layout=4):
+def validate_history(run, previous, layout=MAP_LAYOUT):
     history = run.get('history')
     check(isinstance(history, list) and len(history) == run['totalFloor'], 'Неполная история этажей.', 422)
     if previous:
@@ -344,9 +368,10 @@ def validate(run, ticket, previous):
     if previous:
         check(run['totalFloor'] >= previous['totalFloor'], 'Нельзя вернуться на предыдущий этаж.', 409)
         if previous['phase'] == 'result':
-            # Клиент может добавить публичную подборку только при отправке итога.
+            # При публикации можно добавить сборку и выбрать подпись, сам результат неизменен.
             saved = previous if 'loadout' in previous or 'loadout' not in run else dict(previous, loadout=run['loadout'])
-            check(saved == run, 'Итог похода уже определён.', 409)
+            check(dict(saved, displayName=None) == dict(run, displayName=None),
+                  'Итог похода уже определён.', 409)
     validate_loadout(run.get('loadout'))
     computed = score_for(run)
     validate_history(run, previous, ticket.get('layout', 3))
@@ -386,6 +411,18 @@ class Store:
             self.db.execute('ALTER TABLE results ADD COLUMN ascension INTEGER NOT NULL DEFAULT 0')
         if 'loadout' not in columns:
             self.db.execute('ALTER TABLE results ADD COLUMN loadout TEXT')
+        # До игровых имён оба поля содержали личную подпись Telegram.
+        # Переносим даже имена без @, сохраняя все записи и ревизии.
+        with self.db:
+            if 'game_name_set' not in {r['name'] for r in self.db.execute('PRAGMA table_info(players)')}:
+                self.db.execute('ALTER TABLE players ADD COLUMN game_name_set INTEGER NOT NULL DEFAULT 0')
+            rows = self.db.execute('SELECT player, profile FROM players WHERE game_name_set=0').fetchall()
+            for row in rows:
+                alias = wanderer(row['player'])
+                profile = json.loads(row['profile'])
+                profile['name'] = alias
+                self.db.execute('UPDATE players SET name=?, profile=?, game_name_set=1 WHERE player=?',
+                                (alias, pack(profile), row['player']))
 
     def close(self):
         self.db.close()
@@ -402,27 +439,30 @@ class Store:
                 FROM results
                 WHERE player GLOB ? AND played_on >= ? AND played_on <= ? AND (? != 'day' OR mode='daily')
             )
-            SELECT player, name, profile, hero, floor, score, win, ascension, loadout FROM ranked JOIN players USING (player)
+            SELECT player, name, game_name_set, profile, hero, floor, score, win, ascension, loadout
+            FROM ranked JOIN players USING (player)
             WHERE n = 1 ORDER BY score DESC, finished, player LIMIT ?
         """
         start = {'day': today, 'week': monday, 'all': '0001-01-01'}[period]
         rows = self.db.execute(query, (group, start, today, period, limit))
         return {'date': today, 'items': [
-            dict(name=r['name'], hero=r['hero'], floor=r['floor'], score=r['score'],
+            dict(name=game_name(r['player'], r['name'] if r['game_name_set'] else None), hero=r['hero'], floor=r['floor'], score=r['score'],
                  win=bool(r['win']), me=r['player'] == player, verified=r['player'].startswith('tg:'),
                  loadout=json.loads(r['loadout']) if r['loadout'] else None,
                  ascension=r['ascension'], crown=bool(profile.get('crown')), peak=bool(profile.get('peak')))
             for r in rows for profile in [json.loads(r['profile'])]]}
 
     def request(self, player, name, action, payload):
+        # Сохраняем сигнатуру локального API, не используем подпись из авторизации.
+        name = wanderer(player)
         with self.db:
             self.db.execute("""
-                INSERT INTO players(player, name, profile) VALUES(?, ?, ?)
-                ON CONFLICT(player) DO UPDATE SET name=excluded.name WHERE name<>excluded.name
+                INSERT INTO players(player, name, profile, game_name_set) VALUES(?, ?, ?, 1)
+                ON CONFLICT(player) DO NOTHING
             """, (player, name, pack(fresh_profile(name))))
             row = self.db.execute('SELECT * FROM players WHERE player=?', (player,)).fetchone()
             profile = migrate_profile(json.loads(row['profile']))
-            profile['name'] = name
+            profile['name'] = game_name(player, row['name'] if row['game_name_set'] else None)
             revision = row['revision']
             today = day()
             previous = json.loads(row['state']) if row['state'] else None
@@ -446,7 +486,7 @@ class Store:
                     hero = daily_hero(today)
                 check(mode in ('normal', 'daily') and hero in HEROES, 'Неизвестный режим или герой.')
                 level = as_int(payload, 'ascension', 0, profile['heroAscension'][hero] if mode == 'normal' else 0)
-                ticket = dict(version=3, layout=4, runId=uuid4().hex, seed=daily_seed(today) if mode == 'daily' else secrets.token_hex(32),
+                ticket = dict(version=3, layout=MAP_LAYOUT, runId=uuid4().hex, seed=daily_seed(today) if mode == 'daily' else secrets.token_hex(32),
                               date=today, mode=mode, hero=hero, ascension=level)
                 self.db.execute('UPDATE players SET revision=?, ticket=?, state=NULL WHERE player=?',
                                 (revision, pack(ticket), player))
@@ -465,6 +505,7 @@ class Store:
                 validate_loadout(payload['loadout'])
                 check(snapshot is None or snapshot == payload['loadout'], 'Сборки не совпадают.', 422)
                 snapshot = payload['loadout']
+            profile['name'] = game_name(player, run.get('displayName', payload.get('displayName')))
             record(profile, run, score)
             self.db.execute("""
                 INSERT INTO results(run_id, player, played_on, mode, hero, floor, score, win, finished, ascension, loadout)
@@ -472,8 +513,9 @@ class Store:
             """, (run['runId'], player, run['date'] if run['mode'] == 'daily' else today,
                   run['mode'], run['hero'], run['totalFloor'], score, run['won'], time.time_ns(), run['ascension'],
                   pack(snapshot) if snapshot is not None else None))
-            self.db.execute('UPDATE players SET revision=?, profile=?, ticket=NULL, state=NULL WHERE player=?',
-                            (revision, pack(profile), player))
+            self.db.execute('UPDATE players SET revision=?, profile=?, name=?, game_name_set=1, '
+                            'ticket=NULL, state=NULL WHERE player=?',
+                            (revision, pack(profile), profile['name'], player))
             return dict(revision=revision, profile=public_profile(profile), score=score)
 
 

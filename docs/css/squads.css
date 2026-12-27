@@ -1,0 +1,72 @@
+/* На трёх дорожках у всех бойцов единая линия брони и две строки статусов. */
+.enemyrow.many2 .lifebar b{line-height:14px;font-variant-numeric:tabular-nums}
+.enemyrow.many2 .preview-note{bottom:7px}
+.enemyrow.many3{
+ --badges:50px;--badge:23px;--hp:16px;
+ padding:3px 6px 6px;gap:6px;align-items:center;
+}
+.enemyrow.many3 .foe{
+ height:100%;max-height:305px;isolation:isolate;
+ background:linear-gradient(180deg,transparent 2%,#230c3b0f 45%,#221535a8 72%,transparent);
+ border-radius:18px;
+}
+.enemyrow.many3 .intent{
+ padding:2px 6px;min-height:31px;gap:3px;font-size:12px;
+}
+.enemyrow.many3 .intent.danger{font-size:14px}
+.enemyrow.many3 .intent.compound{font-size:12px;padding:2px 3px 2px 5px}
+.enemyrow.many3 .intent-main{gap:3px}
+.enemyrow.many3 .intent .ico{width:14px;height:14px}
+.enemyrow.many3 .intent-extra{padding:1px 5px;min-height:22px;gap:2px;font-size:12px}
+.enemyrow.many3 .creature{max-height:145px;margin-block:3px 2px}
+.enemyrow.many3 .preview-note{
+ font-size:11px;letter-spacing:0;padding:2px 5px;gap:3px;
+ min-height:22px;bottom:0;transform:translateX(-50%);border-width:1px
+}
+.enemyrow.many3 .preview-note.lethal :is(.ico,svg){width:14px;height:14px}
+.enemyrow.many3 .foename{
+ display:grid;place-items:center;flex:none;width:100%;height:2.35em;
+ font-size:12px;text-wrap:balance;line-height:1.13;margin-bottom:6px;
+}
+.enemyrow.many3 .lifebar{width:94%;height:var(--hp)}
+.enemyrow.many3 .lifebar:has(.barblock){width:calc(96% - 39px);margin-left:39px}
+.enemyrow.many3 .lifebar b{white-space:nowrap;line-height:var(--hp);font-variant-numeric:tabular-nums}
+.enemyrow.many3 .barblock{
+ top:50%;transform:translateY(-50%);right:calc(100% + 4px);
+ padding:2px 3px;gap:1px;font-size:11px;line-height:14px;
+ font-variant-numeric:tabular-nums;
+}
+.enemyrow.many3 .barblock .ico{width:12px;height:13px}
+.enemyrow.many3 .statuses{
+ display:flex;align-items:center;justify-content:center;align-content:flex-start;
+ margin-top:7px;column-gap:3px;row-gap:3px;width:100%;height:var(--badges);max-height:var(--badges);
+ overflow-y:auto;scrollbar-width:none;scroll-snap-type:y proximity;
+}
+.enemyrow.many3 .status{
+ min-height:var(--badge);padding:1px 4px;gap:2px;
+ font-weight:750;font-size:11px;line-height:1;scroll-snap-align:start;
+}
+.enemyrow.many3 .status .ico{height:13px;width:13px}
+@media(max-width:365px){
+ .enemyrow.many3{padding-inline:5px;gap:5px}
+ .enemyrow.many3 .foename{font-size:11px}
+ .enemyrow.many3 .intent{font-size:11px}
+ .enemyrow.many3 .intent.compound{font-size:11.5px;gap:2px;padding:2px 2px 2px 4px}
+ .enemyrow.many3 .intent-extra{padding:1px 3px;font-size:11.5px;gap:1px}
+ .enemyrow.many3 .intent-main{gap:2px}
+ .enemyrow.many3 .intent .ico{width:13px;height:13px}
+ .enemyrow.many3 .lifebar:has(.barblock) b{font-size:10px;word-spacing:-1px}
+ .enemyrow.many3 .status{padding-inline:3px;gap:1px}
+ .enemyrow.many3 .preview-note{font-size:10.5px;padding-inline:4px}
+}
+@media(max-height:740px){
+ .enemyrow.many3{--badge:20px;--badges:44px;--hp:14px;padding-block:2px 3px}
+ .enemyrow.many3 .intent{min-height:27px}
+ .enemyrow.many3 .intent-extra{min-height:19px}
+ .enemyrow.many3 .foename{font-size:11px;margin-bottom:5px}
+ .enemyrow.many3 .statuses{margin-top:5px}
+}
+@media(max-height:650px){
+ .battle:has(.many3){overflow-y:auto;overflow-x:clip}
+ .enemyrow.many3{min-height:174px}
+}

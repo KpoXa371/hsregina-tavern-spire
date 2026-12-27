@@ -1,7 +1,7 @@
 // Из корня проекта запустить node --experimental-strip-types --test supabase/verify-telegram-score.test.mjs
 // Тесты не используют секреты окружения и не отправляют запросы в Telegram или Supabase.
 import assert from 'node:assert/strict'
-import { createHmac, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { test, after, beforeEach } from 'node:test'
 
 const config = {
@@ -69,12 +69,13 @@ test('Подпись Telegram обязательна. Подмена полей,
   assert.equal(calls.length,0)
 })
 
-test('Идентификатор и ник берутся только из подписанных данных', async () => {
+test('Подпись Telegram определяет ключ игрока. Рейтинг получает только игровое имя из результата', async () => {
   const initData = signed()
-  const payload = {initData,p_run:{hero:'pack',score:100},p_player_key:'spoof',p_username:'spoof',telegram_id:1}
+  const payload = {initData,p_run:{hero:'pack',score:100,displayName:'Ёж-23'},p_player_key:'spoof',p_username:'spoof',telegram_id:1}
   assert.equal((await post(payload)).status,200)
   assert.equal(calls[0].url,'/rest/v1/rpc/submit_telegram_score')
-  assert.equal(calls[0].params.p_username,'HSRegina')
+  assert.equal(calls[0].params.p_username,null)
+  assert.equal(calls[0].params.p_player_key,createHash('sha256').update('HSRegina/telegram/v1/42').digest('hex'))
   assert.match(calls[0].params.p_player_key,/^[a-f0-9]{64}$/)
   assert.deepEqual(calls[0].params.p_run,payload.p_run)
   assert.equal(calls[0].headers.Authorization,'Bearer ' + config.SUPABASE_SERVICE_ROLE_KEY)
@@ -93,7 +94,7 @@ test('Сборка забега доходит до SQL и возвращает�
   const p_run = {hero:'pirate',score:420,loadout}
   assert.equal((await post({initData,p_run})).status,200)
   assert.deepEqual(calls[0].params.p_run.loadout,loadout)
-  const items = [{...p_run,name:'@spire_member'},{hero:'keeper',score:140,loadout:null}]
+  const items = [{...p_run,name:'Рыцарь'},{hero:'keeper',score:140,loadout:null}]
   globalThis.fetch = async (url,{body}) => {
     assert.equal(url.pathname,'/rest/v1/rpc/get_telegram_leaderboard')
     return Response.json({period:JSON.parse(body).p_period,items})
@@ -142,10 +143,14 @@ test('Клиент видит ограничение частоты. Подро�
   assert.equal((await failure.text()).includes('private details'),false)
 })
 
-test('Имя без username берётся исключительно из подписанного Telegram user', async()=>{
-  const initData = signed(0,42,'','  Орбита\u202e   18 ')
-  assert.equal((await post({initData,p_run:{displayName:'spoof'}})).status,200)
-  assert.equal(calls[0].params.p_username,':Орбита 18')
-  assert.equal((await post({initData:signed(0,42,'sky','Орбита'),p_run:{}})).status,200)
-  assert.equal(calls[1].params.p_username,'sky')
+test('Имя и ник Telegram не передаются в SQL даже при отсутствии displayName', async()=>{
+  const key = createHash('sha256').update('HSRegina/telegram/v1/42').digest('hex')
+  for(const name of ['','private_tg']){
+    for(const p_run of [{},{displayName:'Лисёнок 7'}]){
+      assert.equal((await post({initData:signed(0,42,name,'Личное имя'),p_run})).status,200)
+      assert.deepEqual(calls.at(-1).params,{p_player_key:key,p_username:null,p_run})
+    }
+  }
+  assert.equal((await post({initData:signed(0,42,'private_tg','Личное имя'),p_period:'day'})).status,200)
+  assert.deepEqual(calls.at(-1).params,{p_player_key:key,p_period:'day'})
 })

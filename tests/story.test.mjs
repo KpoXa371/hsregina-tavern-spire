@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {HEROES,ENEMIES} from '../docs/js/content.mjs'
 import {bossPools} from '../docs/js/foes.mjs'
-import {allChapters,bossChapter,script,fireside,invite,storyState,merchant,migrateStory,track,chooseStory,storyPerk,perkLabel,prizeAside} from '../docs/js/story.mjs'
+import {allChapters,bossChapter,script,fireside,invite,storyState,merchant,migrateStory,track,chooseStory,storyPerk,perkLabel,storyFrame,prizeAside} from '../docs/js/story.mjs'
 import {createRun} from '../docs/js/engine.mjs'
 import {manga} from '../docs/js/comic.mjs'
 import {bossLore} from '../docs/js/lore.mjs'
@@ -120,9 +120,9 @@ test('Переход с седьмого этажа даёт личный выб
   }else{
    assert.notDeepEqual(other,snap)
    assert.equal(story.current.prize,perkLabel(snap,key,i))
-   if(act===1&&i===0)assert.equal(s.gold,snap.gold+10)
-   if(act===2&&i===1)assert.equal(s.maxHp,snap.maxHp+2)
-   if(act===3&&i===1)assert.equal(s.gold,snap.gold+16)
+   if(act===1&&i===0)assert.equal(s.gold,snap.gold+20)
+   if(act===2&&i===1)assert.equal(s.maxHp,snap.maxHp+4)
+   if(act===3&&i===1)assert.equal(s.gold,snap.gold+28)
    if(act===2&&i===0){
     assert.deepEqual(preview,{type:'potion',id:'fire'})
     assert.equal(s.potions.at(-1),preview.id)
@@ -171,4 +171,71 @@ test('Каждый из трёх привалов даёт новый разго
   assert.equal(new Set(visited.slice(0,3)).size,3)
   assert.notEqual(visited[2],visited[3])
  }
+})
+
+test('При полном поясе флакон заменяется заранее, а в Летописи остаётся исходный предмет',()=>{
+ for(const [key,i,id,prize] of [
+  ['mid2',0,'fire','+20 монет'],['enter3',1,'recovery','+4 к макс. здоровью'],['enter4',1,'mana','Карта «Газуем!»']
+ ])for(const slots of [2,3,4]){
+  const story=storyState(),s=createRun({seed:'full-belt',hero:'mech'})
+  s.act=Number(key.at(-1))
+  if(slots===2)s.ascension=11
+  if(slots===4)s.relics.push('potionBag')
+  s.potions=['mana','divine','purity','gild'].slice(0,slots)
+  invite(story,key,s.hero,s)
+  story.current.page=2
+  const prior=structuredClone(s)
+  const slide=script(key,s.hero)[2],frame=storyFrame(s,story.current,slide)
+  assert.notEqual(frame.options[i],slide.options[i])
+  assert.notEqual(frame.outcomes[i],slide.outcomes[i])
+  assert.equal(frame.options[1-i],slide.options[1-i])
+  assert.equal(perkLabel(s,key,i),prize+' · пояс полон')
+  assert.notEqual(perkLabel(s,key,1-i),prize)
+  assert.deepEqual(storyPerk(s,key,i),key==='enter4'?{type:'card',id:'sprint'}:null)
+  assert.deepEqual(storyPerk(s,key,i,true),{type:'potion',id})
+  assert.deepEqual(s,prior)
+  assert(chooseStory(story,s,i))
+  assert.equal(story.current.prize,prize+' · пояс полон')
+  assert.deepEqual(storyFrame(s,structuredClone(story.current),slide),frame)
+  assert.deepEqual(s.potions,prior.potions)
+  assert.equal(s.gold-prior.gold,key==='mid2'?20:0)
+  assert.equal(s.stats.goldEarned-prior.stats.goldEarned,s.gold-prior.gold)
+  assert.equal(s.maxHp-prior.maxHp,key==='enter3'?4:0)
+  assert.equal(s.hp-prior.hp,s.maxHp-prior.maxHp)
+  assert.deepEqual(s.deck.slice(prior.deck.length),key==='enter4'?[{id:'sprint',gold:false}]:[])
+  const saved=structuredClone(s)
+  assert.deepEqual(storyPerk(s,key,i,true),{type:'potion',id})
+  assert(!chooseStory(story,s,i))
+  assert.deepEqual(s,saved)
+ }
+})
+
+test('Зелье в последней свободной ячейке не заменяет реплику об удачной находке',()=>{
+ for(const hero of cast)for(const [key,i] of [['mid2',0],['enter3',1],['enter4',1]]){
+  const story=storyState(),s=createRun({seed:'belt',hero})
+  s.act=Number(key.at(-1))
+  s.potions=['mana','divine']
+  invite(story,key,hero,s)
+  story.current.page=2
+  const slide=script(key,hero)[2]
+  assert.equal(storyFrame(s,story.current,slide),slide)
+  assert(chooseStory(story,s,i))
+  assert.equal(s.potions.length,3)
+  assert.equal(storyFrame(s,structuredClone(story.current),slide),slide)
+ }
+})
+
+test('Упомянутые в диалогах суммы совпадают с выбором в походе',()=>{
+ const s=createRun({seed:'tip',hero:'keeper'})
+ for(const [key,hero,index,words,gold] of [
+  ['enter1','keeper',0,'двадцать монет',20],['enter1','alchemist',0,'двадцать монет',20],
+  ['enter1','pirate',0,'двадцать монет',20],['enter2','chrono',0,'тридцать монет',30],
+  ['enter3','alchemist',0,'двадцать восемь монет',28],['enter3','dragon',0,'двадцать восемь монет',28],
+  ['mid1','chrono',0,'двадцать звонких монет',20],['mid1','mech',0,'все двадцать',20],
+  ['mid3','mech',1,'двадцать восемь',28]
+ ]){
+  assert(script(key,hero).at(-1).outcomes[index].toLowerCase().includes(words))
+  assert.equal(perkLabel(s,key,index),'+'+gold+' монет'+(key==='enter2'?' · +6 к макс. ХП':''))
+ }
+ assert(script('mid1','keeper').at(-1).lines.some(l=>l.text.includes('двадцать монет')))
 })

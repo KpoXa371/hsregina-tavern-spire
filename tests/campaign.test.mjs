@@ -174,14 +174,24 @@ test('Восемь сюжетных бонусов выдаются после �
   assert(chooseStory(tale,run,index))
   assert.equal(tale.current.prize,label)
   assert.equal(tale.choices[key+'-keeper'],index)
-  if(part===1&&index===0)assert.equal(run.gold,prior.gold+8)
-  if(part===1&&index===1)assert.equal(run.maxHp,prior.maxHp+2)
-  if(part===2&&index===0)assert.equal(run.gold,prior.gold+18)
+  if(part===1&&index===0)assert.equal(run.gold,prior.gold+20)
+  if(part===1&&index===1)assert.equal(run.maxHp,prior.maxHp+4)
+  if(part===2&&index===0){
+   assert.equal(label,'+30 монет · +6 к макс. ХП')
+   assert.equal(run.gold,prior.gold+30)
+   assert.equal(run.stats.goldEarned,prior.stats.goldEarned+30)
+   assert.equal(run.maxHp,prior.maxHp+6)
+   assert.equal(run.hp,prior.hp+6)
+   assert.deepEqual(run.deck,prior.deck)
+  }
   if(part===2&&index===1){
+   assert.equal(run.gold,prior.gold)
+   assert.equal(run.hp,prior.hp)
+   assert.equal(run.maxHp,prior.maxHp)
    assert.deepEqual(run.deck.at(-1),{id:'sprint',gold:false})
    assert(tale.cards.includes('sprint'))
   }
-  if(part===3&&index===0)assert.equal(run.gold,prior.gold+20)
+  if(part===3&&index===0)assert.equal(run.gold,prior.gold+28)
   if(part===3&&index===1)assert.equal(run.potions.at(-1),'recovery')
   if(part===4&&index===0)assert.equal(run.maxHp,prior.maxHp+4)
   if(part===4&&index===1)assert.equal(run.potions.at(-1),'mana')
@@ -200,7 +210,7 @@ test('Восемь сюжетных бонусов выдаются после �
  assert.match(perkLabel(run,key,1),/пояс полон/)
  const hp=run.hp
  chooseStory(tale,run,1)
- assert.equal(run.hp,hp+2)
+ assert.equal(run.hp,hp+4)
  assert.deepEqual(run.potions,['mana','divine','purity'])
 })
 test('Автопропуск помнит выбор, диалог босса и героя без повторного получения награды',()=>{
@@ -308,7 +318,7 @@ test('Стая · подарок в Цитадели не переполняет
  assert.match(perkLabel(run,key,1),/пояс полон/)
  const hp=run.hp
  assert(chooseStory(tale,run,1))
- assert.equal(run.hp,hp+2)
+ assert.equal(run.hp,hp+4)
  assert.deepEqual(run.potions,['mana','divine'])
 })
 

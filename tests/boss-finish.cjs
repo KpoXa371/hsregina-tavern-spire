@@ -39,11 +39,13 @@ module.exports=async function checkBossFinish(open,snap){
     localStorage['spire.effects']='80'
     localStorage['spire.muted']='0'
    },s)
+   // Отсчёт должен быть общим у первого тапа и финального удара. Иначе при
+   // медленной загрузке смена часов после выбора карты откатывает performance.now().
+   await p.clock.install({time:new Date()})
    await p.reload()
    await p.waitForSelector('.battle')
    await p.waitForFunction(()=>!document.querySelector('#game').inert&&!document.querySelector('.dealt-back,.coach'))
    await tap('select:0')
-   await p.clock.install({time:new Date()})
    await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()+1500)))
    await tap('target:0')
    await p.clock.runFor(222)

@@ -6,7 +6,6 @@
 .tabs:has(>button:nth-child(7)) button{flex:1 0 22%;white-space:nowrap;font-size:clamp(10.5px,3cqw,12px);min-height:36px}
 .level-heroes div{min-width:0}
 .level-heroes b{font-size:clamp(10px,2.9cqw,12px)}
-.with-pack .player{flex-basis:clamp(74px,11.8dvh,118px)}
 .with-pack #fighter>svg{height:103%}
 .with-pack .actionbar>div{max-height:clamp(50px,8.5dvh,92px);overflow-y:auto;scrollbar-width:thin}
 .spirit-row{
@@ -42,7 +41,6 @@
 @keyframes spirit-float{to{transform:translateY(-3%) rotate(2deg)}}
 @media(max-height:740px){
  .with-pack .foe .statuses:empty{display:none}
- .with-pack .player{flex-basis:68px}
  .with-pack .self .lifebar{margin-block:4px}
  .with-pack .actionbar>div{max-height:43px}
  .with-pack .actionbar small{font-size:11.5px}

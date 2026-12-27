@@ -1,0 +1,91 @@
+/* Рубашки с вышивкой во всю колоду. Иконки видны даже в стопке добора. */
+.cardback.design:is([data-back="armada"],[data-back="drake"],[data-back="hotStreak"]){
+ background:radial-gradient(ellipse at 50% 40%,var(--felt),var(--cloth) 80%);
+ box-shadow:inset 0 0 5px var(--felt),0 0 0 1px var(--cloth),1px 2px 0 var(--thread),0 2px 9px var(--felt);
+}
+.cardback.design:is([data-back="armada"],[data-back="drake"],[data-back="hotStreak"])::before,
+.cardback.design:is([data-back="armada"],[data-back="drake"],[data-back="hotStreak"])::after{display:none}
+.cardback.design:is([data-back="armada"],[data-back="drake"],[data-back="hotStreak"]) .ico{
+ width:100%;height:100%;display:grid;color:var(--thread);position:absolute;inset:0;
+}
+.cardback.design:is([data-back="armada"],[data-back="drake"],[data-back="hotStreak"]) .ico svg{width:100%;height:100%}
+
+.journal-open,.journal-row,.journal-outcome{
+ display:flex;align-items:center;text-align:left;width:100%;border:1px solid #a87cef55;
+ background:linear-gradient(112deg,#30204ddd,#1b142c);border-radius:14px;gap:8px;
+}
+.journal-open{color:#ffe0a2;padding:10px 12px;min-height:44px;font:15px var(--head);border-color:#e7ad515e}
+.journal-open .ico:last-child{margin-left:auto;width:17px}
+.journal-row{padding:9px 10px 9px 4px;box-shadow:inset 0 1px #fff1;min-height:82px}
+.journal-row>svg{width:53px;height:68px;flex:none}
+.journal-row>.ico{width:15px;color:#c5a4ec}
+.journal-row b{display:block;color:#f9f2ff;margin:3px 0 5px;line-height:1.15;font-size:14px}
+.journal-row small{font-size:11.5px;color:#cdc1e4}
+.journal-row.won{border-color:#ffc66170;background:linear-gradient(110deg,#5a3636c9,#221634 83%)}
+.journal-score{text-align:right;font:16px var(--head);color:#ffdc75}
+.journal-meta{display:flex;align-items:center;gap:3px;color:#c699ff;font-size:12px;line-height:1.25;flex-wrap:wrap}
+.journal-meta .ico,.journal-flame .ico{width:15px;height:15px}
+.journal-flame{display:flex;align-items:center;justify-content:flex-end;gap:3px;margin-top:3px;font-size:12px;color:#ffad6e}
+.journal-outcome{padding:9px 12px;font-size:14px;color:#ffb4a9;line-height:1.3}
+.journal-outcome.won,.won .journal-meta{color:#ffda8b}
+.journal-outcome small{color:#ffe8b7;margin-top:3px}
+.empty-journal{text-align:center;padding:24px 12px}
+.empty-journal .ico{color:#ffd47d;width:46px;height:46px;margin-bottom:12px}
+.record-title{color:#f5c984;font:500 12px/1.35 Inter,sans-serif;overflow-wrap:anywhere;margin:2px 0}
+.record-summary .record-title{margin:2px 0 5px}
+.profile-name{padding:10px 12px;text-align:left;gap:4px;color:#dfbaff;font-size:13px}
+.profile-name .ico{width:15px}
+.profile-name b,.journal-name{display:block;color:#ffdc89;font-size:16px;overflow-wrap:anywhere}
+.profile-name b{margin-top:3px}
+
+/* Книга гостей остаётся внутри видимой области и при открытой клавиатуре. */
+#overlay.book-open{
+ top:var(--book-top,0px);height:var(--book-height,100%);bottom:auto;align-items:center;
+ padding:max(8px,env(safe-area-inset-top),var(--inset-top,0px)) 12px max(8px,env(safe-area-inset-bottom),var(--inset-bottom,0px));
+ background:radial-gradient(ellipse at 50% 30%,#69407773,#1b0f2ccd 64%,#0e0716ed)
+}
+.sheet.guestbook{
+ border:1px solid #e8b17fa3;box-shadow:inset 0 0 0 3px #241535,inset 0 0 0 4px #f4b35e2e,0 12px 42px #0e0716a8;
+ background:linear-gradient(164deg,#482752,#231730 46%,#171125);
+ max-height:100%;min-height:0;padding:0 15px 8px;border-radius:22px;outline:none
+}
+.guestbook header{min-height:59px;padding:12px 0 8px;justify-content:center;gap:5px}
+.guestbook header h2{color:#ffe29e;text-align:center;max-width:none;font-size:clamp(18px,5.35cqw,22px)}
+.guestbook header .round{margin-left:auto}
+.guestbook header h2:only-child::before,.guestbook header h2:only-child::after{content:'✦';color:#ffcb62;font-size:13px;margin:0 6px}
+.book-welcome{
+ display:flex;gap:5px;align-items:center;border:1px solid #e9c18847;border-radius:14px;overflow:hidden;
+ background:radial-gradient(ellipse at 20% 85%,#d16d4485,transparent 58%),linear-gradient(120deg,#6a3869,#261733);
+ padding-right:11px
+}
+.book-welcome .mascot{flex:0 0 40%;height:clamp(138px,41cqw,173px)}
+.book-welcome>div{padding-block:8px}
+.book-welcome b{font:14px var(--head);color:#ffd47c}
+.guestbook .book-welcome p{margin:5px 0 0;font-size:clamp(13px,3.8cqw,15px);line-height:1.4;color:#fff4e3}
+.book-form{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+.book-label{display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:800}
+.book-dice{min-height:40px;padding:0 10px;color:#efd9ff;font-size:13px;border-radius:12px;border:1px solid #bd87fb60;background:#50306b63}
+#hero-name{
+ width:100%;min-height:48px;border-radius:12px;border:1px solid #916bae;background:#100b1b;
+ color:#fff9de;caret-color:#ffe289;font:600 16px Inter,sans-serif;padding:0 11px;user-select:text;-webkit-user-select:text
+}
+#hero-name::placeholder{font-weight:500;color:#b1a1bd}
+#hero-name:focus{border-color:#ffdc85;outline:none;box-shadow:0 0 0 2px #ffd8862b}
+#hero-name[aria-invalid=true]{border-color:#ff9999}
+#name-error{color:#ffacaa;font-weight:700}
+#name-error:empty{display:none}
+.book-form .goldBtn{margin:6px 0}
+.book-privacy{display:flex;align-items:center;gap:7px;color:#d4a3ff}
+.book-privacy .ico{width:17px}
+.book-privacy small{font-size:12px;line-height:1.35}
+.book-compact .guestbook header{min-height:42px;padding:5px 0}
+.book-compact .guestbook header h2{font-size:17px}
+.book-compact .book-welcome,.book-compact .book-privacy{display:none}
+.book-compact .book-form{gap:4px}
+.book-compact .book-form .goldBtn,.book-compact #hero-name{min-height:43px}
+.book-compact .book-form .goldBtn{margin-bottom:3px}
+@media (max-width:360px){
+ .journal-row{gap:5px;padding-right:7px}.journal-row>svg{width:43px;height:54px}
+ .journal-row b{font-size:13px}.journal-row small{font-size:11px}
+ .journal-row>.ico{width:13px}
+}

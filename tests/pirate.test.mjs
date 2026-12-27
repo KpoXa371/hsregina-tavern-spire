@@ -23,6 +23,7 @@ const use=(s,id,gold=false,target=0)=>{
 const drink=(s,id)=>{s.potions=[id];return act(s,{type:'potion',index:0})}
 const has=(fx,id)=>fx.some(f=>f.type==='relic'&&f.id===id)
 const cards=Object.values(CARDS).filter(c=>c.hero==='pirate')
+const amount=(id,op,gold=false)=>CARDS[id].ops.find(([key])=>key===op)[gold?2:1]
 test('Капитан. Пять веток, Контрабанда, стартовая пара и девять реликвий с аксессуарами',()=>{
  const s=battle(),h=HEROES.pirate
  assert.equal(h.name,'Капитан Золотого Флота')
@@ -94,7 +95,9 @@ test('Залп. Динамическая цена платится один ра
  b.hand=[{id:'grapeshot',uid:b.nextUid++}]
  b.status.echo=1
  const info=cardInfo(b.hand[0],s)
- assert.match(info.desc,/13 → 9/)
+ const base=amount('grapeshot','scatterShot')
+ const first=base+3*2,echo=base+2 // Вторая очередь тратит оставшийся Дублон.
+ assert.ok(info.desc.includes(first+' → '+echo))
  assert.match(info.desc,/Залп наносит всем 7 урона/)
  const fx=act(s,{type:'play',index:0})
  assert.equal(b.doubloons,1)
@@ -102,13 +105,14 @@ test('Залп. Динамическая цена платится один ра
  assert.equal(b.salvos,1)
  assert.equal(b.kegs,1)
  assert.equal(b.block,3)
- assert.deepEqual(b.enemies.map(t=>t.hp),[971,971])
+ const remaining=1000-first-echo-7
+ assert.deepEqual(b.enemies.map(t=>t.hp),[remaining,remaining])
  assert(has(fx,'tideCompass')&&has(fx,'brassFuse'))
  assert.equal(fx.filter(f=>f.type==='salvo').length,1)
  use(s,'ironclad')
- assert.equal(b.block,3+7+3)
+ assert.equal(b.block,3+amount('ironclad','paidArmor')+3)
  assert.equal(b.spentDoubloons,5)
- assert.equal(b.doubloons,0)
+ assert.equal(b.doubloons,amount('ironclad','doubloons'))
 })
 test('Контрабанда. Возврат денег и энергии один раз за ход, полная рука защищает от лишних трат',()=>{
  const s=battle('silverScale','tinSpyglass'),b=s.battle
@@ -142,24 +146,30 @@ test('Пушки и Приказ. Платные залпы дополняютс
  use(s,'admiralOrder')
  use(s,'guncrew')
  const hp=b.enemies[0].hp
+ const paid=Math.min(amount('powderCharge','fireGuns',true),Math.floor((4+amount('guncrew','doubloons'))/2))
+ const spent=2*paid,total=paid+Math.floor(spent/4)
+ assert.ok(total>paid)
  use(s,'powderCharge',true)
- assert.equal(b.salvos,3)
- assert.equal(b.block,15)
- assert.equal(b.kegs,3)
- assert.equal(b.enemies[0].hp,hp-9-3*(7+5+4))
- assert.match(cardInfo('deckArmor',s).desc,/17 Блока/)
- assert.match(cardInfo('mortarVolley',s).desc,/16 урона/)
- assert.match(cardInfo('seaStorm',s).desc,/32 урона/)
+ assert.equal(b.salvos,total)
+ // Четвёртый залп дополнительно поднимает 2 Блока.
+ const protection=amount('guncrew','block')+3+2+total*amount('admiralOrder','bulwark')
+ assert.equal(b.block,protection)
+ assert.equal(b.kegs,total)
+ assert.equal(b.enemies[0].hp,hp-amount('powderCharge','all',true)-total*(7+8+amount('guncrew','salvo')))
+ assert.ok(cardInfo('deckArmor',s).desc.includes((amount('deckArmor','flagGuard')+total*3)+' Блока'))
+ assert.ok(cardInfo('mortarVolley',s).desc.includes((amount('mortarVolley','spentShot')+spent)+' урона'))
+ assert.ok(cardInfo('seaStorm',s).desc.includes((amount('seaStorm','salvoWave')+total*5)+' урона'))
  const firing=use(s,'fireTrail')
  assert.equal(b.kegs,0)
  assert(has(firing,'anchorChain'))
- assert.equal(b.block,24)
+ assert.equal(b.block,protection+2*total)
  const after=b.enemies[0].hp
  const crew=act(s,{type:'end'}).filter(f=>f.type==='detonate')
- // Сработали только три новые бочки экипажа, уже потраченный запас не взорвался повторно.
- assert.deepEqual(crew.map(f=>f.value),[15])
- assert.equal(b.enemies[0].hp,after-15)
- assert.equal(b.spentDoubloons,4)
+ // Взорвались только новые бочки экипажа. Потраченный запас не взрывается повторно.
+ const damage=5*(s.act+1)
+ assert.deepEqual(crew.map(f=>f.value),[damage])
+ assert.equal(b.enemies[0].hp,after-damage)
+ assert.equal(b.spentDoubloons,spent)
 })
 test('Абордаж. Кражи блока и Силы предшествуют попаданию, вымпел срабатывает на карту, а не на удар',()=>{
  const s=battle('pirateHook','redSash'),b=s.battle,t=b.enemies[0]
@@ -170,21 +180,26 @@ test('Абордаж. Кражи блока и Силы предшествуют
  assert.equal(b.doubloons,4)
  assert.equal(b.block,6)
  assert.equal(t.block,0)
- assert.equal(t.hp,992)
- assert.match(cardInfo({id:'deckDuel',gold:true},s,t).desc,/18 урона/)
+ const afterHook=1000-amount('hookSwipe','hit')
+ assert.equal(t.hp,afterHook)
+ const duel=amount('deckDuel','hit',true)+2
+ assert.ok(cardInfo({id:'deckDuel',gold:true},s,t).desc.includes(duel+' урона'))
  const two=use(s,'deckDuel',true)
  assert(has(two,'pirateHook'))
- assert.equal(t.hp,974)
+ assert.equal(t.hp,afterHook-duel)
  assert.equal(t.status.str,1)
  assert.equal(b.status.str,3)
  assert.equal(b.block,11)
  use(s,'cutlassDance')
- assert.equal(t.hp,953)
+ const dance=3*(amount('cutlassDance','flurry')+3)
+ assert.equal(t.hp,afterHook-duel-dance)
+ assert.equal(b.block,11+amount('cutlassDance','block'))
  assert.equal(b.status.str,3)
  use(s,'captainsMark')
- assert.match(cardInfo('plankWalk',s,t).desc,/34 урона/)
+ const plank=Math.floor((amount('plankWalk','plank')*2+3)*1.5)
+ assert.ok(cardInfo('plankWalk',s,t).desc.includes(plank+' урона'))
  use(s,'plankWalk')
- assert.equal(t.hp,919)
+ assert.equal(t.hp,afterHook-duel-dance-plank)
  assert.equal(b.status.str,4)
 })
 test('Флагман. Бочки с активного приказа пугают врага до хода. Следующие загружаются к новому ходу',()=>{
@@ -220,7 +235,7 @@ test('Классовые зелья. Бесплатные покупки и до
  s.potions=['blackPowder']
  assert.equal(forecast(s,-1,0)[0].damage,50)
  drink(s,'blackPowder')
- assert.equal(b.enemies[0].hp,925)
+ assert.equal(b.enemies[0].hp,1000-amount('roundShot','paidShot')-3*3-7-50)
 })
 test('Трофеи не подменяют золото. В зачёт идут добытые, а не оставшиеся Дублоны, максимум 12 за бой',()=>{
  const win=n=>{
@@ -253,11 +268,12 @@ test('Веер Капитана. 39 пар коротких текстов, пе
  b.status.str=4
  b.enemies[0].status.vuln=1
  const shot=cardInfo('roundShot',s,b.enemies[0])
- assert(shot.briefParts.some(p=>p.text==='33'&&p.change===1))
+ const damage=Math.floor((amount('roundShot','paidShot')+3*3+4)*1.5)
+ assert(shot.briefParts.some(p=>p.text===String(damage)&&p.change===1))
  assert.match(description('roundShot'),/3 Дублона.*Залп/)
  assert.match(description('pirateStrike'),/2 Дублона/)
  b.status.dex=2
- assert.match(description('ironclad'),/18 Блока/)
+ assert.ok(description('ironclad').includes((amount('ironclad','paidArmor')+3*3+2)+' Блока'))
  delete b.status.str
  delete b.enemies[0].status.vuln
  b.status.weak=1
@@ -265,25 +281,28 @@ test('Веер Капитана. 39 пар коротких текстов, пе
 })
 
 test('Команда тратит два Дублона только после атаки и при достаточном запасе',()=>{
- for(const [card,start,spent,damage] of [['pirateStrike',2,2,15],['pirateStrike',0,0,0],['pirateGuard',3,0,0]]){
+ for(const chapter of [1,2,3,4])for(const [card,start,spent] of [['pirateStrike',2,2],['pirateStrike',0,0],['pirateGuard',3,0]]){
   const s=battle(),b=s.battle
+  s.act=chapter
   b.doubloons=start
   use(s,card)
   const before=b.doubloons
   const fx=act(s,{type:'end'})
   assert.equal(b.doubloons,before-spent)
   assert.equal(b.spentDoubloons,spent)
-  assert.equal(fx.find(f=>f.type==='detonate')?.value??0,damage)
+  assert.equal(fx.find(f=>f.type==='detonate')?.value??0,spent?5*(chapter+1):0)
+  assert.equal(fx.find(f=>f.type==='kegs')?.value??0,spent?chapter+1:0)
+  assert.deepEqual(fx.filter(f=>f.type==='block'&&f.target==='hero'&&f.value>0).map(f=>f.value),spent?[3,4*chapter]:[])
   assert.equal(has(fx,'tideCompass'),!!spent)
  }
 })
 
 test('Платные эффекты сами считают трату. Тексты показывают реальную покупку и нехватку Дублонов',()=>{
  const s=battle(),b=s.battle
- for(const [id,value] of [['roundShot','15 урона'],['ironclad','13 Блока'],['grapeshot','11 урона']]){
+ for(const [id,op,bonus,kind] of [['roundShot','paidShot',3,'урона'],['ironclad','paidArmor',3,'Блока'],['grapeshot','scatterShot',2,'урона']]){
   assert.match(cardInfo(id).desc,/Тратит до 3 Дублонов/)
   const before=structuredClone(s),detail=cardInfo(id,s)
-  assert.ok(detail.desc.includes(value),detail.desc)
+  assert.ok(detail.desc.includes((amount(id,op)+2*bonus)+' '+kind),detail.desc)
   assert.match(detail.desc,/Тратит 2 Дублона/)
   assert.doesNotMatch(detail.desc,/Потратьте|Потратить/)
   assert.deepEqual(s,before)

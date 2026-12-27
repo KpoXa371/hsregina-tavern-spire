@@ -179,10 +179,11 @@ async function remove(db, keys) {
 
 // Удаляем лишь наши старые поколения и осиротевшие части. Не трогаем чужие
 // ключи бота и ещё загружаемые части другой сессии, для которых нет манифеста.
-async function collect(db, { keys, commits }) {
-  const old = commits.slice(KEEP)
+async function collect(db, { keys, commits }, resetIds = null) {
+  // При смене эпохи чистим только поколения, прочитанные до публикации.
+  const old = commits.filter((c,i) => i >= KEEP || resetIds?.has(c.id))
   const obsolete = new Set(old.map(c => c.id))
-  const live = new Set(commits.slice(0, KEEP).map(c => c.id))
+  const live = new Set(commits.slice(0, KEEP).map(c => c.id).filter(id => !obsolete.has(id)))
   const cutoff = Date.now() - STAGING_TTL
   const parts = keys.filter(key => {
     const match = PART.exec(key)
@@ -206,7 +207,7 @@ function checkFresh(head, snapshot) {
   if (head && order(head, snapshot) < 0) throw failure('CLOUD_STALE')
 }
 
-async function publish(db, snapshot, raw) {
+async function publish(db, snapshot, raw, resetCloud) {
   const first = await inventory(db)
   snapshot.hash = await digest(raw)
   const head = first.commits[0]
@@ -241,13 +242,13 @@ async function publish(db, snapshot, raw) {
   const final = await inventory(db)
   checkFresh(final.commits[0], snapshot)
   if (!final.commits.some(c => c.id === id)) throw failure('CLOUD_IO')
-  await collect(db, final).catch(() => {})
+  await collect(db, final, resetCloud ? new Set(first.commits.map(c => c.id)) : null).catch(() => {})
   return true
 }
 
 let queue = Promise.resolve()
 
-export async function writeCloud(account) {
+export async function writeCloud(account, {resetCloud = false} = {}) {
   const db = storage()
   if (!db) return false
   if (!valid(account)) throw failure('CLOUD_DATA')
@@ -257,7 +258,7 @@ export async function writeCloud(account) {
   try { raw = new TextEncoder().encode(JSON.stringify(account)) }
   catch { throw failure('CLOUD_DATA') }
   if (raw.length > MAX_RAW) throw failure('CLOUD_LIMIT')
-  const task = queue.then(() => publish(db, snapshot, raw))
+  const task = queue.then(() => publish(db, snapshot, raw, resetCloud))
   queue = task.catch(() => {})
   return task
 }

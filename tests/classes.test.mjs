@@ -84,14 +84,14 @@ test('Масло усиливает орбиту. Динамо проводит 
 test('Отвар на пустом поле создаёт Волка. Последний гон оставляет защитника даже после жертвы',()=>{
  const s=fight('pack'),b=s.battle
  b.pack=[]
- drink(s);assert.equal(b.rattles,1);assert.equal(b.pack[0].hp,13)
+ drink(s);assert.equal(b.rattles,1);assert.equal(b.pack[0].hp,11)
  drink(s,'emberFeather')
- assert.equal(b.pack[0].hp,18);assert(b.pack[1].reborn)
+ assert.equal(b.pack[0].hp,16);assert(b.pack[1].reborn)
  b.hand.unshift({id:'lastChorus',uid:b.nextUid++})
  const pred=forecast(s,0),hp=b.enemies[0].hp
  act(s,{type:'play',index:0,target:0})
  assert.equal(b.rattles,3);assert.equal(hp-b.enemies[0].hp,pred[0].damage)
- assert.equal(b.pack.at(-1).kind,'wolf');assert.equal(b.pack.at(-1).hp,11)
+ assert.equal(b.pack.at(-1).kind,'wolf');assert.equal(b.pack.at(-1).hp,9)
  assert.equal(b.rebirths,1)
 })
 test('Четыре флакона Владыки переключают Облик, ускоряют Выдержку и подрывают Ожог в нужном порядке',()=>{

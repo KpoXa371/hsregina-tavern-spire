@@ -130,7 +130,7 @@ test('Полярная звезда. Магнетизм усиливает ор�
   const s=game('twinPoles',gold),b=s.battle
   b.drones.push({type:'shield',power:5})
   b.status.shield=1
-  const amount=gold?3:2,hit=(gold?16:10)+12
+  const amount=gold?3:2,hit=(gold?13:8)+12
   preview(s,hit)
   assert.deepEqual(damage(play(s)),[hit])
   assert.deepEqual(b.drones.map(d=>d.power),[3+amount,5+amount])
@@ -143,7 +143,7 @@ test('Грозовой накопитель. Новые энергодроны �
   const s=game('arcBank',gold),b=s.battle
   b.status.nextEnergy=2;b.status.dex=1
   b.drones.push({type:'energy',power:3})
-  const armor=(gold?12:8)+4*(2+3)+1
+  const armor=(gold?17:12)+4*(2+3)+1
   preview(s,armor)
   play(s)
   assert.equal(b.block,armor)
@@ -156,7 +156,7 @@ test('Железное солнце. Следующий удар Эха испо
  for(const gold of variants){
   const s=game('ironSun',gold),b=s.battle
   b.status.overheat=3;b.status.echo=1
-  const hit=(gold?19:13)+15
+  const hit=(gold?27:19)+15
   const info=preview(s,hit)
   assert.deepEqual(improved(info.parts),[hit,hit+10])
   assert.deepEqual(damage(play(s)),[hit,hit+10])

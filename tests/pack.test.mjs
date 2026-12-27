@@ -11,7 +11,7 @@ const enter=(relics=[])=>{
  act(s,{type:'node',id:available(s)[0].id})
  const b=s.battle
  b.enemies=[{id:'goblin',hp:10000,maxHp:10000,status:{},scale:1,step:0,phase:1,block:0}]
- b.hand=[];b.energy=40
+ b.hand=[];b.energy=12
  return s
 }
 const equip=(s,id,gold=false)=>s.battle.hand.unshift({id,gold,uid:s.battle.nextUid++})
@@ -87,7 +87,7 @@ test('Подрыв Феникса и второй удар. Воскрешени
  assert.equal(bird.hp,1)
  assert(!bird.reborn)
  assert(fx.some(e=>e.type==='rebirth'))
- assert.equal(b.energy,41)
+ assert.equal(b.energy,13)
  assert.equal(b.hand.length,2)
  for(const e of b.enemies)assert.equal(e.hp,10000-spirits.phoenix.power)
  play(s,'feastSpirit',1)
@@ -98,7 +98,7 @@ test('Подрыв Феникса и второй удар. Воскрешени
  assert.equal(gold.hp,spirits.phoenix.hp*2)
  assert.equal(spiritPower(b,gold),spirits.phoenix.power*2+b.status.packPower)
 })
-test('Прыжки на соседей по цепочке, ограничение кратности, выносливость и атака будущих духов',()=>{
+test('Прыжки передаются однократно, а Эхо повторяет родной Хрип. Рост будущих духов',()=>{
  const s=enter(),b=s.battle
  play(s,'packLeader')
  play(s,'echoAltar')
@@ -108,20 +108,24 @@ test('Прыжки на соседей по цепочке, ограничени
  const hp=bear.hp
  const fx=play(s,'falseDeath',1)
  assert.equal(fx.find(e=>e.type==='jump').to,bear.sid)
- assert.equal(bear.hp,hp+4)
+ assert.equal(bear.hp,hp+2*spirits.frog.power)
  assert.equal(leaps(bear),2)
  play(s,'falseDeath',2)
- assert.equal(leaps(frog),5)
+ assert.equal(leaps(frog),3)
+ assert.equal(leaps(bear),0)
  assert.equal(b.status.thorns,4)
- assert.equal(b.rattles,8)
- assert.equal(b.growth,8)
+ assert.equal(b.rattles,6)
+ assert.equal(b.growth,6)
  assert.equal(wolf.bonus,0)
  play(s,'ghostWolf')
- assert.equal(b.pack[3].hp,spirits.wolf.hp+8)
- assert.equal(huntPower(b,b.pack[3])-huntPower(b,wolf),8)
- for(let i=0;i<8;i++)play(s,'deathChoir')
- assert(b.pack.every(d=>leaps(d)<=8))
- assert.equal(leaps(bear),8)
+ assert.equal(b.pack[3].hp,spirits.wolf.hp+6)
+ assert.equal(huntPower(b,b.pack[3])-huntPower(b,wolf),6)
+ for(let i=1;i<=8;i++){
+   b.energy=3
+   play(s,'deathChoir')
+   assert.equal(b.pack.reduce((total,d)=>total+leaps(d),0),3+2*i)
+ }
+ assert.equal(leaps(bear),18)
  assert.deepEqual(s,roundTrip(s))
 })
 test('Настойка действует при перехвате и истекает до нового хода. Эхо не сбрасывается',()=>{
@@ -135,7 +139,7 @@ test('Настойка действует при перехвате и исте�
  assert(b.pack.slice(-2).every(d=>d.reborn))
  assert.equal(echoFactor(b),4)
  assert(fx.some(e=>e.type==='rattle'&&e.value===4))
- b.enemies[0].scale=6
+ b.enemies[0].scale=12
  assert(intent(s,0).damage>=b.pack[0].hp)
  const next=end(s)
  assert(next.some(f=>f.type==='rattle'&&f.value===4))
@@ -149,7 +153,7 @@ test('Выбор цели до оплаты, пустая Стая, повтор
  assert.deepEqual(s,save)
  b.status.duplicate=1
  act(s,{type:'play',index:0,spirit:0})
- assert.equal(b.energy,42)
+ assert.equal(b.energy,14)
  assert.equal(b.rattles,1)
  equip(s,'falseDeath')
  assert(!canPlay(s,0))
@@ -162,11 +166,17 @@ test('Когти, прыгающая атака и засада показыва
  play(s,'falseDeath',1)
  Object.assign(b.status,{str:4,weak:2})
  e.status.vuln=2
- for(const [id,buff] of [['rakingClaw',2*b.rattles],['leapFang',3*b.pack.reduce((n,d)=>n+leaps(d),0)],['nightHunt',b.status.packPower+2*b.pack.length]]){
+ for(const id of ['rakingClaw','leapFang','nightHunt']){
+  const buff=id==='rakingClaw'?2*b.rattles:id==='leapFang'?3*b.pack.reduce((n,d)=>n+leaps(d),0):b.status.packPower+2*b.pack.length
   const n=CARDS[id].ops[0][1]
   const expected=Math.floor((n+buff+4)*.75*1.5)
-  assert.equal(cardInfo(id,s,0).desc,expected+' урона.')
+  const desc=cardInfo(id,s,0).desc
+  assert(desc.startsWith(expected+' урона.'),desc)
   assert.equal(play(s,id).find(f=>f.type==='damage').value,expected)
+  if(id==='leapFang'){
+   assert.match(desc,/Призывает Прыгучего Духа/)
+   assert.equal(b.pack[2].kind,'frog')
+  }
  }
 })
 test('Добивание Хрипом учитывает выбранного духа, щит и блок при двух живых целях',()=>{
@@ -197,19 +207,21 @@ test('Звериный Триплет · слияние сохраняет ХП 
  const s=enter(),b=s.battle
  play(s,'leapSpirit')
  play(s,'echoAltar')
+ const mergedHp=b.pack[0].hp+b.pack[1].hp
  play(s,'twinSpirit')
  assert.equal(b.pack.length,1)
  const d=b.pack[0]
  assert(d.gold&&d.fused&&d.reborn)
- assert.equal(d.hp,12);assert.equal(leaps(d),1)
+ assert.equal(d.hp,mergedHp);assert.equal(leaps(d),1)
  assert.equal(b.rattles,0)
  const fx=play(s,'funeralPyre')
  assert.equal(fx.find(e=>e.type==='rattle').value,5)
- assert.equal(b.rattles,10)
+ assert.equal(b.rattles,6)
+ assert.equal(leaps(d),1) // Без соседа прыжок остаётся у духа.
  assert.equal(d.hp,1);assert(!d.reborn)
  assert.equal(b.rebirths,1)
  assert.equal(b.pack[0],d)
- assert.match(cardInfo('sunriseFang',s).desc,/18 урона/)
+ assert(cardInfo('sunriseFang',s).desc.includes((CARDS.sunriseFang.ops[0][1]+7+3)+' урона'))
 })
 test('Усиленное Перерождение, мгновенный Натиск и выбор духа после восстановления сохранения',()=>{
  const s=enter()
@@ -218,8 +230,9 @@ test('Усиленное Перерождение, мгновенный Нати
  const copy=roundTrip(s)
  const b=copy.battle
  play(copy,'funeralPyre',1)
- assert.equal(b.pack[1].hp,8)
- assert.equal(b.pack[1].bonus,7)
+ const boost=CARDS.secondSpring.ops[0][2]
+ assert.equal(b.pack[1].hp,1+boost)
+ assert.equal(b.pack[1].bonus,boost)
  assert.equal(b.pack[0].kind,'wolf')
  play(copy,'moonPact')
  assert.equal(b.pack.length,3)
@@ -231,17 +244,36 @@ test('Усиленное Перерождение, мгновенный Нати
  assert.equal(hp-b.enemies[0].hp,total)
  assert.equal(b.turn,1)
 })
-test('Хор фонарей · прыжки размножаются, бонусы выдаются максимум дважды за ход',()=>{
+test('Через ручей · обычная и золотая версии прибавляют по 4 и 6 прыжков обоим духам',()=>{
+ for(const gold of [false,true]){
+  const s=enter(),b=s.battle,n=gold?6:4
+  play(s,'longLeap',0,gold)
+  assert.equal(leaps(b.pack[0]),n)
+  play(s,'leapSpirit')
+  const hp=b.pack[0].hp
+  for(let i=1;i<=3;i++){
+   play(s,'longLeap',1,gold)
+   assert.deepEqual(b.pack.map(leaps),[(1+i)*n,1+i*n])
+   assert.equal(b.pack[0].hp,hp+2*i*n)
+  }
+  play(s,'falseDeath',0)
+  assert.deepEqual(b.pack.map(leaps),[0,1+7*n])
+ }
+})
+
+test('Хор фонарей · прыжки переходят между духами, бонусы выдаются максимум дважды за ход',()=>{
  const s=enter(),b=s.battle
  play(s,'soulChoir');play(s,'leapSpirit')
  play(s,'longLeap',1)
- assert.deepEqual(b.pack.map(leaps),[4,4])
+ assert.deepEqual(b.pack.map(leaps),[4,5])
  const before=b.energy,hand=b.hand.length
  play(s,'falseDeath',1,true)
- assert.equal(b.energy,before+1)
- assert.equal(b.hand.length,hand+2)
- assert.equal(leaps(b.pack[0]),8)
+ assert.equal(b.energy,before)
+ assert.equal(b.hand.length,hand+1)
+ assert.deepEqual(b.pack.map(leaps),[10,1])
  play(s,'falseDeath',0,true)
+ assert.deepEqual(b.pack.map(leaps),[0,11])
+ assert.equal(b.energy,before)
  assert.equal(b.hand.length,hand+2)
  assert.equal(b.choirPaid,2)
  end(s)
@@ -253,7 +285,8 @@ test('Логово сразу защищает даже без духов. Оп�
   const s=enter(),b=s.battle
   b.pack=[]
   b.status.dex=2
-  const info=cardInfo({id:'goldDen',gold},s),defense=gold?11:8,boost=gold?4:2
+  const info=cardInfo({id:'goldDen',gold},s)
+  const defense=CARDS.goldDen.ops[1][gold?2:1]+2,boost=gold?4:2
   const brief=info.briefParts.map(p=>p.text).join('')
   assert.match(brief,new RegExp('Блок '+defense))
   assert.ok(brief.endsWith('+'+boost))
@@ -268,7 +301,7 @@ test('Подсказки Стаи различают первое Перерож
  const s=enter(),b=s.battle
  assert.match(cardInfo('ashNest').desc,/первому духу без этой метки/)
  assert.match(cardInfo({id:'ashNest',gold:true}).desc,/первым двум духам без этой метки/)
- assert.match(cardInfo('spiritRecall',s).desc,/Волка с 9 ХП/)
+ assert(cardInfo('spiritRecall',s).desc.includes('Волка с '+spirits.wolf.hp+' ХП'))
  play(s,'leapSpirit')
  play(s,'falseDeath',1)
  assert.match(spiritInfo(b,b.pack[0]),/прыгающий Хрип и даёт ему 2 ХП/)
@@ -276,7 +309,7 @@ test('Подсказки Стаи различают первое Перерож
  assert.match(spiritInfo(b,b.pack[0]),/2 прыгающих Хрипа/)
  play(s,'feastSpirit',1)
  const before=structuredClone(s)
- assert.match(cardInfo('spiritRecall',s).desc,/Прыгучего Духа ★ с 6 ХП/)
+ assert(cardInfo('spiritRecall',s).desc.includes('Прыгучего Духа ★ с '+2*spirits.frog.hp+' ХП'))
  assert.equal(spiritInfo(b,b.pack[0]).includes('3 прыгающих Хрипа'),true)
  assert.deepEqual(s,before)
 })

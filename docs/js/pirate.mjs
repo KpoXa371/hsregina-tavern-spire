@@ -1,3 +1,4 @@
+import {gainEnergy} from './combat-limits.mjs'
 import {form} from './words.mjs'
 
 // Монеты Лавки живут в походе, Дублоны и заряженные орудия — только в бою.
@@ -93,6 +94,7 @@ export function pirateRules({fx,add,dec,block,draw,give,trigger,aoe,log,shuffle,
   b.salvos=(b.salvos||0)+1
   fx('salvo','hero',n)
   aoe(s,n,'salvo')
+  if(b.salvos>3)block(s,Math.min(8,2*(b.salvos-3)))
   if(b.status.bulwark)block(s,b.status.bulwark)
   if(trigger(s,'brassFuse'))barrels(b,1)
   log(s,'Бортовой залп · '+n+' урона всем')
@@ -119,7 +121,7 @@ export function pirateRules({fx,add,dec,block,draw,give,trigger,aoe,log,shuffle,
   b.kegs=0
   fx('detonate','hero',damage)
   aoe(s,damage)
-  if(trigger(s,'anchorChain'))block(s,3*n)
+  if(trigger(s,'anchorChain'))block(s,2*n)
   log(s,'Взрыв бочек · '+damage+' урона всем')
  }
  function supply(s,n,gold){
@@ -137,17 +139,17 @@ export function pirateRules({fx,add,dec,block,draw,give,trigger,aoe,log,shuffle,
    draw(s,1)
   }
   if(b.status.cashback){
-   b.energy++
+   gainEnergy(b)
    draw(s,b.status.cashback)
   }
  }
  function init(s){
   const b=s.battle
   Object.assign(b,{doubloons:0,earnedDoubloons:0,spentDoubloons:0,kegs:0,salvos:0})
-  if(s.act>1)add(b.status,'salvo',6*(s.act-1))
+  if(s.act>1)add(b.status,'salvo',8*(s.act-1))
   if(trigger(s,'tideCompass'))gain(b,2)
   if(trigger(s,'tinSpyglass'))supply(s,1,true)
-  if(trigger(s,'admiralHat'))add(b.status,'salvo',5)
+  if(trigger(s,'admiralHat'))add(b.status,'salvo',8)
  }
  function afterCard(s,type){
   const b=s.battle,p=b.status
@@ -163,7 +165,7 @@ export function pirateRules({fx,add,dec,block,draw,give,trigger,aoe,log,shuffle,
   switch(k){
    case 'doubloons':gain(b,n);break
    case 'smuggling':case 'goldMarket':purchase(s,k,n);break
-   case 'bribeCrew':if(spend(s,k,n))b.energy+=n;break
+   case 'bribeCrew':if(spend(s,k,n))gainEnergy(b,n);break
    case 'fireGuns':{
     const shots=spend(s,k,n)/2
     for(let i=0;i<shots;i++)salvo(s)
@@ -197,7 +199,7 @@ export function pirateRules({fx,add,dec,block,draw,give,trigger,aoe,log,shuffle,
   const b=s.battle
   if(id==='seaRum'){gain(b,4);block(s,8)}
   if(id==='blackPowder'){barrels(b,3);detonate(s,2)}
-  if(id==='liquidGold'){gain(b,4);b.energy++;purchase(s,'goldMarket',3)}
+  if(id==='liquidGold'){gain(b,4);gainEnergy(b);purchase(s,'goldMarket',3)}
  }
  return {init,apply,afterCard,spend,detonate,drink,barrels,gain}
 }
@@ -260,22 +262,22 @@ export function pirateBrief(c,b,steps,values,invoice,sash=false){
   case 'quartermaster':return line('За первую покупку в ход +1⚡ и ',n,form(n,' карта',' карты',' карт'))
   case 'luckyPurse':return line('За первую атаку хода +',coin(n))
   case 'smugglersCove':return line(count?'Контрабанда ★'+price:'Нужен Дублон на Контрабанду ★')
-  case 'roundShot':return line(live(),' урона',price,gunsText)
-  case 'chainShot':return line('Снимает до ',n,' Блока. ',live(1),' урона')
+  case 'roundShot':return line(live(),' урона',price,gunsText,'. +',m,' карта')
+  case 'chainShot':return line('−',n,' Блока. Удар ',live(1),'. Слабость ',steps[2][1])
   case 'grapeshot':return line('Всем ',live(),' урона',price,gunsText)
   case 'powderCharge':return line('Всем ',live(),' урона. ',guns?shots(guns)+price:'Без залпов')
-  case 'guncrew':return line('Залпы сильнее на ',n,'. +',coin(m))
-  case 'mortarVolley':return line('Всем ',live(),' урона с учётом трат')
-  case 'ironclad':return line(live(),' Блока',price,gunsText)
+  case 'guncrew':return line('Залп +',n,'. +',coin(m),'. +',live(2),' Блока')
+  case 'mortarVolley':return line('Всем ',live(),' урона. +',live(1),' Блока')
+  case 'ironclad':return line(live(),' Блока',price,gunsText,'. +',coin(m))
   case 'seaStorm':return line('Всем ',live(),' урона с учётом залпов')
   case 'flareGun':return line('Всем ',live(),' урона и Слабость ',m)
   case 'hookSwipe':return line('Крадёт до ',n,' Блока. ',live(1),' урона')
-  case 'cutlassDance':return line('Три удара по ',live())
+  case 'cutlassDance':return line('Три удара по ',live(),'. +',live(1),' Блока')
   case 'ropeSwing':return line(live(),' урона. Возьмите ',cards(m))
   case 'deckDuel':return line('Крадёт ',n===1?'1':'до '+n,' Силы. ',live(1),' урона')
-  case 'redFlag':return line('За каждую 2-ю атаку хода +',n,' к Силе')
+  case 'redFlag':return line('За 2 атаки +',n,' Силы. Кираса ',m)
   case 'plankWalk':return line(live(),' урона. ×2 по слабым или уязвимым')
-  case 'boardingParty':return line('Бьёт дважды по ',live(),' с учётом атак')
+  case 'boardingParty':return line('Два удара по ',live(),'. +',live(1),' Блока')
   case 'captainsMark':return line('Слабость ',n,', Уязвимость ',m,'. +2 Дублона')
   case 'spareDagger':return line('Два удара по ',live())
   case 'powderKeg':return line(live(1),' Блока. ',n,' бочки бьют всех на ',5*n)

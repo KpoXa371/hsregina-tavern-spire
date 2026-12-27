@@ -3,18 +3,25 @@ import {dirname,relative,resolve,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {HEROES,CARDS,ENEMIES,builds} from '../docs/js/content.mjs'
 import {heroBuilds,cardBranches} from '../docs/js/synergy.mjs'
+import {rules} from '../docs/js/season.mjs'
+import {perkLabel} from '../docs/js/story.mjs'
+import {foeReport} from './foe_report.mjs'
+import {itemReport} from './item_report.mjs'
+import {eventReport} from './event_probe.mjs'
+import {economyReport} from './economy_report.mjs'
+import {cardReport} from './card_report.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const input=resolve(process.argv[2]||resolve(root,'tests/balance.json'))
 const output=resolve(process.argv[3]||resolve(root,'BALANCE_RU.md'))
 if(input===output)throw Error('Для отчёта нужен отдельный файл')
 const data=JSON.parse(readFileSync(input,'utf8'))
-const {primary,holdout,secret,coverage}=data
+const {primary,holdout,secret,secretXV,coverage}=data
 const groups=[primary,holdout]
 const steps='0 I II III IV V VI VII VIII IX X XI XII XIII XIV XV'.split(' ')
 const ladder=steps.slice(1).map((_,i)=>data.ladder[i+1])
 const xv=ladder.at(-1)
-const all=[primary.total,holdout.total,...ladder.map(t=>t.total),secret]
+const all=[primary.total,holdout.total,...ladder.map(t=>t.total),secret,...(secretXV?[secretXV]:[])]
 const ids=Object.keys(HEROES)
 const short={
  keeper:'Хранительница',chrono:'Хрономант',alchemist:'Алхимик',
@@ -36,7 +43,7 @@ const total=results(groups.map(g=>g.total))
 const base=id=>groups.map(g=>g.heroes[id])
 const keys=ids.flatMap(id=>heroBuilds[id])
 const branchBase=key=>results(groups.map(g=>g.branches[key]))
-if(data.version==='5.0'){
+if(['5.0','5.2','5.3'].includes(data.version)){
  if(ids.length!==7||new Set(keys).size!==35||keys.length!==coverage.builds||ids.some(id=>heroBuilds[id].length!==5))throw Error('Проверьте состав веток в каталоге и отчёте')
  for(const key of keys){
   if(!builds[key]||!branchBase(key).runs||!xv.branches[key]?.runs)throw Error('Нет данных по ветке '+key)
@@ -49,12 +56,141 @@ function table(headers,rows,left=1){
  lines.push(line(headers),line(headers.map((_,i)=>i<left?'---':'---:')),...rows.map(line),'')
 }
 
+const v53=data.version==='5.3'
+const range=(start,n)=>n>1?start+'–'+(start+n-1):String(start)
+const decimal=(n,digits=3)=>n.toFixed(digits).replace('.',',')
+const pair=values=>values.map(n=>decimal(n)).join(' / ')
+const shift=(old,now)=>{
+ const delta=100*(now.wins/now.runs-old.wins/old.runs)
+ return (delta>0?'+':'')+decimal(delta,1)
+}
+function targets(){
+ const control=[
+  ['Обычный · 0',44,47,id=>results(base(id))],
+  ...[[5,34,39],[10,25,30],[15,18,22]].map(([level,lo,hi])=>['Обычный · '+steps[level],lo,hi,id=>data.ladder[level].heroes[id]]),
+  ['Три Осколка · 0',24,30,id=>({wins:secret.heroes[id].trueWins,runs:secret.heroes[id].runs})]
+ ]
+ paragraph('## Контрольные точки')
+ paragraph('Проверка ведётся по каждому герою отдельно, до округления. Для тайного маршрута засчитывается только победа над Архонтом. В число попыток входят и походы, которые закончились до IV акта.')
+ table(['Маршрут и ступень','Цель','Походов на героя','Разброс по героям','Все герои','В цели','Вне диапазона'],control.map(([label,lo,hi,read])=>{
+  const rows=ids.map(read)
+  const misses=ids.filter(id=>{
+   const t=read(id),value=100*t.wins/t.runs
+   return value<lo||value>hi
+  })
+  return [label,lo+'–'+hi+'%',number(rows[0].runs),heroRange(rows),rate(results(rows)),(ids.length-misses.length)+' / '+ids.length,misses.map(id=>short[id]+' '+rate(read(id))).join(', ')||'—']
+ }))
+ paragraph('К основному замеру не прибавлены повторные прогоны с приоритетом ветки, Забеги дня, бои с манекеном и опыты с заменой одной карты или предмета. В таблицах ниже «до» означает контрольную версию 5.2, «после» — 5.3. Одни и те же начальные значения используются для разных проверок. Разброс на других наборах может отличаться.')
+}
+function tactics({before:b,after}){
+ const result=([w,n])=>w+' / '+n+' · '+percent(w,n)
+ paragraph('### Проверка исходной силы героев')
+ paragraph('До изменения карт и классовых эффектов в контрольной версии отключили различия между героями в коэффициентах противников II и III актов. Для Инженера и Владыки Драконов отдельно проверили изменённые решения бота на той же версии. Обе колонки относятся к состоянию до усиления этих героев.')
+ table(['Герой','Общая шкала противников','С другой тактикой'],ids.map(id=>[short[id],result(b.neutral[id]),b.tactics[id]?result(b.tactics[id]):'—']))
+ paragraph('Инженер при смене тактики получил '+shift({wins:b.neutral.mech[0],runs:b.neutral.mech[1]},{wins:b.tactics.mech[0],runs:b.tactics.mech[1]})+' п. п., Владыка Драконов — '+shift({wins:b.neutral.dragon[0],runs:b.neutral.dragon[1]},{wins:b.tactics.dragon[0],runs:b.tactics.dragon[1]})+' п. п. Эти пробы помогли отделить влияние решений бота от проблемы слабого старта. Они не измеряют эффект последующих правок героев.')
+ const balanceNotes={
+  keeper:[62,'«Зов завсегдатаев» и «Сусальное золото» добавляют Блок при копировании и улучшении карт.'],
+  chrono:[62,'У «Дуговой вспышки» меньше урона, «Из воздуха» добирает меньше карт. «Двойник» и «Калька времени» дают больше Блока.'],
+  alchemist:[68,'«Горькая примесь» усиливает Яд, «Лихорадка» также даёт карту. Рост Огранки перенесён с умножения бонуса на фиксированные прибавки.'],
+  mech:[70,'«Ветряк» защищает при запуске энергодрона, а «Микротурбина» даёт Блок при разряде. Теперь усиления обычных и слитых дронов сохраняют ценность в длинных боях.'],
+  pack:[74,'«Скачок из тумана» призывает Прыгуна. «Вторая весна» усиливает Перерождение. Унаследованные прыжки переходят к соседу однократно.'],
+  pirate:[64,'«Книппель» ослабляет цель, а «Старший канонир» и «Осадная мортира» помогают защититься перед ответным ударом.'],
+  dragon:[76,'«Язык пламени» запускает Боевой клич, «Вишнёвый уголь» сразу выпускает Дыхание, «Багровый коготь» добавляет защиту.']
+ }
+ paragraph('### Изменения у героев')
+ paragraph('Базовые ХП указаны до Возвышения и гостинцев. В двух последних столбцах показаны диагностические серии без заранее выбранного направления. Изменились и соперники, и решения бота, поэтому разница в долях побед описывает весь пакет правок.')
+ const compare=(k,id)=>rate(b.audit[k][id])+' → '+rate(after.audit[k][id])
+ table(['Герой','ХП до → после','Примеры изменений','0 до → после','XV до → после'],ids.map(id=>{
+  const [hp,notes]=balanceNotes[id]
+  return [short[id],hp+' → '+HEROES[id].hp,notes,compare('plain',id),compare('high',id)]
+ }),3)
+}
+function targetedBranches({before:{audit:before},after:{audit:after}}){
+ const runs=after.branch[keys[0]].runs
+ const priorXV=!!before.summit
+ for(const key of keys){
+  for(const series of [before.branch,after.branch,after.summit,...(priorXV?[before.summit]:[])]){
+   if(series[key]?.runs!==runs||!series[key].battles)throw Error('Неполная проверка ветки '+key)
+  }
+ }
+ const branchRows=render=>ids.flatMap(id=>heroBuilds[id].map(key=>[short[id],builds[key],...render(key)]))
+ paragraph('## '+keys.length+' веток с выбором направления на старте')
+ paragraph('Для каждой ветки бот провёл по '+number(runs)+' походов на ступенях 0 и XV. Всего в новой версии '+number(keys.length*runs*2)+' таких проверок. Направление задаётся до первого узла. Бот собирает три разные профильные карты из доступных наград и Лавки и предпочитает профильный аксессуар. Если нужного предложения нет, он продолжает поход. Ранние поражения остаются в знаменателе, даже если не удалось найти ни одной подходящей карты.')
+ paragraph('Сиды '+range(3000,runs)+' одинаковы для всех веток. Принадлежность карты учитывает дополнительные связи с ветками. В столбцах «2+» указана доля походов с двумя разными подходящими картами в конечной колоде. Δ — изменение доли побед в процентных пунктах. '+(priorXV?'Данные обеих версий есть для обеих ступеней.':'Для XV в исходной версии отдельных серий с заданной веткой не было. Поэтому сравнение до и после дано только для ступени 0.'))
+ const rangeFor=(group,id)=>heroRange(heroBuilds[id].map(k=>group[k]))
+ const tails=keys.filter(k=>{const t=after.branch[k];return t.wins/t.runs<.35||t.wins/t.runs>.65})
+ const xvWins=keys.filter(k=>after.summit[k].wins>0).length
+ paragraph('На 0 в ориентир 35–65% попали **'+(keys.length-tails.length)+' из '+keys.length+'** веток. '+(tails.length?'За его пределами остались '+tails.map(k=>'«'+builds[k]+'» ('+rate(after.branch[k])+')').join(', ')+'. ':'')+'На XV хотя бы одну победу получили **'+xvWins+' из '+keys.length+'** веток.')
+ table(['Герой','0 до','0 после','XV после','Сильнейшая на 0','Слабейшая на 0','Разрыв, п. п.'],ids.map(id=>{
+  const ranking=heroBuilds[id].slice().sort((x,y)=>after.branch[y].wins-after.branch[x].wins)
+  const high=ranking[0],low=ranking.at(-1)
+  return [short[id],rangeFor(before.branch,id),rangeFor(after.branch,id),rangeFor(after.summit,id),builds[high],builds[low],decimal(100*(after.branch[high].wins-after.branch[low].wins)/runs,1)]
+ }))
+ paragraph('Ветки одного героя часто приводят бота к пересекающимся колодам. В такой серии один исход меняет долю побед на '+decimal(100/runs,2)+' п. п. Небольшие разрывы между соседними ветками не устанавливают устойчивого превосходства одной из них.')
+ table(['Герой','Ветка','0 до','0 после','Δ 0','Побед на 0','2+ на 0',...(priorXV?['XV до']:[]),'XV после','Побед на XV','2+ на XV'],branchRows(k=>{
+  const old=before.branch[k],now=after.branch[k],top=after.summit[k]
+  return [rate(old),rate(now),shift(old,now),now.wins,percent(now.twoPlus,now.runs),...(priorXV?[rate(before.summit[k])]:[]),rate(top),top.wins,percent(top.twoPlus,top.runs)]
+ }),2)
+ paragraph('### Средние пики за один бой')
+ paragraph('В каждом бою после действий записывается наибольшее значение каждого показателя. В таблицах приведены средние этих максимумов по всем боям, включая проигранные. Для урона суммируются попадания по всем целям за одно действие движка, включая автоматические эффекты. «Карт» — максимум розыгрышей за один ход. Пики разных показателей могут приходиться на разные ходы.')
+ for(const [name,series,old] of [['0',after.branch,before.branch],['XV',after.summit,before.summit]]){
+  paragraph('<details>\n<summary>Ступень '+name+' · '+number(sum(Object.values(series),'battles'))+' боёв'+(old?' · до → после':' · после правок')+'</summary>')
+  table(['Герой','Ветка','Боёв после','Ходов за бой','Урон','Блок','Сила','Ловкость','Энергия','Карт'],branchRows(k=>{
+   const row=series[k]
+   return [number(row.battles),...['turns','damage','block','str','dex','energy','plays'].map(m=>
+    (old?ratio(old[k][m],old[k].battles)+' → ':'')+ratio(row[m],row.battles))]
+  }),2)
+  paragraph('</details>')
+ }
+}
+function stressReport({after:{stress}}){
+ const runs=[stress.normal,stress.extraEnergy]
+ paragraph('### Проверка затяжных цепочек')
+ paragraph('Проверка всех '+stress.builds+' веток проводилась на манекене с большим запасом здоровья. В колоде две копии каждой карты выбранной ветки. Все карты обычные либо все улучшенные. В течение трёх ходов бот играет первую доступную карту. В отдельной серии он начинает каждый ход с 12 энергии. Это искусственная проверка комбинаций. Её результаты не прибавлены к статистике побед.')
+ paragraph('Здесь показаны абсолютные максимумы за первые три хода. Запас энергии ограничен 15, эффект энергодрона — 3, а программная защита от бесконечного хода включается на 60 розыгрышах. Низкие пределы Силы, Ловкости, Огранки, прыжков и мощности ударных и щитовых дронов сняты. Для них осталась техническая граница 999. Для Блока и Яда она равна 9 999.')
+ const fields=[['plays','Карт за ход'],['energy','Энергия'],['block','Блок'],['str','Сила'],['dex','Ловкость'],['enrich','Огранка'],['pulses','Срабатываний Пульса за ход'],['enemyPoison','Яд'],['dronePower','Мощность обычного дрона'],['megaPower','Мощность мега-дрона'],['microbots','Микроботы'],['jumps','Прыжки на духе'],['growth','Рост Стаи'],['spiritHp','ХП духа'],['doubloons','Боевые Дублоны'],['kegs','Бочки'],['age','Выдержка'],['enemyBurn','Ожог']]
+ const peak=(run,k)=>{
+  const n=run.peak[k]||0
+  if(!n)return '—'
+  const first=keys.find(key=>run.branch[key][k]===n)
+  return number(n)+' · '+builds[first]
+ }
+ table(['Показатель и одна из веток с максимумом','Обычная энергия · '+number(runs[0].battles)+' боёв','12 энергии · '+number(runs[1].battles)+' боёв'],fields.map(([k,label])=>[label,...runs.map(r=>peak(r,k))]))
+ paragraph('У Алхимика «Багровая призма» срабатывает на первый Самоцвет каждого хода. «Кристаллизация» прибавляет 3 Огранки, с ★ — 4. Повтор добавляет столько же. «Пульс рубина» даёт по карте за первые два Самоцвета за ход, с ★ — за три. Только второй даёт энергию. Эти правила действуют и на камни из «Алого залпа».')
+ paragraph('У Стаи полученные прыжки переходят к соседу один раз. Эхо повторяет собственный Хрип духа. «Через ручей» добавляет фиксированное число прыжков. У Хрономанта сжигание карты, созданной «Уловителем искр», не создаёт следующую такую карту. У Хранительницы «Новый этаж» сгорает на шестом уровне Таверны. Проверка охватывает выбранные сценарии и порядок карт и не исключает других редких сочетаний.')
+}
+function dailyReport({before:{audit:before},after:{audit:after}}){
+ const days=after.daily
+ const n=sum(Object.values(days),'runs')
+ const dailyStats=(rows,key)=>results(ids.map(id=>rows[id].rules[key]))
+ paragraph('## Забеги дня и аномалии')
+ paragraph('Бот прошёл '+number(n)+' Забегов дня на ступени 0. Для каждого героя взяты первые '+days[ids[0]].runs+' назначенных ему дат с 1 января 2026 года. На каждой дате действуют один подарок и одно испытание. До и после используются одинаковые даты.')
+ table(['Герой','Победы до','Доля до','Победы после','Доля после','Δ, п. п.'],ids.map(id=>{
+  const old=before.daily[id],now=days[id]
+  return [short[id],wins(old),rate(old),wins(now),rate(now),shift(old,now)]
+ }))
+ paragraph('Каждый поход входит в две строки следующей таблицы. Показатель зависит от второго правила, героя и раскладки карты. Небольшие выборки позволяют найти поводы для проверки, но не измеряют самостоятельную силу каждого правила.')
+ table(['Аномалия','Победы до','Доля до','Победы после','Доля после'],Object.keys(rules).map(k=>{
+  const old=dailyStats(before.daily,k),now=dailyStats(days,k)
+  return [rules[k].name,wins(old),rate(old),wins(now),rate(now)]
+ }))
+}
+
 paragraph('# Шпиль Таверны · HSRegina Edition · Баланс v'+data.version)
 const heroRange=rows=>{
  const rates=rows.map(({wins,runs})=>wins/runs)
  return [Math.min(...rates),Math.max(...rates)].map(v=>ratio(100*v,1)).join('–')+'%'
 }
-paragraph('В симуляции **'+number(sum(all,'runs'))+' походов**. Доля побед отдельных героев на нулевой ступени составила **'+heroRange(ids.map(id=>results(base(id))))+'**, на XV — **'+heroRange(Object.values(xv.heroes))+'**. На XV бот выиграл '+number(xv.total.wins)+' из '+number(xv.total.runs)+' походов ('+rate(xv.total)+'). Ориентир на этой ступени — 18–22% для каждого героя.')
+paragraph('В основной проверке **'+number(sum(all,'runs'))+' походов**. Доля побед отдельных героев на нулевой ступени составила **'+heroRange(ids.map(id=>results(base(id))))+'**, на XV — **'+heroRange(Object.values(xv.heroes))+'**. На XV бот выиграл '+number(xv.total.wins)+' из '+number(xv.total.runs)+' походов ('+rate(xv.total)+'). Ориентир на этой ступени — 18–22% для каждого героя.')
+if(v53){
+ const storyRows=Object.values(data.telemetry.after.story||{})
+ if(storyRows.length){
+  const n=sum(storyRows,'runs')
+  paragraph('Основная серия использует пропуск диалогов. Отдельно проверены **'+number(n)+' пар походов с ручными ответами** на нулевой ступени. При прежних наградах бот выиграл '+percent(sum(storyRows,'previous'),n)+', при новых — '+percent(sum(storyRows,'manual'),n)+'. Эти результаты не входят в контрольный диапазон основной серии.')
+ }
+ paragraph('[Лестница](#возвышения) · [35 сборок](#35-веток-с-выбором-направления-на-старте) · [Тайный маршрут](#маршрут-печати) · [Сюжетные награды](#сюжетные-развилки-и-цены-обмена) · [События](#проверка-всех-вариантов-событий) · [Карты и ковка](#карты-в-наградах-и-ценность-ковки)')
+ targets()
+}
 paragraph('## Обычный поход')
 paragraph('На Возвышении 0 бот выиграл **'+number(total.wins)+' из '+number(total.runs)+'** походов (**'+rate(total)+'**). Ориентир для каждого героя — 44–47%. Каждая строка объединяет две серии с разными наборами начальных значений генератора.')
 table(['Герой','Победы в серии 1','Победы в серии 2','Доля побед','Средний этаж'],ids.map(id=>{
@@ -62,10 +198,23 @@ table(['Герой','Победы в серии 1','Победы в серии 2
  return [HEROES[id].name,...g.map(wins),rate(t),ratio(sum(g,'floor'),t.runs)]
 }))
 paragraph('### Как устроена проверка')
-paragraph('За все серии бот провёл '+number(sum(all,'runs'))+' походов, сделал '+number(sum(all,'actions'))+' действий и выиграл '+number(sum(all,'fights'))+' боёв. В обычных сериях и на лестнице доступ к открываемым картам героя включается через один поход. Бот выбирает маршрут по видимым развилкам и разыгрывает карты с учётом намерений противников. Будущий добор ему неизвестен.')
+paragraph('В основной проверке бот провёл '+number(sum(all,'runs'))+' походов, сделал '+number(sum(all,'actions'))+' действий и выиграл '+number(sum(all,'fights'))+' боёв. В обычных сериях и на лестнице доступ к открываемым картам героя включается через один поход. Бот выбирает маршрут по видимым развилкам и разыгрывает карты с учётом намерений противников. Будущий добор ему неизвестен.')
 paragraph('Подбор карт учитывает состав колоды и реликвии. На старте у веток равные веса. По мере развития сборки игра чаще предлагает карты одной или двух ведущих веток. При одинаковом начальном значении генератора для повторения предложений нужны те же решения игрока. Результат бота зависит от его правил выбора и не предсказывает долю побед у живых игроков.')
 
-if(['4.2','5.0'].includes(data.version)){
+if(v53)tactics(data.telemetry)
+if(['5.2','5.3'].includes(data.version)){
+ paragraph('### Отряды, гостинцы и Лавка')
+ paragraph('С пятого этажа каждого основного акта в обычном бою шанс встретить тройку равен 14%. В элитных узлах с этого этажа шанс пары составляет 19%, тройки — 16%. У троек шесть обычных составов и три элитных, у парных элит ещё три. Участники элитного отряда начинают с разных шагов цикла. Ритуал за Возвышение получает только командир.')
+ paragraph('Здоровье и урон каждого участника относительно одиночного противника того же вида составляют 68% и 72% для обычной пары, 66% и 70% для элитной пары, 45% и 47% для троек. Лимит урона делится на размер отряда. В усиленной комнате здоровье дополнительно растёт на 15%, урон на 10%.')
+ paragraph('Таблица учитывает встречи в обеих обычных сериях на ступени 0, включая проигранные бои. Половина стартов в каждой серии моделирует возврат после встречи с боссом, когда доступен один из трёх гостинцев. Бот оценивает цену сделки, выбирает опасную цель, при нескольких врагах чаще играет массовый урон и обновляет витрину, если хватает золота на покупку. Забеги дня в расчёт не входят.')
+ const counts=(rows,key)=>sum(rows.map(r=>r.groups),key)
+ table(['Герой','Обычные тройки','Элитные пары','Элитные тройки','Гостинцы','Обновления витрины'],ids.map(id=>{
+  const rows=base(id)
+  return [short[id],...['fight3','elite2','elite3'].map(k=>number(counts(rows,k))),
+   number(rows.reduce((n,r)=>n+Object.values(r.gifts).reduce((a,b)=>a+b,0),0)),number(sum(rows,'rerolls'))]
+ }))
+}
+if(['4.2','5.0','5.2','5.3'].includes(data.version)){
  paragraph('## Откуда берутся легендарные карты')
  paragraph('Победа над боссом I или II акта даёт выбор из трёх разных легендарных карт. С «Шулерским кубиком» их четыре. При активной сборке хотя бы одно предложение соответствует одной из двух ведущих веток, даже если её помогла определить реликвия. После III акта промежуточного выбора нет.')
  table(['Герой','Доступны с первого похода','За победу'],ids.map(id=>{
@@ -84,17 +233,22 @@ if(['4.2','5.0'].includes(data.version)){
  paragraph('Лавка предлагает две обычные или редкие карты, затем две редкие или эпические. Только пятая карта может оказаться легендарной. В 88% Лавок она эпическая, в 12% — легендарная. Ветки сборки влияют только на выбор карты внутри редкости. На одно предложение расходуются два числа генератора.')
  paragraph('Реликвии, которые игрок уже получал, исключаются до конца похода. В Лавке пропущенные товары возвращаются после показа всех доступных реликвий. Случайное зелье из Сумки выбирается отдельно от обычных наград.')
 }
-if(['4.1','4.2','5.0'].includes(data.version)){
+if(['4.1','4.2','5.0','5.2','5.3'].includes(data.version)){
  paragraph('### Как игра подбирает карты')
  paragraph('Базовые атаки и защиты не дают очков. Именная карта из стартовой колоды даёт 0,35 очка, новая карта — 1, золотая или Триплет — 1,4, профильная реликвия — 1,5. Стартовая реликвия не учитывается. Для сохранений без отметок о происхождении карт за стартовые принимаются первые совпадающие копии в пределах начальной колоды.')
  paragraph('При 2 очках вес ветки удваивается, затем растёт до ×2,8. Игра поддерживает до двух веток. Со второго акта при наличии активной сборки вес ветки без покупок, находок и профильных реликвий снижается до ×0,6. Внутри редкости учитывается размер каждой ветки, чтобы большое число карт одного направления не давало ему преимущества. У всех героев, кроме Хранительницы, две копии карты в колоде снижают вес следующей до 55% от обычного.')
  paragraph('Две взятые карты одной ведущей ветки обеспечивают хотя бы одно предложение из активных веток в боевой награде и Лавке, если среди выпавших редкостей есть доступная подходящая карта. Раскопки используют те же веса без обязательного слота.')
  paragraph('### Настройка противников во II и III актах')
- paragraph('К общей шкале сложности применяются постоянные для героя и ступени коэффициенты. В каждой паре сначала указано здоровье, затем урон до ограничения силы удара. Состав колоды, история побед и текущие ХП игрока на эти коэффициенты не влияют. В I акте для всех героев оба множителя равны единице.')
+ paragraph('К общей шкале сложности применяются постоянные для героя и ступени коэффициенты `encounterPace`. В каждой паре сначала указано здоровье, затем урон до ограничения силы удара. Состав колоды, история побед и текущие ХП игрока на эти коэффициенты не влияют.')
+ if(data.version==='5.2')paragraph('До этих поправок на героя множители здоровья по актам I–IV равны 1,04 / 1,22 / 1,38 / 2,25, урона — 1,07 / 1,19 / 1,32 / 1,40. Затем движок учитывает этаж, размер группы и модификаторы боя.')
  if(data.pace){
-  const pair=values=>values.map(n=>n.toFixed(2).replace('.',',')).join(' / ')
+  if(v53){
+   const values=ids.flatMap(id=>data.pace[id].flat())
+   paragraph('Для обеих поправок разрешён диапазон 0,900–1,100, включая XV. Фактические значения на опорных ступенях — **'+decimal(Math.min(...values))+'–'+decimal(Math.max(...values))+'**. В I и IV актах обе поправки равны 1,000 для всех героев. У Архонта единые параметры для семи классов.')
+   paragraph('Общая шкала до поправки на героя в актах I–IV по порядку. Здоровье — '+pair(data.tuning.hp)+'. Урон — '+pair(data.tuning.damage)+'. Отдельно применяются множители этажа, размера отряда и модификаторов боя.')
+  }
   table(['Герой','0','V','X','XV'],ids.map(id=>[short[id],...data.pace[id].map(pair)]))
-  paragraph('Между указанными ступенями множитель здоровья меняется равномерно. Множитель урона зависит от героя и уровня Возвышения.')
+  paragraph(v53?'Между опорными ступенями обе поправки меняются линейно. Для воспроизведения приведены три знака после запятой.':'Между указанными ступенями множитель здоровья меняется равномерно. Множитель урона зависит от героя и уровня Возвышения.')
  }else table(['Герой','0','XV'],[
   ['Хранительница','1,15 / 1,00','1,15 / 1,21'],
   ['Хрономант','1,13 / 1,00','1,15 / 1,15'],
@@ -108,9 +262,14 @@ paragraph('## Возвышения')
 table(['Герой','0','V','X','XV','Победы на XV'],ids.map(id=>[
  HEROES[id].name,rate(results(base(id))),...[5,10,15].map(level=>rate(data.ladder[level].heroes[id])),wins(xv.heroes[id])
 ]))
-paragraph('### Результаты всех 15 ступеней')
-table(['Ступень','Походы',...ids.map(id=>short[id]),'Вместе'],ladder.map((g,i)=>[
- steps[i+1],number(g.total.runs),...ids.map(id=>rate(g.heroes[id])),rate(g.total)
+paragraph('### Сравнение ступеней на одинаковых сидах')
+const comparison=v53?[primary,...ladder]:ladder
+if(v53){
+ if(!comparison.every(g=>g.seedOffset===primary.seedOffset&&g.runsPerClass===primary.runsPerClass))throw Error('Для лестницы нужны одинаковые серии')
+ paragraph('Чтобы сравнить первые переходы от 0 до IV и дальнейшие ступени без смены сидов, для всей лестницы использован один набор N = '+range(primary.seedOffset,primary.runsPerClass)+'. В строке 0 только первая серия. В итоговом показателе на 0 выше учтены обе серии.')
+}
+table(['Ступень','Походы',...ids.map(id=>short[id]),'Вместе'],comparison.map((g,i)=>[
+ steps[v53?i:i+1],number(g.total.runs),...ids.map(id=>rate(g.heroes[id])),rate(g.total)
 ]))
 paragraph('В таблице приведены результаты каждой серии без сглаживания. На соседних ступенях доля побед может измениться в любую сторону. Число походов в строке учитывает всех героев.')
 
@@ -124,7 +283,11 @@ table(['Герой','Дошли до второго босса','Среднее 
 }))
 
 
-paragraph('### Сборки на вершине')
+if(v53){
+ targetedBranches(data.telemetry)
+ stressReport(data.telemetry)
+ paragraph('<details>\n<summary>Какие ветки бот собрал без заранее заданного направления</summary>')
+}else paragraph('### Сборки на вершине')
 paragraph('На ступени 0 победы зафиксированы у **'+keys.filter(k=>branchBase(k).wins>0).length+' из '+keys.length+'** веток, на XV — у **'+keys.filter(k=>xv.branches[k]?.wins>0).length+' из '+keys.length+'**. Симулятор засчитывает ветку после розыгрыша двух разных карт этой ветки из Коллекции. Гибридная колода может попасть в несколько строк. Дополнительные связи карт и реликвий влияют на выдачу, но сами по себе не засчитывают ветку. N — номер первой победы для воспроизведения.')
 paragraph('Эти показатели описывают походы, в которых бот успел сыграть карты ветки. Чем позже такие карты попадают в колоду, тем больше ранних поражений отсеивается. Поэтому по таблице нельзя напрямую сравнивать силу отдельных сборок.')
 table(['Герой','Ветка','Походы на 0','Победы на 0','Доля на 0','Походы на XV','Победы на XV','Доля на XV','N на XV'],ids.flatMap(id=>heroBuilds[id].map(key=>{
@@ -132,14 +295,31 @@ table(['Герой','Ветка','Походы на 0','Победы на 0','Д
  return [short[id],builds[key],plain.runs,plain.wins,rate(plain),t?.runs??0,t?.wins??0,rate(t),t?.firstWinSeed??'—']
 })),2)
 
+if(v53)paragraph('</details>')
 paragraph('## Маршрут Печати')
-if(data.version==='5.0')paragraph('В IV акте действует одно исключение. Для Владыки Драконов здоровье Архонта умножается на **0,60**, урон — на **0,80**. Поправка учитывает, что Архонт мешает разыгрывать серии Боевых кличей. Для остальных героев оба множителя равны единице.')
 paragraph('Это отдельная серия на Возвышении 0. Бот собирает три осколка на привале, в лавке и у усиленной элиты. За '+number(secret.runs)+' походов до Архонта дошли '+secret.reached+' раз, победили его '+secret.trueWins+' раз. Доля побед среди дошедших — **'+percent(secret.trueWins,secret.reached)+'**, среди всех попыток — **'+percent(secret.trueWins,secret.runs)+'**. Обычных побед на этом маршруте — '+secret.regularWins+'.')
 table(['Герой','Походы','Встречи с Архонтом','Истинные победы','Среди дошедших','Среди всех попыток','Первый N'],ids.map(id=>{
  const t=secret.heroes[id]
  return [HEROES[id].name,t.runs,t.reached,t.trueWins,percent(t.trueWins,t.reached),percent(t.trueWins,t.runs),t.firstTrueSeed??'—']
 }))
 
+if(secretXV){
+ paragraph('### Осколки на Возвышении XV')
+ paragraph('Целевые диапазоны 44–47% и 18–22% относятся к обычному маршруту. Для Истинного финала на 0 ориентир составляет 24–30% от всех попыток. Для тайного пути на XV отдельно проверяется наличие побед у каждого героя. На ступени 0 он идёт без открываемой карты, на XV с открытой картой и двумя боссами Цитадели подряд.')
+ paragraph('На XV из '+number(secretXV.runs)+' попыток до Архонта дошли '+secretXV.reached+', победили его '+secretXV.trueWins+'. Среди дошедших выиграли **'+percent(secretXV.trueWins,secretXV.reached)+'**, среди всех попыток — **'+percent(secretXV.trueWins,secretXV.runs)+'**. Обычных побед на этом маршруте — '+secretXV.regularWins+'.')
+ table(['Герой','Походы','Встречи с Архонтом','Истинные победы','Среди дошедших','Среди всех попыток','Первый N'],ids.map(id=>{
+  const t=secretXV.heroes[id]
+  return [HEROES[id].name,t.runs,t.reached,t.trueWins,percent(t.trueWins,t.reached),percent(t.trueWins,t.runs),t.firstTrueSeed??'—']
+ }))
+ paragraph('### Победы над усиленной элитой за Осколок')
+ paragraph('В знаменателе только встречи, в которых игрок выбрал усиление. В числителе — походы с полученным Осколком элиты.')
+ table(['Герой','Победы на 0','Доля на 0','Победы на XV','Доля на XV'],ids.map(id=>[short[id],...[secret,secretXV].flatMap(route=>{
+  const t=route.heroes[id]
+  return [t.eliteWins+' / '+t.empowered,percent(t.eliteWins,t.empowered)]
+ })]))
+}
+
+if(v53)dailyReport(data.telemetry)
 paragraph('## Боссы обычного маршрута')
 const bossIds=[...new Set(groups.flatMap(g=>Object.keys(g.bosses)))].sort((a,b)=>ENEMIES[a].act-ENEMIES[b].act||a.localeCompare(b))
 table(['Акт','Босс','Встречи','Поражения героя','Доля побед героя'],bossIds.map(id=>{
@@ -159,29 +339,79 @@ table(['Показатель','Зафиксировано','Всего'],[
 ])
 paragraph('Охват считается по двум обычным сериям. В список противников также входит Архонт, если бот встретил его в тайной серии. У карт обычная и золотая версии считаются вместе. Число вариантов в каталоге с учётом улучшений — '+number(coverage.variants)+'.')
 if(!played.has('crownBurden')&&played.size===coverage.cards-1)paragraph('Единственная карта вне этого подсчёта — проклятие «Тяжесть Короны». Оно появляется только с Возвышения X. Все карты с привязкой к веткам в Коллекции бот разыграл в обычных сериях без Возвышения.')
-paragraph('Максимальный результат среди всех серий — **'+number(coverage.maxScore)+'** очков. Расчётный верхний предел — **'+number(coverage.scoreBound)+'** при серверном лимите 32 500. Для верхней оценки на XV все 47 этажей засчитываются как победы над элитой без потери здоровья, с бонусами за пять боссов, победу и сложность.')
+paragraph('Максимальный результат основной проверки — **'+number(coverage.maxScore)+'** очков. Расчётный верхний предел — **'+number(coverage.scoreBound)+'** при серверном лимите 32 500. Для верхней оценки на XV все 47 этажей засчитываются как победы над элитой без потери здоровья, с бонусами за пять боссов, победу и сложность.')
 
-paragraph('## '+keys.length+' веток и выбор карт')
-paragraph('Данные взяты из двух обычных серий. В столбце «Выбор» учитываются только боевые награды. Розыгрыши включают временные копии. «Колод» показывает число походов, в которых карта осталась в колоде к концу игры, включая покупки и находки. Доля побед таких колод зависит в том числе от этажа получения карты. Прочерк означает, что для расчёта не было наблюдений.')
-for(const hero of [...ids,'all']){
- paragraph('### '+(hero==='all'?'Общие и особые карты':HEROES[hero].name))
- const rows=[]
- const cards=Object.values(CARDS).filter(c=>c.hero===hero)
- for(const branch of [...(heroBuilds[hero]||[]),undefined]){
-  for(const c of cards.filter(c=>c.build===branch)){
-   const v=groups.map(g=>g.cards[c.id]),picked=sum(v,'picked'),offered=sum(v,'offered'),n=sum(v,'runs')
-   const tags=cardBranches(c.id,hero).map(key=>builds[key]).join(' · ')
-   const label=c.basic?'Стартовая':tags||'—'
-   rows.push([label,c.name,offered?picked+' / '+offered:'—',percent(picked,offered),number(sum(groups.map(g=>g.played),c.id)),number(n),percent(sum(v,'wins'),n)])
+if(v53){
+ const {before:b,after:a}=data.telemetry
+ paragraph(foeReport(b.audit,a.audit))
+ paragraph(itemReport(b.audit,a.audit))
+ paragraph('## Сюжетные развилки и цены обмена')
+ const free={mode:'normal',relics:[],potions:[]}
+ const full={...free,potions:['fire','fire','fire']}
+ const labels=['Вход в I акт','Середина I акта','Вход во II акт','Середина II акта','Вход в III акт','Середина III акта','Вход в IV акт']
+ table(['Глава','Первый ответ','Второй ответ','Замена при полном поясе'],['enter1','mid1','enter2','mid2','enter3','mid3','enter4'].map((key,i)=>{
+  const choices=[0,1].map(n=>perkLabel(free,key,n))
+  const alternative=[0,1].map(n=>perkLabel(full,key,n)).find((p,n)=>p!==choices[n])
+  return [labels[i],...choices,alternative?.split(' · ')[0]||'—']
+ }),4)
+ paragraph('Первый повторный бросок витрины стоит 20 монет. Прибавка к максимальному здоровью сразу восстанавливает столько же ХП. Предмет или его замена при заполненном поясе показаны до ответа. В Забеге дня и при чтении Летописи награды за ответы не выдаются.')
+ if(a.story){
+  const rows=Object.values(a.story)
+  paragraph('### Влияние выбора реплик')
+  paragraph('Основная серия проходит без наград за диалоги. В отдельном опыте на нулевой ступени каждый из '+rows[0].runs+' сидов на героя проходился трижды. Сначала бот пропускал комиксы. Затем он дважды выбирал одинаковые ответы, получая сперва прежние награды, затем новые. Движок, тактика и цены во всех трёх опытах одинаковы. Каждый из 64 наборов ответов назначался одинаково часто. Оценки по отдельным классам на такой выборке имеют большую погрешность.')
+  const pairRow=(label,t)=>[label,percent(t.auto,t.runs),percent(t.previous,t.runs),percent(t.manual,t.runs),ratio(100*(t.manual-t.previous),t.runs)]
+  table(['Герой','Пропуск','Прежние награды','Новые награды','Изменение наград, п. п.'],[...ids.map(id=>pairRow(short[id],a.story[id])),pairRow('Все герои',{auto:sum(rows,'auto'),previous:sum(rows,'previous'),manual:sum(rows,'manual'),runs:sum(rows,'runs')})])
+  paragraph('Для каждого достигнутого выбора дополнительно разыграны оба ответа из одной и той же позиции. Остальные ответы заданы заранее. В таблице — доля побед среди дошедших до развилки. Сравнивать следует два столбца одной строки. Эту долю нельзя переносить на все начатые походы.')
+  const comparisons=['enter1','mid1','enter2','mid2','enter3','mid3'].map((key,i)=>{
+   const n=rows.reduce((acc,r)=>acc+r.pairs[key][0]+r.pairs[key][1],0)
+   const [first,second]=[0,1].map(side=>rows.reduce((acc,r)=>acc+r.alternatives[key][side],0))
+   return [labels[i],n,percent(first,n),percent(second,n),ratio(100*(second-first),n)]
+  })
+  if(rows.every(t=>t.last)){
+   const last=rows.map(t=>t.last),n=sum(last,'reached'),l=sum(last,'first'),r=sum(last,'second')
+   paragraph('Для IV акта отдельно проверены первые '+last[0].runs+' сидов тайного маршрута на героя. До встречи с Архонтом предыдущие главы пропускались. Замену при полном поясе получили в '+sum(last,'full')+' из '+n+' случаев выбора маны.')
+   comparisons.push([labels[6],n,percent(l,n),percent(r,n),ratio(100*(r-l),n)])
   }
+  table(['Глава','Пар','Первый ответ','Второй ответ','Второй минус первый, п. п.'],comparisons)
+  paragraph('У конвейера в ящике лежат 30 монет и пирожки, которые увеличивают текущее и максимальное здоровье на 6. Альтернатива — эпическая карта «Газуем!» без штрафа. При розыгрыше она даёт энергию и две карты. Её обычная цена в Лавке — 86 монет. Реальная польза денег зависит от доступной витрины, покупок и маршрута. Равный результат отдельных ответов у бота не гарантирует равную полезность для каждой колоды.')
  }
- table(['Связь с веткой','Карта','Взято / предложено','Выбор','Розыгрыши','Колод','Победы колод'],rows,2)
+ paragraph('### Сколько даёт обмен карты')
+ table(['Карта','Продажа, монеты','Котелок, ХП','Счёты за троном, макс. ХП'],[
+  ['Стартовая базовая','7 + 4','4 + 2','1 + 1'],['Обычная','21 + 6','8 + 3','2 + 1'],['Редкая','38 + 9','14 + 4','4 + 1'],['Эпическая','58 + 12','22 + 6','6 + 1'],['Легендарная','86 + 16','Полное лечение и 3 + 2 к макс. ХП','9 + 1']
+ ])
+ paragraph('Первая цифра — выплата за обычную версию, вторая — прибавка за ★. Триплет получает двойную прибавку. Котелок учитывает недостающее здоровье. Продать или переработать карту-помеху нельзя. Для очистки нужны специальные варианты событий.')
+ paragraph('За две базовые карты пресс выдаёт редкую карту. Небазовая или улучшенная карта поднимает награду до эпической. Если каждая из двух карт улучшена или не ниже редкой, награда получает ★. В театре за базовую карту дают редкую Атаку, за остальные — эпическую. За редкую или более ценную карту либо Триплет дают эпическую Атаку ★. Белое пламя горна отнимает 6 ХП. При обмене обычного зелья на реликвию доплата составляет 12 монет.')
+ paragraph(eventReport(a.events))
+ paragraph(economyReport(b.economy,a.economy,b.audit.plain,a.audit.plain))
+ paragraph(cardReport(b.cards,a.cards,b.audit.plain,a.audit.plain))
+}else{
+ paragraph('## '+keys.length+' веток и выбор карт')
+ paragraph('Данные взяты из двух обычных серий. В столбце «Выбор» учитываются только боевые награды. Розыгрыши включают временные копии. «Колод» показывает число походов, в которых карта осталась в колоде к концу игры, включая покупки и находки. Доля побед таких колод зависит в том числе от этажа получения карты. Прочерк означает, что для расчёта не было наблюдений.')
+ for(const hero of [...ids,'all']){
+  paragraph('### '+(hero==='all'?'Общие и особые карты':HEROES[hero].name))
+  const rows=[]
+  const cards=Object.values(CARDS).filter(c=>c.hero===hero)
+  for(const branch of [...(heroBuilds[hero]||[]),undefined]){
+   for(const c of cards.filter(c=>c.build===branch)){
+    const v=groups.map(g=>g.cards[c.id]),picked=sum(v,'picked'),offered=sum(v,'offered'),n=sum(v,'runs')
+    const tags=cardBranches(c.id,hero).map(key=>builds[key]).join(' · ')
+    const label=c.basic?'Стартовая':tags||'—'
+    rows.push([label,c.name,offered?picked+' / '+offered:'—',percent(picked,offered),number(sum(groups.map(g=>g.played),c.id)),number(n),percent(sum(v,'wins'),n)])
+   }
+  }
+  table(['Связь с веткой','Карта','Взято / предложено','Выбор','Розыгрыши','Колод','Победы колод'],rows,2)
+ }
+
 }
 
 paragraph('## Как повторить')
-const range=(start,n)=>n>1?start+'–'+(start+n-1):String(start)
 const offsets=new Set(ladder.map(g=>range(g.seedOffset,g.runsPerClass)))
 paragraph('В каталоге проекта выполните `node tests/simulate_balance.mjs`, затем `node tests/report_balance.mjs`. Начальные значения генератора получены как SHA-256 строки `tavern-test-N`. В обычных сериях N принимает значения '+groups.map(g=>range(g.seedOffset,g.runsPerClass)).join(' и ')+', на лестнице — '+[...offsets].join(', ')+', на тайном маршруте — '+range(secret.seedOffset,secret.heroes[ids[0]].runs)+'.')
+if(v53){
+ const {before:b,after:a}=data.telemetry
+ paragraph('На тайном маршруте на XV использованы N = '+range(secretXV.seedOffset,secretXV.heroes[ids[0]].runs)+'. Для сравнения сюжетных ответов используются сиды SHA-256 строки `story-pair-N` с N от 0 до 127, для выбора в IV акте — первые 200 сидов тайного маршрута. Для диагностики до и после служат серии на ступени 0 ('+number(sum(Object.values(b.audit.plain),'runs'))+' → '+number(sum(Object.values(a.audit.plain),'runs'))+' походов), на XV и с Осколками. Диагностический бот принимает обычные решения в событиях. В основной проверке при доступном обмене стартовой реликвии бот специально выбирает его для проверки охвата.')
+ paragraph('Файл `tests/reference-v52.json` хранит измерения исходной версии. Симулятор читает их без перезаписи, заново рассчитывает текущие серии, проверки карт, предметов и событий и сохраняет их в `telemetry.after`. Результаты проверки предельных комбинаций также доступны в `tests/build-stress.json`. Повторить только её можно командой `node tests/stress-builds.mjs`.')
+}
 const link=relative(dirname(output),input).split(sep).map(encodeURIComponent).join('/')
 paragraph('[Данные симуляции]('+link+') содержат результаты отдельных серий. Для проверки правил подбора и игровой логики выполните `node --test tests/*.test.mjs`.')
 writeFileSync(output,lines.join('\n'))

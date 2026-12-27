@@ -140,6 +140,6 @@ module.exports=async function checkFeatures(open,snap){
    await tap('back')
    assert.equal(await p.locator('.ranking').count(),2)
   }
-  assert.equal((await read()).epoch,'v4.0-clean')
+  assert.equal((await read()).epoch,'v5.3-clean')
  }finally{await p.close()}
 }

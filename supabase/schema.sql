@@ -79,7 +79,7 @@ alter table public.daily_leaderboard drop constraint if exists daily_leaderboard
 alter table public.daily_leaderboard add constraint daily_leaderboard_hero_check
   check (hero in ('keeper','chrono','alchemist','mech','pack','pirate','dragon'));
 create index if not exists daily_spire_top on public.daily_leaderboard(run_date,score desc,finished_at,player_id);
-create index if not exists daily_spire_player on public.daily_leaderboard(player_id);
+create index if not exists daily_spire_player on public.daily_leaderboard(player_id,run_date desc);
 
 create table if not exists public.alltime_leaderboard (
   player_id bigint primary key references public.players(player_id) on delete cascade,
@@ -150,7 +150,11 @@ begin
     raise sqlstate 'PT400' using message='Некорректная сборка.';
   end if;
   if not (snapshot ?& array['build','deckSize','cards','relics'])
-     or (snapshot - array['build','deckSize','cards','relics']) <> '{}'::jsonb
+     or (snapshot - array['build','deckSize','cards','relics','title']) <> '{}'::jsonb
+     or (snapshot ? 'title' and (jsonb_typeof(snapshot->'title') is distinct from 'string' or
+          (snapshot->>'title') collate "C" not in (
+            'classic','first','elite','clean','boss','gold','collector','daily','win','trio',
+            'squad','seven','fellowship','summit','peak','trueEnd','armada','drake','hotStreak')))
      or jsonb_typeof(snapshot->'cards') is distinct from 'array'
      or jsonb_typeof(snapshot->'relics') is distinct from 'array'
      or (snapshot->'build'<>'null'::jsonb and
@@ -203,6 +207,28 @@ returns text language sql immutable strict set search_path = '' as $$
        + get_byte(digest_bytes,2)*256 + get_byte(digest_bytes,3)) % 7)::int
   ];
 $$;
+
+-- Имя для рейтинга задаётся игроком отдельно. Сравнение в локали C фиксирует
+-- границы алфавитов независимо от настроек сервера. Разрешены только обычные пробелы.
+create or replace function private.spire_game_name(raw_name text, fp bytea)
+returns text language sql immutable set search_path = '' as $$
+  with cleaned(value) as (
+    select regexp_replace(regexp_replace(btrim(raw_name), '^@ *', ''), ' +', ' ', 'g') collate "C"
+  )
+  select case when char_length(value) between 2 and 24
+                   and value !~ '[^A-Za-zА-Яа-яЁё0-9_ -]'
+                   and value ~ '[A-Za-zА-Яа-яЁё0-9]'
+                   and value !~* 'http'
+              then value
+              else 'Странник '||substr(encode(fp,'hex'),1,6) end
+  from cleaned;
+$$;
+
+-- У старых имён нет надёжного признака происхождения. Заменяем их все, включая
+-- похожие на игровые имена. Повторный запуск оставляет новые подписи и все очки.
+alter table public.players add column if not exists game_name_set boolean not null default false;
+update public.players set nickname=private.spire_game_name(null,fingerprint), game_name_set=true
+  where not game_name_set;
 
 create or replace function private.spire_submit(
   p_player_key text, p_run jsonb, p_verified boolean, p_username text
@@ -322,26 +348,20 @@ begin
     raise sqlstate 'PT400' using message='Счёт не совпадает с пересчётом на сервере.';
   end if;
 
-  v_name := case
-    when p_verified and p_username ~ '^[A-Za-z0-9_]{1,32}$' then '@'||p_username
-    when p_verified and left(p_username,1)=':' and char_length(p_username) between 2 and 41
-         and p_username !~ '[[:cntrl:]<>]' then substr(p_username,2)
-    when p_verified then 'Странник '||substr(encode(v_fingerprint,'hex'),1,8)
-    -- В открытом RPC это только подпись строки. Прав и статуса проверки она не даёт.
-    when jsonb_typeof(p_run->'displayName')='string'
-         and char_length(btrim(p_run->>'displayName')) between 1 and 40
-         and (p_run->>'displayName') !~ '[[:cntrl:]<>]'
-         and (p_run->>'displayName') !~ U&'[\200B-\200F\2028-\202E\2060-\206F\FEFF]'
-      then btrim(p_run->>'displayName')
-    else 'Гость '||substr(encode(v_fingerprint,'hex'),1,8) end;
-  v_hash := extensions.digest(p_run::text,'sha256');
-  insert into public.players(fingerprint,nickname,verified) values(v_fingerprint,v_name,p_verified)
+  -- Параметр p_username оставлен для совместимости RPC и намеренно игнорируется.
+  v_name := private.spire_game_name(
+    case when jsonb_typeof(p_run->'displayName')='string' then p_run->>'displayName' end,
+    v_fingerprint);
+  -- Имя принадлежит профилю. Повторная отправка с другой подписью не меняет результат.
+  v_hash := extensions.digest((p_run-'displayName')::text,'sha256');
+  insert into public.players(fingerprint,nickname,verified,game_name_set) values(v_fingerprint,v_name,p_verified,true)
     on conflict(fingerprint) do nothing;
   select player_id,last_result_at into strict v_player,v_last
     from public.players where fingerprint=v_fingerprint for update;
   select payload_hash into v_previous from private.spire_runs where player_id=v_player and run_id=v_run;
   if found then
-    if v_previous<>v_hash then
+    -- До миграции подпись игрока входила в хеш результата.
+    if v_previous<>v_hash and v_previous<>extensions.digest(p_run::text,'sha256') then
       raise sqlstate 'PT409' using message='Этот забег уже записан с другими результатами.';
     end if;
     return jsonb_build_object('ok',true,'score',v_score,'duplicate',true,'verified',p_verified);
@@ -366,7 +386,7 @@ begin
 
   insert into private.spire_runs(player_id,run_id,payload_hash,finished_at,mode,hero,floor,win,score,ascension,loadout)
     values(v_player,v_run,v_hash,v_now,v_mode,v_hero,v_floor,v_win,v_score,v_level,v_loadout);
-  update public.players set nickname=v_name, last_result_at=v_now, true_ending=true_ending or v_true,
+  update public.players set nickname=v_name, game_name_set=true, last_result_at=v_now, true_ending=true_ending or v_true,
     peak=peak or (v_win and v_level=15),
     hero_ascension=case when v_win and v_mode='normal'
       then jsonb_set(hero_ascension,array[v_hero],
@@ -418,7 +438,8 @@ begin
     union all
     select player_id,hero,floor,win,score,finished_at,ascension,loadout from weekly
   ), top_list as (
-    select c.*,p.nickname,p.verified,p.true_ending,p.peak,coalesce(p.fingerprint=v_fingerprint,false) as me
+    select c.*,private.spire_game_name(case when p.game_name_set then p.nickname end,p.fingerprint) as nickname,
+      p.verified,p.true_ending,p.peak,coalesce(p.fingerprint=v_fingerprint,false) as me
     from candidates c join public.players p using(player_id)
     where not v_only or p.verified
     order by c.score desc,c.finished_at,c.player_id limit 50
@@ -446,7 +467,7 @@ $$;
 
 create or replace function public.submit_telegram_score(p_player_key text,p_username text,p_run jsonb)
 returns jsonb language sql volatile security definer set search_path = '' as $$
-  select private.spire_submit(p_player_key,p_run,true,p_username);
+  select private.spire_submit(p_player_key,p_run,true,null);
 $$;
 
 create or replace function public.get_leaderboard(p_period text default 'day',p_player_key text default null)
@@ -466,7 +487,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
 $$;
 
 revoke all on function private.spire_number(jsonb,text,bigint,bigint), private.spire_daily_hero(bytea),
-  private.spire_fingerprint(text,boolean), private.spire_submit(text,jsonb,boolean,text),
+  private.spire_game_name(text,bytea), private.spire_fingerprint(text,boolean), private.spire_submit(text,jsonb,boolean,text),
   private.spire_board(text,text,boolean), private.spire_leaderboard(text,text,boolean), private.spire_loadout(jsonb),
   public.submit_run_score(text,jsonb), public.get_leaderboard(text,text), public.keepalive(),
   public.submit_telegram_score(text,text,jsonb), public.get_telegram_leaderboard(text,text)

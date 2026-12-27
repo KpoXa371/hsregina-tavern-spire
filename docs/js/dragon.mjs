@@ -1,46 +1,47 @@
+import {gainEnergy} from './combat-limits.mjs'
 // Боевые карты и правила Владыки. В бою хранятся только числа, строки и обычные карты.
 export const dragonBuilds={roar:'Рёв Калесгоса',forms:'Танец Обликов',cinders:'Пепельный Ожог',hoard:'Сокровищница Гнезда',scarletWing:'Алое Крыло'}
 const A='attack', S='skill', P='power', C='common', R='rare', E='epic', L='legendary'
 export const dragonBranches={
  roar:[
-  ['drakeCall','Оклик с крыши',A,C,1,'hit:7:10 battlecry:3:5','У Фитиля новый голос. У Таверны теперь новая крыша.'],
-  ['hushPups','Стройся, мелочь!',S,C,1,'block:7:10 rallyCall:3:4','Пять хвостов в ряд. Шестой в сахарнице.'],
+  ['drakeCall','Оклик с крыши',A,C,1,'hit:7:10 battlecry:4:7','У Фитиля новый голос. У Таверны теперь новая крыша.'],
+  ['hushPups','Стройся, мелочь!',S,C,1,'block:7:10 rallyCall:7:10','Пять хвостов в ряд. Шестой в сахарнице.'],
   ['galeNote','Свист в два пальца',S,R,0,'battlecry:2:4 draw:1','Повар свистнул к ужину и собрал целую эскадрилью.'],
-  ['twinThroat','Второй голос',P,E,2,'choirDrake:1:2','Из пустого бочонка ответили сразу двое.'],
-  ['rumbleHall','Гул под сводами',A,R,1,'roarHit:6:10','Счёт крикам ведут по трещинам в потолке.'],
-  ['peakChoir','Тысяча глоток',A,L,2,'all:13:18 battlecry:4:6 rallyCall:5:7 battlecry:4:6','Когда запел последний ряд, судьи подняли таблички «Тише!».']
+  ['twinThroat','Второй голос',P,E,[2,1],'choirDrake:1:2','Из пустого бочонка ответили сразу двое.'],
+  ['rumbleHall','Гул под сводами',A,R,1,'roarHit:10:15 rallyCall:3:5','Счёт крикам ведут по трещинам в потолке.'],
+  ['peakChoir','Тысяча глоток',A,L,2,'all:17:24 battlecry:4:6 rallyCall:5:7 battlecry:4:6','Когда запел последний ряд, судьи подняли таблички «Тише!».']
  ],
  forms:[
-  ['flipWing','Резкий крен',S,C,0,'shift:1 draw:1:2','Пассажиры, закройте кружки ладонью.','x'],
+  ['flipWing','Резкий крен',S,C,[1,0],'shift:1 draw:1:2','Пассажиры, закройте кружки ладонью.','x'],
   ['turnTail','Удар с разворота',A,C,1,'hit:9:13 shift:1','Хвост почти вписался в дверной проём. Почти.'],
-  ['shedScale','Смена чешуи',S,C,1,'block:6:10 shift:1','Вырос из лат. Заодно из конюшни.'],
+  ['shedScale','Смена чешуи',S,C,1,'block:5:8 shift:1','Вырос из лат. Заодно из конюшни.'],
   ['tailWind','Попутный ветер',P,R,1,'slipstream:1:2','Два взмаха до дома. Один, если ветер с кухни.'],
   ['loopWing','Вираж над башней',A,E,2,'turnHit:13:18 shift:2','Вчерашняя вмятина на шпиле оказалась удобным ориентиром.'],
   ['auroraWing','Три цвета неба',S,L,[2,1],'shift:3 draw:2:3','На взлёте алый, в облаках синий, на посадке весь в муке.','x']
  ],
  cinders:[
-  ['coalShower','Ливень углей',S,C,1,'scorch:5:8 block:5:7','Для карамели просили один уголёк.'],
-  ['fireTongue','Язык пламени',A,C,1,'emberHit:8:12 burn:3:5','Чихать в сторону порохового погреба строго запрещено.'],
-  ['hotBellows','Кожаные мехи',S,R,0,'kindle:3:6','Больше воздуха! Булочки снизу ещё белые.','x'],
-  ['smokeRing','Дымное кольцо',S,R,1,'breath:1 draw:1:2','Обруч пролетел над баром и прожёг ровный круг в счёте.'],
-  ['cherryCoal','Вишнёвый уголь',P,E,1,'smolder:3:5','Угли из вишни пахнут вареньем даже в бою.'],
-  ['caldera','Кальдера',A,L,2,'all:10:16 scorch:6:9 breath:1','На карте здесь было озеро. Картографу уже сообщили.']
+  ['coalShower','Ливень углей',S,C,1,'scorch:8:12 block:12:17','Для карамели просили один уголёк.'],
+  ['fireTongue','Язык пламени',A,C,1,'emberHit:10:16 burn:5:8 battlecry:3:5','Чихать в сторону порохового погреба строго запрещено.'],
+  ['hotBellows','Кожаные мехи',S,R,0,'kindle:5:9 draw:1','Больше воздуха! Булочки снизу ещё белые.','x'],
+  ['smokeRing','Дымное кольцо',S,R,1,'scorch:7:10 breath:1 draw:1:2','Обруч пролетел над баром и прожёг ровный круг в счёте.'],
+  ['cherryCoal','Вишнёвый уголь',P,E,1,'smolder:8:12 breath:1','Угли из вишни пахнут вареньем даже в бою.'],
+  ['caldera','Кальдера',A,L,2,'all:14:21 scorch:12:16 breath:1','На карте здесь было озеро. Картографу уже сообщили.']
  ],
  hoard:[
-  ['nestEgg','Яйцо в золе',A,C,1,'hit:7:10','Тихо. Изнутри опять постучали.'],
-  ['oldCoin','Старинная монета',S,C,1,'block:6:9','Каждый год Фитиль добавляет на ребро новую зарубку.'],
-  ['agedGold','Залежи золота',S,R,2,'block:12:16 draw:1','Пролежит подольше — заберёте без пошлины.'],
+  ['nestEgg','Яйцо в золе',A,C,1,'hit:11:16','Тихо. Изнутри опять постучали.'],
+  ['oldCoin','Старинная монета',S,C,1,'block:13:18','Каждый год Фитиль добавляет на ребро новую зарубку.'],
+  ['agedGold','Залежи золота',S,R,2,'block:19:27 draw:1','Пролежит подольше — заберёте без пошлины.'],
   ['hotVault','Прогреть кладку',S,R,0,'incubate:1:2 draw:1','Курьеры отказались везти посылку, которая растёт в дороге.','x'],
-  ['goldNest','Соломенный сейф',P,E,1,'brooding:3:5','На замок денег не хватило. На дракона хватило.'],
-  ['vaultFlight','Пробуждение клада',A,L,3,'all:20:28','Когда сокровища расправили крылья, вор вернул даже мелочь.']
+  ['goldNest','Соломенный сейф',P,E,1,'brooding:8:12','На замок денег не хватило. На дракона хватило.'],
+  ['vaultFlight','Пробуждение клада',A,L,3,'all:28:38','Когда сокровища расправили крылья, вор вернул даже мелочь.']
  ],
  scarletWing:[
-  ['scaleMail','Сомкнуть пластины',S,C,1,'block:8:11 reserve:2:4','В щель между латами пролезает ровно одна жалоба.'],
-  ['redTalon','Багровый коготь',A,C,1,'stripArmor:10:18 hit:8:11','Снял с противника доспех. Открывать банку так же удобно.'],
-  ['glareWing','Грозный взгляд',A,R,1,'rendWing:2:4 hit:8:12','Никто не признался, кто первый моргнул.'],
-  ['ironFeather','Железное перо',S,R,1,'block:7:10 rallyCall:4:6','Просили автограф. Вышла гравировка.'],
-  ['cliffDrop','Камнем вниз',A,E,2,'diveHit:12:18','Спорили, на какой высоте он откроет крылья. Едва успели.'],
-  ['crimsonSky','Алый закат',A,L,2,'rendWing:4:6 diveHit:16:22','В журнале полётов одна запись. «В следующий раз выше».'],
+  ['scaleMail','Сомкнуть пластины',S,C,1,'block:10:14 reserve:4:6 shift:1','В щель между латами пролезает ровно одна жалоба.'],
+  ['redTalon','Багровый коготь',A,C,1,'stripArmor:10:18 hit:13:19 rallyCall:6:9','Снял с противника доспех. Открывать банку так же удобно.'],
+  ['glareWing','Грозный взгляд',A,R,1,'rendWing:2:4 rallyCall:8:12 hit:11:16','Никто не признался, кто первый моргнул.'],
+  ['ironFeather','Железное перо',S,R,1,'block:10:15 rallyCall:3:4 rendWing:1:2','Просили автограф. Вышла гравировка.'],
+  ['cliffDrop','Камнем вниз',A,E,2,'diveHit:19:27','Спорили, на какой высоте он откроет крылья. Едва успели.'],
+  ['crimsonSky','Алый закат',A,L,2,'rendWing:4:6 diveHit:22:30','В журнале полётов одна запись. «В следующий раз выше».'],
   ['firstDragon','Первый из кладки',S,L,[2,1],'shield:1 scorch:7:10 breath:1 shift:1','Фитиль оставил кусочек скорлупы. Теперь в нём варят какао.','ux']
  ]
 }
@@ -53,11 +54,11 @@ export const dragonGear={
  ],
  small:[
   ['skyBell','Колокол дозора','Первая смена Облика за ход даёт 4 Блока.','Пока звон слышен, крыша на месте.','forms'],
-  ['rubyClasp','Рубиновая пряжка','Начните бой с 8 Блока и 4 Резерва.','На пряжке отпечатался целый рыцарский герб.','scarletWing']
+  ['rubyClasp','Рубиновая пряжка','Начните бой с 12 Блока и 7 Резерва.','На пряжке отпечатался целый рыцарский герб.','scarletWing']
  ],
  large:[
   ['choirHorn','Горн стаи','Начните бой со Вторым голосом 1. Боевые кличи звучат дважды.','У горниста внезапно нашёлся дуэт.','roar'],
-  ['emberCradle','Колыбель из углей','Начните бой с 4 Вишнёвого угля. Каждое Дыхание Дракона оставляет Ожог.','Здесь Фитиль впервые подпалил свою колыбельную.','cinders']
+  ['emberCradle','Колыбель из углей','Начните бой с 7 Вишнёвого угля. Каждое Дыхание Дракона оставляет Ожог.','Здесь Фитиль впервые подпалил свою колыбельную.','cinders']
  ]
 }
 export const dragonBrews=[
@@ -71,17 +72,17 @@ export const dragonTerms=[
  ['forms','Облики','В Пламени удары карт сильнее на 2 и оставляют 1 Ожог. В Чешуе карты дают на 2 Блока больше. Вход в Чешую даёт 6 Блока.','Начинаете в Пламени. Смените Облик перед защитой.','fire'],
  ['shift','Жар Гнезда','Смена Облика даёт по делению Жара и Дыхания. Каждые три смены дают Божественный щит. С Сердцем Гнезда получите ещё 1 энергию.','Если Жара уже 2, одного поворота хватит для щита.','shield'],
  ['battlecry','Боевой клич','Бьёт всех или даёт Блок сразу. Каждый клич и каждый его повтор заряжают Дыхание Дракона на одно деление.','Два голоса и одна смена Облика запустят Дыхание.','sword'],
- ['burn','Ожог','Усиливает Язык пламени на величину Ожога. Дыхание Дракона расходует весь Ожог цели, нанося за каждую единицу ещё 2 урона.','С 6 Ожога враг получит на 12 урона больше от Дыхания.','fire'],
- ['breath','Дыхание Дракона','За каждые три клича или смены Облика волна огня бьёт всех на 8 плюс 4 за каждый пройденный акт и 2 за каждый Ожог. В Пламени ещё +3. Прямой вызов с карты не сбрасывает счётчик.','В I акте в Пламени при 4 Ожога волна ударит на 19. Щит и Блок могут её остановить.','fire'],
+ ['burn','Ожог','Усиливает Язык пламени на величину Ожога. Мехи не удваивают копии Ожогов повторно. Первый раз за ход при сжигании хотя бы 4 Ожогов на одной цели вы получаете 3 Блока в I акте, 6 во II, 9 в III и 12 в IV. За каждые два прошедших хода добавьте ещё 2 Блока, максимум 10. Дыхание Дракона расходует весь Ожог цели, нанося за каждую единицу ещё 2 урона.','С 6 Ожога враг получит на 12 урона больше от Дыхания.','fire'],
+ ['breath','Дыхание Дракона','За каждые три клича или смены Облика волна огня бьёт всех на 8 плюс 7 за каждый пройденный акт и 2 за каждый Ожог. В Пламени ещё +3. Прямой вызов с карты не сбрасывает счётчик.','В I акте в Пламени при 4 Ожога волна ударит на 19. Щит и Блок могут её остановить.','fire'],
  ['mature','Выдержка','В конце хода карта остаётся в руке и растёт до трёх раз. Розыгрыш сбрасывает рост. Лимит руки действует и при доборе.','После двух ходов Яйцо в золе бьёт на 12 сильнее.','cards'],
  ['choirDrake','Второй голос','Каждый заряд даёт ещё один повтор Боевого клича, до трёх кличей вместо одного.','При двух голосах и одном кличе получите сразу полную шкалу Дыхания.','sword'],
  ['slipstream','Попутный ветер','Первая смена Облика в каждом ходу даёт 1 энергию и карты по числу зарядов.','Ветер 2 даёт 1 энергию и две карты.','energy'],
  ['smolder','Вишнёвый уголь','После каждого Дыхания Дракона накладывает новый Ожог на живых врагов.','Уголь 3 оставляет 3 Ожога для следующей волны.','fire'],
  ['brooding','Соломенный сейф','В конце хода за каждую оставшуюся в руке карту с Выдержкой получите Блок.','Сейф 3 и две карты дают 6 Блока.','block'],
- ['rendWing','Срыв защиты','Убирает Блок и Божественные щиты врага. Снижает его Силу до нуля, но не ниже.','У противника 5 Силы. Срыв защиты 2 оставит 3.','vuln'],
+ ['rendWing','Срыв защиты','Убирает Блок и Божественные щиты врага. Снижает его Силу на указанное число, но не ниже нуля.','У противника 5 Силы. Срыв защиты 2 оставит 3.','vuln'],
  ['diveHit','Пикирование','Добавьте половину вашего Блока к удару. Если у врага осталось не больше половины ХП, удвойте сумму перед учётом Силы.','12 урона при 10 Блока превратятся в 34 по раненой цели.','sword']
 ]
-export const dragonRefs={rallyCall:['battlecry','block'],battlecry:['battlecry','breath'],roarHit:['battlecry'],emberHit:['burn'],incubate:['mature'],scorch:['burn'],kindle:['burn'],shift:['shift','forms','shield'],turnHit:['shift'],diveHit:['diveHit','block']}
+export const dragonRefs={rendWing:['rendWing','block','shield','str'],rallyCall:['battlecry','block'],battlecry:['battlecry','breath'],roarHit:['battlecry'],emberHit:['burn'],incubate:['mature'],scorch:['burn'],kindle:['burn'],shift:['shift','forms','shield'],turnHit:['shift'],diveHit:['diveHit','block']}
 const growth={nestEgg:6,oldCoin:5,agedGold:0,vaultFlight:10}
 export const retained=id=>Object.hasOwn(growth,id)
 export const ageBonus=c=>c.age?(growth[c.id]||0)*c.age:0
@@ -97,11 +98,11 @@ const phrases={
  turnHit:n=>n+' урона и ещё по 3 за каждую смену Облика в бою',
  slipstream:n=>'При первой смене Облика за ход получите 1 энергию и '+(n===1?'карту':'две карты'),
  scorch:n=>'Всем врагам +'+n+' Ожога',burn:n=>'Цели +'+n+' Ожога',
- emberHit:n=>n+' урона плюс Ожог цели',kindle:n=>'Удваивает Ожог всех врагов и добавляет ещё '+n,
+ emberHit:n=>n+' урона плюс Ожог цели',kindle:n=>'Удваивает исходный Ожог всех врагов и добавляет ещё '+n,
  breath:()=>'Выпускает Дыхание Дракона',smolder:n=>'После Дыхания на врагах остаётся '+n+' Ожога',
  incubate:n=>'Выдержка всех карт в руке растёт на '+(n===1?'один ход':'два хода'),
  brooding:n=>'В конце хода +'+n+' Блока за каждую карту с Выдержкой в руке',
- rendWing:n=>'Снимает Блок, щиты и до '+n+' Силы цели',
+ rendWing:n=>'Снимает весь Блок и все Божественные щиты цели. Снижает её Силу на '+n,
  diveHit:n=>n+' урона плюс половина Блока. Вдвое сильнее против цели с половиной ХП или меньше'
 }
 export const dragonText=(k,n)=>phrases[k]?.(n)
@@ -117,8 +118,8 @@ export function dragonRules({block,draw,trigger,add,fx,hit,aoe,alive}){
   const b=s.battle
   Object.assign(b,{form:'fire',cries:0,shifts:0,breathMeter:0})
   if(trigger(s,'choirHorn'))add(b.status,'choirDrake',1)
-  if(trigger(s,'emberCradle'))add(b.status,'smolder',4)
-  if(trigger(s,'rubyClasp')){block(s,8);add(b.status,'reserve',4)}
+  if(trigger(s,'emberCradle'))add(b.status,'smolder',7)
+  if(trigger(s,'rubyClasp')){block(s,12);add(b.status,'reserve',7)}
  }
  function scorch(s,n){for(const e of alive(s))add(e.status,'burn',n)}
  function breathe(s){
@@ -126,8 +127,13 @@ export function dragonRules({block,draw,trigger,add,fx,hit,aoe,alive}){
   if(b.tongTurn!==b.turn&&trigger(s,'coalTong')){b.tongTurn=b.turn;scorch(s,3)}
   fx('breath')
   for(const e of alive(s)){
-   const amount=(b.form==='fire'?11:8)+4*(s.act-1)+2*(e.status.burn||0)
+   const amount=(b.form==='fire'?11:8)+7*(s.act-1)+2*(e.status.burn||0)
+   if(e.status.burn>=4&&b.cinderTurn!==b.turn){
+     b.cinderTurn=b.turn
+     block(s,3*s.act+Math.min(10,Math.floor((b.turn-1)/2)*2))
+   }
    delete e.status.burn
+   delete e.copiedBurn
    hit(s,e,amount)
   }
   if(b.status.smolder)scorch(s,b.status.smolder)
@@ -146,11 +152,11 @@ export function dragonRules({block,draw,trigger,add,fx,hit,aoe,alive}){
   if(b.shiftTurn!==b.turn){
    b.shiftTurn=b.turn
    if(trigger(s,'skyBell'))block(s,4)
-   if(p.slipstream){b.energy++;draw(s,p.slipstream)}
+   if(p.slipstream){gainEnergy(b);draw(s,p.slipstream)}
   }
   if(!(b.shifts%3)){
    add(p,'shield',1);fx('divine','hero',1)
-   if(trigger(s,'nestHeart'))b.energy++
+   if(trigger(s,'nestHeart'))gainEnergy(b)
   }
   charge(s)
  }
@@ -182,7 +188,11 @@ export function dragonRules({block,draw,trigger,add,fx,hit,aoe,alive}){
     break
    case 'burn':if(t.hp)add(t.status,'burn',n);break
    case 'scorch':scorch(s,n);break
-   case 'kindle':for(const e of alive(s))add(e.status,'burn',n+(e.status.burn||0));break
+   case 'kindle':for(const e of alive(s)){
+     const copied=Math.max(0,(e.status.burn||0)-(e.copiedBurn||0))
+     add(e.status,'burn',n+copied)
+     e.copiedBurn=(e.copiedBurn||0)+copied
+    }break
    case 'breath':breathe(s);break
    case 'incubate':grow(b,n);break
    case 'rendWing':
@@ -212,28 +222,32 @@ export function dragonBrief(c,b,steps,values){
   case 'dragonStrike':return t(num(),' урона')
   case 'dragonGuard':return t(num(),' Блока')
   case 'drakeCall':return t(num(),' урона. Клич на '+m)
-  case 'hushPups':case 'ironFeather':return t(num(),' Блока. Клич +'+m)
+  case 'hushPups':return t(num(),' Блока. Клич +'+m)
+  case 'ironFeather':return t('Блок ',num(),'. Клич +'+m+'. Срыв '+steps[2][1])
   case 'galeNote':return t('Всем '+n+'. Добор '+m)
   case 'twinThroat':return t('Кличи ×'+(n+1))
-  case 'rumbleHall':case 'cliffDrop':return t(num(),' урона')
+  case 'rumbleHall':return t(num(),' урона. Клич +'+m+' Блока')
+  case 'cliffDrop':return t(num(),' урона')
   case 'peakChoir':return t('Всем ',num(),'. Ещё 3 клича')
   case 'flipWing':case 'auroraWing':return t('Облик ×'+n+'. Добор '+m)
   case 'turnTail':case 'loopWing':return t(num(),' урона. Облик ×'+m)
   case 'shedScale':return t(num(),' Блока и поворот')
   case 'tailWind':return t('За поворот +1⚡ и добор '+n)
   case 'coalShower':return t('Ожог '+n+'. Блок ',num(1))
-  case 'fireTongue':return t(num(),' урона. Ожог '+m)
-  case 'hotBellows':return t('Ожог ×2 и ещё '+n)
-  case 'smokeRing':return t('Дыхание и добор '+m)
-  case 'cherryCoal':return t('После Дыхания Ожог '+n)
-  case 'caldera':return t('Всем ',num(),'. Ожог и взрыв')
+  case 'fireTongue':return t(num(),' урона. Ожог '+m+'. Клич на '+steps[2][1])
+  case 'hotBellows':return t('До 20 Ожогов ×2 и +'+n+'. +1 карта')
+  case 'smokeRing':return t('Всем Ожог '+n+'. Дыхание. Добор '+steps[2][1])
+  case 'cherryCoal':return t('Дыхание. После каждого Ожог '+n)
+  case 'caldera':return t('Всем ',num(),' урона и '+m+' Ожога. Дыхание')
   case 'nestEgg':return t(num(),' урона'+age)
   case 'oldCoin':case 'agedGold':return t(num(),' Блока'+(m?' и добор':'')+age)
   case 'hotVault':return t('Выдержка +'+n+'. Добор')
   case 'goldNest':return t('За Выдержку +'+n+' Блока')
   case 'vaultFlight':return t('Всем ',num(),age)
-  case 'scaleMail':return t(num(),' Блока. Резерв '+m)
-  case 'redTalon':case 'glareWing':case 'crimsonSky':return t('Срыв и удар на ',num(1))
+  case 'scaleMail':return t(num(),' Блока. Резерв '+m+'. Смена Облика')
+  case 'redTalon':return t('−'+n+' Блока. Удар ',num(1),'. Клич +'+steps[2][1]+' Блока')
+  case 'glareWing':return t('Срыв '+n+'. Клич +'+m+' Блока. Удар ',num(2))
+  case 'crimsonSky':return t('Срыв '+n+'. Удар на ',num(1))
   case 'firstDragon':return t('Щит, Ожог, взрыв и поворот')
  }
 }

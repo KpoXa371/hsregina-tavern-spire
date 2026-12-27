@@ -148,7 +148,7 @@ module.exports=async function checkScenes(open,snap){
  })
  await point('touchEnd')
  await touch.detach()
- assert.equal((await read()).battle.block,den.battle.block+8) // 6 Блока и 2 Укрепления в этой руке
+ assert.equal((await read()).battle.block,den.battle.block+14) // 12 Блока и 2 Укрепления в этой руке
  assert.equal(await p.evaluate(()=>Promise.race([window.denFlash,new Promise(r=>setTimeout(()=>r(null),1000))])),'denBloom')
  await p.waitForTimeout(115) // Снимаем пик свечения, а не первый прозрачный кадр.
  await p.screenshot({path:(process.env.SPIRE_SHOTS||'.tmp')+'/v4-gold-den-flash.png'})

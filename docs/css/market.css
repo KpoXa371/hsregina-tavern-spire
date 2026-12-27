@@ -1,0 +1,26 @@
+/* Стоимость ролла всегда видна, даже у дальнего края витрины. */
+.market-actions{
+ display:grid;grid-template-columns:minmax(0,1fr) clamp(92px,28cqw,136px);
+ gap:8px;align-items:stretch;width:100%
+}
+.market-actions .purpleBtn,.market-roll{
+ min-height:46px;border-radius:14px;gap:5px;font-size:clamp(13px,3.55cqw,16px)
+}
+.market-actions .ico{width:18px;height:18px}
+.market-roll{
+ padding:5px 7px;font-weight:800;line-height:1.15;
+ border:1px solid #69e2d3a6;background:linear-gradient(150deg,#17424c,#152338);
+ color:#ddfff8;box-shadow:inset 0 1px 5px #69e2d318
+}
+.market-roll>.ico{color:#7df8da}
+.market-roll .stat{
+ gap:2px;min-height:25px;padding:3px 6px;border-radius:9px;
+ background:#0b0c1ea8;font-variant-numeric:tabular-nums
+}
+.market-roll .stat .ico{width:16px;height:16px}
+.market-roll:disabled{opacity:.74;border-color:#796c8c;background:#211d33;color:#d4cbdf;filter:none}
+.market-roll:disabled>.ico{color:inherit}
+@media (max-width:355px){
+ .market-actions{gap:6px}
+ .market-roll{padding-inline:4px;gap:4px}
+}

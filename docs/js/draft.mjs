@@ -135,10 +135,27 @@ export function offerSlots(source,act,n,r,group){
   })
 }
 
+// До первой добавленной карты ветки в Забеге дня предложения общие.
+// Ни бесплатный аксессуар, ни порядок стартовой колоды не должны их менять.
+function offerProfile(s){
+  if(s.mode==='daily'){
+    const initial=Object.values(startingSlots(s))
+    const invested=s.deck.some(c=>{
+      if(!cardBranches(c.id,s.hero).length)return false
+      const slot=initial.indexOf(c.id)
+      if(slot<0)return true
+      initial.splice(slot,1)
+      return false
+    })
+    if(!invested)return {active:[],supported:false,matches:()=>false,weight:()=>1}
+  }
+  return draftWeights(s)
+}
+
 // Слот поддержки резервируется в последней подходящей редкости. Если сборка
 // уже попала в предыдущий слот, этот выбор тоже остаётся свободным.
 export function selectOffers(s,slots,fallback,guarantee,source='fight'){
-  const profile=draftWeights(s),seen=new Set(),offers=[]
+  const profile=offerProfile(s),seen=new Set(),offers=[]
   const reserved=guarantee&&(profile.supported||source==='boss'&&profile.active.length)?
     slots.findLastIndex(({group})=>group.some(profile.matches)):-1
   let matched=false

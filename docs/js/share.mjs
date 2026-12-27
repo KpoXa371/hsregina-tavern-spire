@@ -1,3 +1,4 @@
+import {journalOutcome,readLoadout,normalizeHeroName} from './records.mjs'
 import {rank,lastFloor} from './limits.mjs'
 import {score,HEROES,CARDS,RELICS} from './engine.mjs'
 import {heroArt,cardArt,relicArt} from './art.mjs'
@@ -140,8 +141,17 @@ function mascotOnDais(ctx,portrait,won){
  for(const [sx,sy,r] of [[88,254,11],[291,214,9],[80,517,7],[260,449,7],[449,337,11]])spark(ctx,sx,sy,r,'#ffe498')
 }
 
-async function resultCanvas(s,streak){
- const cards=highlights(s.deck,s.hero)
+// Исторический снимок не содержит данных боя или полной колоды. Не пересчитываем
+// старый счёт по новым правилам и не подменяем его результатом текущего похода.
+export function journalCard(t){
+ const data=readLoadout(t.loadout,t.hero)
+ return {hero:t.hero,date:t.date,mode:t.mode,ascension:t.ascension||0,totalFloor:t.floor,
+  act:t.act||(t.crown||t.floor>45+Number(t.ascension===15)?4:3),won:!!t.win,trueEnding:!!t.win&&!!t.crown,
+  score:t.score,streak:t.streak||0,outcome:journalOutcome(t),deck:data?.cards||[],deckSize:data?.deckSize,
+  relics:data?.relics||[],relicCount:t.relicCount??data?.relics.length}
+}
+async function resultCanvas(s,streak,journal,name){
+ const cards=journal?s.deck.slice(0,3):highlights(s.deck,s.hero)
  const relics=s.relics.length>3?[s.relics[0],...s.relics.slice(-2)]:s.relics
  const [hero,avatar,portrait,art,badges]=await Promise.all([
   raster(heroArt(s.hero),800,1000),
@@ -206,7 +216,9 @@ async function resultCanvas(s,streak){
  ctx.drawImage(hero,204,298,286,357.5)
  mascotOnDais(ctx,portrait,s.won)
  const summit=s.won&&s.ascension===15
- const mode=s.mode==='daily'?'ЗАБЕГ ДНЯ  ·  '+s.date:'ОБЫЧНЫЙ ПОХОД'+(!summit&&s.ascension?'  ·  ВОЗВЫШЕНИЕ '+rank[s.ascension]:'')
+ const ordinary=journal&&s.date?'ПОХОД  ·  '+s.date:'ОБЫЧНЫЙ ПОХОД'
+ const mode=s.mode==='daily'?'ЗАБЕГ ДНЯ  ·  '+s.date:ordinary+(!summit&&s.ascension?'  ·  ВОЗВЫШЕНИЕ '+rank[s.ascension]:'')
+ write(name,511,206,35,white,493)
  write(mode,511,260,26,purple,summit?350:491)
  if(summit){
    frame(ctx,876,233,124,52,21,'#802526','#ffbd4c',3)
@@ -215,7 +227,7 @@ async function resultCanvas(s,streak){
  write(s.trueEnding?'Истинный финал':s.won?'Победа!':'Поражение',508,343,84,s.won?yellow:white,499,'left',true)
  write(HEROES[s.hero].name,511,419,35,gray,493)
  write('ОЧКИ',511,502,25,yellow)
- write(score(s).toLocaleString('ru-RU'),508,583,85,yellow,256,'left',true)
+ write((journal?s.score:score(s)).toLocaleString('ru-RU'),508,583,85,yellow,256,'left',true)
  write('ЭТАЖ',803,502,25,ice)
  write(s.totalFloor+' / '+lastFloor(s),800,583,59,white,204,'left',true)
  if(s.won&&streak>=2){
@@ -246,10 +258,12 @@ async function resultCanvas(s,streak){
   write('СЕРИЯ ПОБЕД · '+streak,767,665,28,'#fff2b5',371,'center',true)
   spark(ctx,964,663,10,yellow)
  }
+ if(journal&&!s.won)write(s.outcome,511,661,26,gray,491)
  rule(708)
 
  write('Лучшие карты',72,754,36,white,572,'left',true)
- write('В колоде  ·  '+s.deck.length,1006,755,27,gray,324,'right')
+ if(journal&&!cards.length)write('Карты в этом походе не записаны',540,895,31,gray,915,'center')
+ if(!journal||s.deckSize!=null)write('В колоде  ·  '+(journal?s.deckSize:s.deck.length),1006,755,27,gray,324,'right')
  const tileW=296
  const cardStart=(1080-(cards.length*(tileW+22)-22))/2
  cards.forEach((card,i)=>{
@@ -273,7 +287,8 @@ async function resultCanvas(s,streak){
  })
 
  write('Реликвии',72,1067,36,white,470,'left',true)
- write('Собрано  ·  '+s.relics.length,1006,1068,27,gray,324,'right')
+ if(journal&&!relics.length)write(s.relicCount===0?'Без реликвий':'Реликвии в этом походе не записаны',540,1150,30,gray,915,'center')
+ if(!journal||s.relicCount!=null)write('Собрано  ·  '+(journal?s.relicCount:s.relics.length),1006,1068,27,gray,324,'right')
  const relStart=(1080-(relics.length*(tileW+22)-22))/2
  relics.forEach((id,i)=>{
   const x=relStart+i*(tileW+22)+tileW/2
@@ -298,9 +313,12 @@ function saveLocal(blob){
  setTimeout(()=>URL.revokeObjectURL(link.href),60000)
 }
 
-export async function shareResult(s,action,toast,streak=0){
+export async function shareResult(s,action,toast,streak=0,heroName=''){
  const share=action==='share'
- const canvas=await resultCanvas(s,streak)
+ const journal=action==='journal'
+ if(journal){s=journalCard(s);streak=s.streak}
+ // Исторические записи могут содержать прежнее имя. Берём только актуальную подпись игрока.
+ const canvas=await resultCanvas(s,streak,journal,normalizeHeroName(heroName)||'Странник')
  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
  if(!blob){toast('Не удалось создать PNG. Попробуйте ещё раз.');return}
  if(share && navigator.share && typeof File!=='undefined'){

@@ -1,3 +1,4 @@
+import {droneLimit,POISON_LIMIT} from './combat-limits.mjs'
 import {CARDS,canTarget,isStrike,isDefense,areaStrike} from './engine.mjs'
 import {levelOf,goldBeasts} from './builds.mjs'
 import {ageBonus,ageDiscount,retained} from './dragon.mjs'
@@ -43,7 +44,8 @@ function enemyBonus(k,e){
   case 'corrosion':case 'corrodeAll':return !st.evade&&(e.block||st.shield)
   case 'plank':return st.weak||st.vuln
   case 'feverBurst':return st.weak||st.vuln||st.bleed||st.poison
-  case 'sting':case 'venomSpine':case 'multiply':case 'outbreak':return st.poison
+  case 'multiply':return st.poison>0&&st.poison<POISON_LIMIT
+  case 'sting':case 'venomSpine':case 'outbreak':return st.poison
   case 'breath':case 'emberHit':case 'kindle':return st.burn
   case 'diveHit':return e.hp*2<=e.maxHp
  }
@@ -87,9 +89,10 @@ function effectBonus(s,c,k,n,passes){
   case 'rubySalvo':case 'acidBatch':return b.hand.some(x=>x.id==='gem')
   case 'retort':case 'elixirKit':return p.nightBrew
   // Орбита.
+  case 'microbots':return c.id==='copperCloud'&&drones.length+passes>5
   case 'swarmFire':case 'rail':case 'sortie':case 'hotLaunch':case 'chipOff':case 'overload':return drones.length
   case 'moduleFusion':return drones.length>=2
-  case 'magnet':return drones.some(d=>d.power<(d.type==='energy'?3:d.mega?24:12))
+  case 'magnet':return drones.some(d=>d.power<droneLimit(d))
   case 'carpetFly':return p.overheat||drones.some(d=>d.type==='attack')
   case 'arcBank':case 'arcWelder':return p.nextEnergy||drones.some(d=>d.type==='energy')
   case 'fuse':return drones.some(d=>d.type==='energy')
@@ -101,7 +104,8 @@ function effectBonus(s,c,k,n,passes){
   case 'stampede':case 'chorus':case 'toll':case 'release':return pack.length
   case 'feign':case 'funeralPyre':case 'devour':return echoFactor(b)>1||pack.some(d=>d.fused||d.gold||d.reborn&&k!=='feign')
   case 'claw':return b.rattles
-  case 'leapBite':case 'longLeap':return pack.some(d=>leaps(d)>0)
+  case 'leapBite':return pack.some(d=>leaps(d)>0)
+  case 'longLeap':return pack.length>1
   case 'packBite':return p.packPower||pack.length
   case 'barrowGuard':return p.barrow
   case 'recall':return b.lastSpirit

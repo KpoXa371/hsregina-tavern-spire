@@ -35,6 +35,15 @@ function enter(s,chapter,type){
   act(s,{type:'node',id:node.id})
 }
 function finishFight(s){
+  if(s.battle.type==='elite'){
+    const b=s.battle
+    assert.ok([1,2,3].includes(b.enemies.length))
+    for(const e of b.enemies)Object.assign(e,{hp:1,status:{},block:0})
+    b.hand=[{id:'slice',uid:b.nextUid++}]
+    act(s,{type:'play',index:0})
+    assert.ok(b.enemies.every(e=>e.hp===0))
+    return
+  }
   assert.equal(s.battle.enemies.length,1)
   Object.assign(s.battle.enemies[0],{hp:1,phase:2,status:{},block:0})
   s.potions=['fire']

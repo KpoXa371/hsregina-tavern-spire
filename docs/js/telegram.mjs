@@ -42,7 +42,14 @@ export function challengeURL(run,streak=0){
 }
 
 export function challengeFriend(run,streak,host=window){
- const link=challengeURL(run,streak)
+ return openLink(challengeURL(run,streak),host)
+}
+
+export function sendFeedback(host=window){
+ return openLink('https://t.me/hsregina_spire_bot?start=feedback',host)
+}
+
+function openLink(link,host){
  const app=host.Telegram?.WebApp
  if(typeof app?.openTelegramLink==='function'){
   try{return app.openTelegramLink(link)}catch{ /* Старые версии SDK могут не поддерживать пересылку. */ }

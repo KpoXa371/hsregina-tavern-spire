@@ -83,7 +83,7 @@ module.exports=async function checkArsenal(open,snap){
  await snap('encore',p)
  // Воспроизводим финальную команду реального победного маршрута на XV.
  const {decide}=await import('./simulate_balance.mjs')
- const high=createRun({hero:'mech',ascension:15,unlocks:['mech'],seed:'highest-2',runId:'01'.repeat(16),date:'2026-01-02'})
+ const high=createRun({hero:'mech',ascension:15,unlocks:['mech'],seed:'highest-7',runId:'01'.repeat(16),date:'2026-01-02'})
  let move,before,n=0
  while(high.phase!=='result'){
    assert(++n<5500)

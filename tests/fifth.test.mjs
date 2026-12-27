@@ -89,7 +89,7 @@ test('Полный заказ · один раз за ход, метка за к
  assert.equal(b.triplets.guard,1)
  assert.equal(b.triplets.strike,1)
  assert.equal(cardInfo(b.hand[0],s).cost,0)
- assert.equal(cardInfo('tableRap',s).briefParts[0].text,'20')
+ assert.equal(cardInfo('tableRap',s).briefParts[0].text,String(CARDS.tableRap.ops[0][1]+3*4))
  cast(s,'singAlong')
  assert.equal(b.status.inspiration,6)
  assert.equal(b.triplets.guard,1)
@@ -102,33 +102,38 @@ test('Парадокс · копия, повтор атаки, Удвоение 
  const s=start('chrono'),b=s.battle
  deal(s,'chronoGuard')
  cast(s,'clockTrace');cast(s,'doubleTake')
- assert.equal(b.status.paradox,2)
- assert.equal(b.block,10)
+ const charge=CARDS.clockTrace.ops[1][1]
+ assert.equal(b.status.paradox,charge+1)
+ assert.equal(b.block,CARDS.doubleTake.ops[0][1]+CARDS.clockTrace.ops[0][1])
  cast(s,'mirrorPage')
- assert.equal(b.status.paradox,3)
+ assert.equal(b.status.paradox,charge+2)
  assert(b.hand.some(c=>c.temp&&c.id==='doubleTake'&&cardInfo(c,s).cost===0))
  b.status.echo=1;b.status.duplicate=1
  const hp=b.enemies[0].hp
- assert.match(cardInfo('rewoundDart',s).desc,/17 → 20 → 23 → 26/)
+ const hits=[2,3,4,5].map(i=>CARDS.rewoundDart.ops[0][1]+(charge+i)*3)
+ assert(cardInfo('rewoundDart',s).desc.includes(hits.join(' → ')))
  cast(s,'rewoundDart')
- assert.equal(b.status.paradox,6)
- assert.equal(b.enemies[0].hp,hp-17-20-23-26)
+ assert.equal(b.status.paradox,charge+5)
+ assert.equal(b.enemies[0].hp,hp-hits.reduce((a,b)=>a+b))
 })
 
 test('Мутаген · снятие щита, броня, отравление, Шипы, перегонка Самоцветов',()=>{
  const s=start('alchemist'),b=s.battle,e=b.enemies[0]
  e.status.shield=1;e.block=7
- assert.equal(cardInfo('acidTip',s).briefParts.findLast(p=>p.change===1).text,'8')
+ const rust=CARDS.acidTip.ops[0][1],damage=CARDS.acidTip.ops[1][1]+rust
+ assert.equal(cardInfo('acidTip',s).briefParts.findLast(p=>p.change===1).text,String(damage))
  cast(s,'acidTip')
- assert(!e.status.shield);assert.equal(e.block,0);assert.equal(e.hp,1995)
+ assert(!e.status.shield);assert.equal(e.block,0);assert.equal(e.hp,2000-damage)
+ assert.equal(e.status.poison,CARDS.acidTip.ops[2][1])
  e.status.poison=3
  cast(s,'glassThorns')
  act(s,{type:'end'})
- assert.equal(e.hp,1995-4-5)
- assert.equal(e.status.corrosion,2)
+ const thorns=1+CARDS.glassThorns.ops[0][1]
+ assert.equal(e.hp,2000-damage-(3+CARDS.glassThorns.ops[2][1]+rust)-(thorns+rust))
+ assert.equal(e.status.corrosion,rust+1)
  deal(s,'gem')
  cast(s,'rubyAlembic')
- assert.equal(e.status.corrosion,4)
+ assert.equal(e.status.corrosion,rust+3)
  assert.equal(b.exhaust.filter(c=>c.id==='gem').length,2)
  e.hp=6
  assert.equal(planFor(s,e).type,'poison')
@@ -137,14 +142,18 @@ test('Мутаген · снятие щита, броня, отравление,
 test('Микроботы · каждый вылет от вытеснения, разборки и перегрузки усиливает следующий',()=>{
  const s=start('mech'),b=s.battle,e=b.enemies[0]
  b.drones=Array.from({length:5},()=>({type:'shield',power:3}))
+ const n=CARDS.sparkNest.ops[0][1]
  cast(s,'sparkNest')
- assert.equal(b.block,3);assert.equal(e.hp,1999);assert.equal(b.status.microbots,2)
+ assert.equal(b.block,3+n);assert.equal(e.hp,2000-n);assert.equal(b.status.microbots,n+1)
+ const cut=CARDS.swarmCutter.ops[0][1]+2*(n+1)
  cast(s,'swarmCutter')
- assert.equal(b.drones.length,4);assert.equal(e.hp,1999-13-2)
- assert.equal(b.status.overheat,1);assert.equal(b.status.microbots,3)
+ const afterCut=2000-n-cut-(n+1)
+ assert.equal(b.drones.length,4);assert.equal(e.hp,afterCut)
+ assert.equal(b.status.overheat,1);assert.equal(b.status.microbots,n+2)
  cast(s,'orbitDump')
- assert.equal(b.drones.length,4);assert.equal(e.hp,1999-13-2-3-4)
- assert.equal(b.status.microbots,5)
+ assert.equal(b.drones.length,4);assert.equal(e.hp,afterCut-(n+2)-(n+3))
+ assert.equal(b.status.microbots,n+4)
+ assert.equal(b.block,3+[n,n+1,n+2,n+3].reduce((v,x)=>v+Math.min(4,x),0))
 })
 
 test('Курган · Ложная смерть без следа, Феникс оставляет два, духи возвращаются в порядке гибели',()=>{
@@ -200,6 +209,6 @@ test('Премия за Чёрную метку оплачивает следо�
  assert.deepEqual(s,before)
  play(s)
  assert.equal(b.salvos,1)
- assert.equal(e.hp,2000-6-7)
+ assert.equal(e.hp,2000-CARDS.powderCharge.ops[0][1]-7)
  assert.equal(b.doubloons,2)
 })

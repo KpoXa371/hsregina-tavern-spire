@@ -19,7 +19,7 @@ const themes={
   rush:['goldleaf','crown'],
   zero:['arc','pulse','delay','rift','lag','rewind'],
   ether:['pulse','delay','stasis','rewind','hour'],
-  loop:['tick','delay','replay','stasis','rewind','hour','supernova'],
+  loop:['tick','cloak','delay','replay','stasis','rewind','hour','supernova'],
   tempest:['spark','jolt','coil','epoch'],
   plague:['flask','mist','catalyst','sting','sap','smog','distill','plague','elixir'],
   blood:['syringe','harvest','smog','distill','elixir'],

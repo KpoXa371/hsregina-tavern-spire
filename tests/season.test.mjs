@@ -10,7 +10,7 @@ import {cardLore} from '../docs/js/lore.mjs'
 import {storyState,track} from '../docs/js/story.mjs'
 import {scoreFor} from '../docs/js/music.mjs'
 const enter=s=>act(s,{type:'node',id:available(s)[0].id})
-test('Каждый день один подарок и одно испытание. Все двадцать правил встречаются и сохраняются',async()=>{
+test('Каждый день один подарок и одно испытание. Все 32 правила встречаются и сохраняются',async()=>{
  const seen=new Set(),heroes=new Set()
  for(let n=0;n<128;n++){
   const d=await daily(new Date(Date.UTC(2026,0,n+1)).toISOString().slice(0,10))
@@ -37,7 +37,7 @@ test('Каждый день один подарок и одно испытани
   }
   heroes.add(a.hero)
  }
- assert.equal(seen.size,20);assert.deepEqual(heroes,new Set(['keeper','chrono','alchemist','mech','pack','pirate','dragon']))
+ assert.equal(seen.size,32);assert.deepEqual(seen,new Set(Object.keys(rules)));assert.deepEqual(heroes,new Set(['keeper','chrono','alchemist','mech','pack','pirate','dragon']))
 })
 test('Семь стартовых пар с собственными иллюстрациями, эффектами ★ и записями в Кодексе',()=>{
  const basics=Object.values(CARDS).filter(c=>c.basic===true)

@@ -74,12 +74,7 @@ async function telegramIdentity(raw: string, token: string) {
   if (!Number.isSafeInteger(user?.id) || user.id <= 0) return null
   const digest = await crypto.subtle.digest("SHA-256", utf8.encode("HSRegina/telegram/v1/" + user.id))
   const key = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,"0")).join("")
-  const username = typeof user.username === "string" && /^[A-Za-z0-9_]{1,32}$/.test(user.username)
-    ? user.username : null
-  // Отделяем имя от username, в том числе для латинских имён.
-  const first = typeof user.first_name === "string"
-    ? user.first_name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]/gu,"").replace(/\s+/g," ").trim() : ""
-  return {key,username:username ?? (first ? ":" + [...first].slice(0,40).join("") : null)}
+  return key
 }
 
 function serverKey(): string {
@@ -104,8 +99,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
     const requestBody = await bodyOf(request)
     if (!requestBody || typeof requestBody.initData !== "string")
       return error(400, "Не удалось прочитать данные запуска.")
-    const identity = await telegramIdentity(requestBody.initData, botToken)
-    if (!identity) return error(401, "Подпись Telegram неверна или истекла. Откройте игру через бота заново.")
+    const playerKey = await telegramIdentity(requestBody.initData, botToken)
+    if (!playerKey) return error(401, "Подпись Telegram неверна или истекла. Откройте игру через бота заново.")
 
     const {p_run, p_period} = requestBody
     const submitting = p_run !== undefined
@@ -113,10 +108,10 @@ Deno.serve(async (request: Request): Promise<Response> => {
       return error(400,"Некорректный результат забега.")
     if (!submitting && (typeof p_period !== "string" || !["day","week","all"].includes(p_period)))
       return error(400,"Неизвестный период рейтинга.")
-    // Идентификатор и ник берём исключительно из подписанной строки запуска.
+    // Подпись подтверждает только идентификатор. Игровое имя из результата проверяет SQL.
     const params = submitting
-      ? {p_player_key:identity.key, p_username:identity.username, p_run}
-      : {p_player_key:identity.key, p_period}
+      ? {p_player_key:playerKey, p_username:null, p_run}
+      : {p_player_key:playerKey, p_period}
     const procedure = submitting ? "submit_telegram_score" : "get_telegram_leaderboard"
     const headers: Record<string,string> = {"Content-Type":"application/json", apikey:key}
     if (!key.startsWith("sb_secret_")) headers.Authorization = "Bearer " + key

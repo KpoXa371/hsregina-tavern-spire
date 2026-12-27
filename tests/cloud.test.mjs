@@ -260,3 +260,81 @@ test('Включение и отключение вибрации передаё
   assert.deepEqual((await readCloud()).profile,account.profile)
  }
 })
+
+test('v5.3 · сброс старой очереди и поколений Telegram, настройки и новый поход сохраняются',async t=>{
+  const {values}=mock()
+  const app=globalThis.Telegram.WebApp
+  app.initDataUnsafe={user:{id:771,first_name:'Игрок'}}
+  const key='spire.game.v2.tg.771'
+  const files=new Map()
+  const events={addEventListener(){}}
+  for(const [id,value] of Object.entries({
+    window:{...events,Telegram:globalThis.Telegram},document:events,
+    localStorage:{getItem:k=>files.get(k),setItem:(k,v)=>files.set(k,v),removeItem:k=>files.delete(k)}
+  })){
+    const prev=Object.getOwnPropertyDescriptor(globalThis,id)
+    Object.defineProperty(globalThis,id,{configurable:true,value})
+    t.after(()=>{if(prev)Object.defineProperty(globalThis,id,prev);else delete globalThis[id]})
+  }
+  const load=async tag=>{
+    const client=await import('../docs/js/client.mjs?release='+tag)
+    client.board.canSubmit=true
+    const submissions=[]
+    client.board.submit=async(k,entry)=>submissions.push(entry)
+    await client.restore(msg=>assert.fail(msg),()=>{})
+    assert.deepEqual(submissions,[])
+    for(let i=0;i<100&&client.syncLabel()!=='Сохранено в Telegram';i++)
+      await new Promise(resolve=>setTimeout(resolve,10))
+    assert.equal(client.syncLabel(),'Сохранено в Telegram')
+    return client
+  }
+  const old={version:2,epoch:'v4.0-clean',revision:90,updatedAt:Date.now(),playerKey:'0'.repeat(64),
+    profile:{name:'Бывший',powerSaving:true,haptics:false,wins:13,ascension:5,streak:3,unlocks:['dragon'],
+      achievements:['peak'],reachedBoss:true},history:[{floor:45}],unlocked:['peak'],
+    run:{deck:[{id:'strike'}]},queue:[{runId:'old'}]}
+  const seedLocal=rev=>{
+    files.set(key,JSON.stringify({...old,revision:rev}))
+    files.set(key+'.backup',files.get(key))
+  }
+  await writeCloud({...old,revision:89})
+  await writeCloud(old)
+  const obsolete=[...values.keys()]
+  values.set('other_bot_key','untouched')
+  seedLocal(80)
+  const clean=await load('reset')
+  const saved=await readCloud()
+  assert.equal(saved.epoch,'v5.3-clean')
+  assert.notEqual(saved.playerKey,old.playerKey)
+  assert.equal(saved.profile.powerSaving,true)
+  assert.equal(saved.profile.haptics,false)
+  assert.equal(saved.profile.name,'Странник')
+  assert.equal(saved.profile.named,false)
+  assert.equal(saved.profile.reachedBoss,false)
+  for(const k of ['wins','streak','ascension'])assert.equal(saved.profile[k],0)
+  for(const k of ['queue','history','unlocked'])assert.deepEqual(saved[k],[])
+  assert.deepEqual(saved.profile.achievements,[])
+  assert.deepEqual(saved.profile.unlocks,[])
+  assert.equal(saved.run,null)
+  assert.deepEqual(JSON.parse(files.get(key)),saved)
+  assert(!files.has(key+'.backup'))
+  assert(!obsolete.some(k=>values.has(k)))
+  assert.equal(values.get('other_bot_key'),'untouched')
+  clean.account.profile.haptics=true
+  clean.account.profile.powerSaving=false
+  clean.account.run={deck:[{id:'guard'}],runId:'fresh'}
+  assert(clean.setHeroName('Золотой ворон'))
+  for(let i=0;i<100&&clean.syncLabel()!=='Сохранено в Telegram';i++)
+    await new Promise(resolve=>setTimeout(resolve,10))
+  assert.equal(clean.syncLabel(),'Сохранено в Telegram')
+  for(const mode of ['reload','second-device']){
+    if(mode==='second-device')seedLocal(999)
+    const {account}=await load(mode)
+    assert.equal(account.run.runId,'fresh')
+    assert.equal(account.profile.name,'Золотой ворон')
+    assert(account.profile.named)
+    assert.equal(account.playerKey,saved.playerKey)
+    assert.equal(account.profile.haptics,true)
+    assert.equal(account.profile.powerSaving,false)
+    assert.deepEqual(account.queue,[])
+  }
+})

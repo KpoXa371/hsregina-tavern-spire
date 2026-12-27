@@ -83,6 +83,30 @@ module.exports=async function chapters(open,snap){
     await click('advance')
     await p.waitForSelector('.node.live')
    }
+   if(mobile)for(const [key,i] of [['enter1',0],['enter2',0],['mid2',0],['enter3',1],['enter4',1]]){
+    const story=structuredClone(tale),run=fixture(Math.min(3,Number(key.at(-1))))
+    run.phase='map';run.act=Number(key.at(-1))
+    run.potions=['mana','divine','purity']
+    invite(story,key,'dragon',run)
+    story.current.page=2
+    await load(run,story,'.cinema')
+    await page(key,2,'offer-'+key)
+    if(key==='enter2')assert.match(await p.locator('[data-a="reply:0"]').textContent(),/\+30 монет · \+6 к макс\. ХП/)
+    const replacement=['mid2','enter3','enter4'].includes(key)
+    assert.equal((await p.locator('[data-a="reply:'+i+'"]').innerText()).includes('пояс полон'),replacement)
+    await click('reply:'+i)
+    await page(key,2,'taken-'+key)
+    const state=await read()
+    assert.equal(state.story.current.reply,i)
+    if(key==='enter2'){
+     assert.equal(state.run.gold,run.gold+30)
+     assert.equal(state.run.maxHp,run.maxHp+6)
+     assert.equal(state.run.hp,run.hp+6)
+     assert.equal(await p.locator('.novel-perk').textContent(),'+30 монет · +6 к макс. ХП')
+    }
+    assert.deepEqual(state.run.potions,run.potions)
+    assert.equal(!!state.story.current.replaced,replacement)
+   }
    for(const key of ['ending','secret']){
     const story=structuredClone(tale),run=fixture(3)
     run.phase='result';run.won=true;run.trueEnding=key==='secret'

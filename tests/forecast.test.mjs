@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {act,createRun,CARDS,POTIONS,STATUS,cardInfo} from '../docs/js/engine.mjs'
 import {terms,battleTerms,cardTerms,mechanics} from '../docs/js/glossary.mjs'
 import {forecast,planFor} from '../docs/js/forecast.mjs'
-import {playerName} from '../docs/js/records.mjs'
+import {normalizeHeroName,randomHeroName} from '../docs/js/records.mjs'
 
 const battle=(hero='keeper')=>{
  const s=createRun({hero,seed:'forecast-v2',runId:'preview',date:'2026-01-02'})
@@ -111,9 +111,9 @@ test('Предпросмотр совпадает с настоящим розы
   }
  }
 })
-test('Для профиля берём ник, иначе имя без управляющих символов и фамилии',()=>{
- assert.equal(playerName({username:'tavern_guest',first_name:'Хроно'}),'@tavern_guest')
- assert.equal(playerName({first_name:'  Звезда\u202e   чата  ',last_name:'private'}),'Звезда чата')
- assert.equal(playerName(null),'Гость')
- assert.equal(playerName({id:9}),'Странник Таверны')
+test('Случайные имена подходят для Книги гостей',()=>{
+ for(let i=0;i<100;i++){
+  const name=randomHeroName()
+  assert.equal(normalizeHeroName(name),name)
+ }
 })

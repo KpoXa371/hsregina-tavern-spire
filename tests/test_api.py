@@ -142,7 +142,7 @@ class TestAPI(unittest.TestCase):
     def test_authentication(self):
         token = secrets.token_urlsafe(32)
         raw = signed(token, nickname='tavern_guest')
-        assert server.telegram_identity(raw, token) == ('tg:1234', '@tavern_guest')
+        assert server.telegram_identity(raw, token) == ('tg:1234', server.wanderer('tg:1234'))
         assert server.telegram_identity(signed(token), token)[1].startswith('Странник')
         for invalid in [raw + '&query_id=extra', raw.replace('1234', '4321'),
                         signed(token, age=86410), signed(token, age=-130), signed(token, user_id=True),
@@ -151,11 +151,48 @@ class TestAPI(unittest.TestCase):
                 server.telegram_identity(invalid, token)
 
 
-    def test_first_name(self):
+    def test_game_name_rules(self):
+        key = 'tg:1234'
+        fallback = 'Странник ' + hashlib.sha256(key.encode()).hexdigest()[:6]
+        for name in ('', None, [], {}, 23, 'X', 'x' * 25, '@ Ё', '_-', '@@Echo', 'Ё\nлка',
+                     'Ник\tник', '\u200bКто', 'Ё\u202eж', '<Игрок>', 'Игрок!', '🎲', '123\u00a0456',
+                     '\x00Искра', 'foo@bar', 't.me/sky', 'httPS', 'abcHTTPabc', 'πt', '東京'):
+            assert server.game_name(key, name) == fallback, repr(name)
+        for raw, expected in [('  @  Ёж   и  ёлка-1_2  ', 'Ёж и ёлка-1_2'), ('04', '04'),
+                              ('Я_' * 12, 'Я_' * 12), ('@Atlas', 'Atlas')]:
+            assert server.game_name(key, raw) == expected
+
+    def test_anonymous_telegram_profile(self):
         token = secrets.token_urlsafe(32)
-        assert server.telegram_identity(signed(token, first_name='   Искра\u202e '), token)[1] == 'Искра'
-        raw = signed(token, nickname='spire_member', first_name='Искра')
-        assert server.telegram_identity(raw, token)[1] == '@spire_member'
+        expected = server.telegram_identity(signed(token), token)
+        for raw in [signed(token, first_name='Искра'),
+                    signed(token, nickname='spire_member', first_name='Искра')]:
+            assert server.telegram_identity(raw, token) == expected
+        assert server.telegram_identity(signed(token, user_id=1235), token)[1] != expected[1]
+
+    def test_renaming_keeps_previous_score(self):
+        token = secrets.token_urlsafe(32)
+        tg = {'X-Telegram-Init-Data': signed(token, nickname='private_name', first_name='Личное')}
+
+        async def flow(s):
+            for headers in (GUEST, tg):
+                old = (await s.api('profile', headers=headers))['profile']['name']
+                self.assertRegex(old, r'^Странник [0-9a-f]{6}$')
+                first = await s.api('start', start(), headers)
+                finished = state(first, 3)
+                await s.api('save', dict(run=finished, revision=1), headers)
+                result = await s.api('finish', dict(run=dict(finished, displayName='@Ёж   23'), revision=2), headers)
+                assert result['profile']['name'] == 'Ёж 23'
+                next_ticket = await s.api('start', start(3, 'normal'), headers)
+                second = dict(run=state(next_ticket, 1), revision=4, displayName='Ворон_2')
+                await s.api('finish', second, headers)
+                assert (await s.api('profile', headers=headers))['profile']['name'] == 'Ворон_2'
+                for period in ('day', 'week', 'all'):
+                    item, = (await s.api('top?period=' + period, headers=headers))['items']
+                    assert item['score'] == result['score'] and item['name'] == 'Ворон_2'
+                assert 'private_name' not in server.pack(item)
+                assert 'Личное' not in server.pack(item)
+        exercise(flow, token)
 
     def test_separated_guest_and_telegram(self):
         token = secrets.token_urlsafe(32)
@@ -170,7 +207,7 @@ class TestAPI(unittest.TestCase):
             await s.api('finish', dict(run=state(ticket), revision=1), tg)
             assert not (await s.api('top'))['items']
             top = (await s.api('top', headers=tg))['items'][0]
-            assert top['name'] == '@spire_member' and top['me']
+            assert top['name'] == server.wanderer('tg:1234') and top['me']
         exercise(flow, token)
 
 
@@ -221,18 +258,30 @@ class TestAPI(unittest.TestCase):
                         ascension INTEGER NOT NULL DEFAULT 0
                     )
                 """)
+                db.execute('CREATE TABLE players(player TEXT PRIMARY KEY, name TEXT NOT NULL, '
+                           'profile TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0, ticket TEXT, state TEXT)')
+                db.execute('INSERT INTO players(player,name,profile) VALUES(?,?,?)',
+                           ('tg:123', 'Личное', server.pack(server.fresh_profile('Личное'))))
                 db.execute("INSERT INTO results VALUES('before','tg:123',?,'daily','keeper',3,170,0,1,0)",
                            (server.day(),))
                 db.commit()
             finally:
                 db.close()
-            for _ in range(2):
+            for i in range(2):
                 store = server.Store(filename)
                 try:
-                    store.request('tg:123', '@spire_member', 'profile', {})
+                    expected = 'Лисёнок' if i else server.wanderer('tg:123')
+                    assert store.top('tg:123', 'all')['items'][0]['name'] == expected
+                    profile = store.request('tg:123', '@spire_member', 'profile', {})['profile']
+                    assert profile['name'] == expected
+                    assert 'Личное' not in store.db.execute('SELECT profile FROM players').fetchone()[0]
                     for period in ('day', 'week', 'all'):
                         item, = store.top('tg:123', period)['items']
-                        assert item['score'] == 170 and item['loadout'] is None
+                        assert item['score'] == 170 and item['loadout'] is None and item['name'] == expected
+                    if not i:
+                        ticket = store.request('tg:123', '@spire_member', 'start', start(mode='normal'))
+                        store.request('tg:123', '@spire_member', 'finish',
+                                      dict(run=dict(state(ticket, 1), displayName='Лисёнок'), revision=1))
                 finally:
                     store.close()
 
@@ -240,7 +289,7 @@ class TestAPI(unittest.TestCase):
         async def flow(s):
             card = dict(id='strike', gold=True, triplet=False)
             first = dict(build=None, deckSize=1, cards=[card], relics=['charm'])
-            best = dict(first, build='bastion', cards=[dict(card, triplet=True)])
+            best = dict(first, build='bastion', cards=[dict(card, triplet=True)], title='hotStreak')
             for index, (mode, floor, snapshot) in enumerate([
                     ('daily', 1, None), ('daily', 3, first), ('normal', 8, best), ('daily', 2, None)]):
                 ticket = await s.api('start', start(2 * index, mode))
@@ -269,6 +318,7 @@ class TestAPI(unittest.TestCase):
                    {k: v for k, v in reference.items() if k != 'build'}]
         for key, values in [
             ('build', [False, '!', 'a' * 41, 'a-F', 'a\n']),
+            ('title', [None, False, {}, [], 'x' * 41, '<svg>', '__proto__', 'fakeTitle']),
             ('deckSize', [None, False, '3', 0, 1000, 0.1]),
             ('cards', [None, {}, [None], [card] * 5, [dict(card, triplet=1)], [dict(card, gold='true')],
                        [dict(card, id='💜')], [dict(card, extra=0)], [dict(id='bash', gold=True)]]),
@@ -279,6 +329,8 @@ class TestAPI(unittest.TestCase):
             with self.subTest(snapshot=snapshot), self.assertRaises(server.Refusal):
                 server.validate_loadout(snapshot)
         server.validate_loadout(dict(reference, build='A' * 40, deckSize=999, cards=[card] * 4, relics=['x' * 40] * 24))
+        for title in ['classic', *server.TITLES]:
+            server.validate_loadout(dict(reference, title=title))
 
         async def flow(s):
             ticket = await s.api('start', start())
@@ -372,6 +424,21 @@ class TestAPI(unittest.TestCase):
         assert p['heroAscension'] == dict(old, pack=7, pirate=0, dragon=0)
         assert p['peak'] and p['ascension'] == 15
         assert p['achievements'] == ['squad', 'peak']
+
+    def test_v52_wardrobe(self):
+        old = server.fresh_profile('Странник')
+        old.update(unlocks=['pirate', 'dragon'], bestStreak=3)
+        for _ in range(2):
+            server.migrate_profile(old)
+            assert old['achievements'] == ['armada', 'drake', 'hotStreak']
+        fresh = server.fresh_profile('Гость')
+        for index, hero in enumerate(('dragon', 'keeper', 'pirate', 'pirate')):
+            ticket = dict(mode='normal', hero=hero, ascension=0, seed='v52', runId=str(index))
+            win = index < 3
+            server.record(fresh, state(ticket, 45 if win else 1, won=win), 100)
+            assert ('hotStreak' in fresh['achievements']) == (index >= 2)
+        assert fresh['streak'] == 0 and fresh['bestStreak'] == 3
+        assert {'armada', 'drake', 'hotStreak'} <= set(fresh['achievements'])
 
     def test_individual_ascension_and_double_boss(self):
         async def flow(s):
@@ -486,19 +553,19 @@ class TestAPI(unittest.TestCase):
         db = server.Store(':memory:')
         try:
             ticket = db.request('tg:42', '@knight', 'start', start())
-            db.request('tg:42', '@knight', 'finish', dict(run=state(ticket), revision=1))
+            db.request('tg:42', '@knight', 'finish', dict(run=state(ticket), revision=1, displayName='Рыцарь'))
             with self.assertRaises(asyncio.CancelledError):
                 asyncio.run(server.bot_loop(db, secrets.token_hex(16), 'https://example.test'))
             assert len(replies) == 2
             button = replies[0]['reply_markup']['inline_keyboard'][0][0]
             assert button == {'text': '⚔️ Войти в Шпиль Таверны', 'web_app': {'url': 'https://example.test'}}
-            assert '1. @knight — ' in replies[1]['text']
+            assert '1. Рыцарь — ' in replies[1]['text'] and 'knight' not in replies[1]['text']
             profile = json.loads(db.db.execute('SELECT profile FROM players').fetchone()[0])
             profile.update(peak=True, crown=True)
             db.db.execute('UPDATE players SET profile=?', (server.pack(profile),))
             with self.assertRaises(asyncio.CancelledError):
                 asyncio.run(server.bot_loop(db, secrets.token_hex(16), 'https://example.test'))
-            assert '@knight 👑 🔥 XV —' in replies[-1]['text']
+            assert 'Рыцарь 👑 🔥 XV —' in replies[-1]['text']
         finally:
             db.close()
 
@@ -545,20 +612,26 @@ class TestAPI(unittest.TestCase):
     def test_previous_layout_keeps_elite_positions(self):
         src = '''
           import {makeMap} from './docs/js/engine.mjs'
-          for (let i=0;i<60;i++){
-            const data={version:3,seed:'legacy-'+i,ascension:6,act:i%3+1}
-            makeMap(data,3)
+          for (const layout of [3,4])for (let i=0;i<60;i++){
+            const data={version:3,seed:'legacy-'+i,ascension:6,act:i%3+1,layout}
+            makeMap(data)
             data.map.forEach(n=>delete n.bossId)
             console.log(JSON.stringify(data))
           }
         '''
-        revisions = 0
+        revisions = {3: 0, 4: 0}
         for line in subprocess.check_output(['node', '--input-type=module', '-e', src], cwd=server.ROOT).splitlines():
             data = json.loads(line)
-            old = server.tower(data['seed'], data['act'], 6, 3)
+            layout = data['layout']
+            old = server.tower(data['seed'], data['act'], 6, layout)
             self.assertEqual(list(old.values()), data['map'])
-            revisions += old != server.tower(data['seed'], data['act'], 6)
-        self.assertGreater(revisions, 0)
+            current = server.tower(data['seed'], data['act'], 6)
+            self.assertEqual([n['next'] for n in old.values()], [n['next'] for n in current.values()])
+            changes = [n for k, n in old.items() if n['type'] != current[k]['type']]
+            if layout == 4:
+                assert all(n['y'] == 8 and n['type'] == 'elite' for n in changes)
+            revisions[layout] += bool(changes)
+        assert all(revisions.values())
 
     def test_same_level_forgery(self):
         async def flow(s):
@@ -633,7 +706,7 @@ class TestAPI(unittest.TestCase):
 
         async def flow(s):
             revision = 0
-            seeds = dict(keeper=(5, 2003), chrono=(1, 2010), alchemist=(0, 2004), mech=(0, 2005), pack=(0, 2004), pirate=(0, 2008), dragon=(0, 2005))
+            seeds = dict(keeper=(5, 2007), chrono=(1, 2005), alchemist=(0, 2003), mech=(0, 2005), pack=(0, 2001), pirate=(0, 2008), dragon=(0, 2003))
             for i, hero in enumerate(server.HEROES * 2):
                 variant = i // len(server.HEROES)
                 challenge = ('normal', 'shards')[variant]

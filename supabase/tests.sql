@@ -5,6 +5,9 @@ update private.spire_settings set verified_only=false where singleton;
 do $test$
 declare
   k text := encode(extensions.gen_random_bytes(32),'hex');
+  guest_fp bytea := private.spire_fingerprint(k,false);
+  guest_fallback text := 'Странник '||substr(encode(guest_fp,'hex'),1,6);
+  member_fallback text := 'Странник '||substr(encode(private.spire_fingerprint(k,true),'hex'),1,6);
   started timestamptz := statement_timestamp() - interval '3 minutes';
   day_key text := to_char(started at time zone 'Europe/Moscow','YYYY-MM-DD');
   digest_bytes bytea := extensions.digest(day_key,'sha256');
@@ -16,7 +19,7 @@ declare
     'hero',(array['keeper','chrono','alchemist','mech','pack','pirate','dragon'])[hero_index],'ascension',0,
     'act',1,'totalFloor',1,'won',false,'score',70,'trueEnding',false,'shards','[]'::jsonb,
     'stats',jsonb_build_object('fights',1,'elites',0,'bosses',0,'perfect',0));
-  gear jsonb := '{"build":"bastion","deckSize":12,"cards":[{"id":"slam","gold":true,"triplet":false}],"relics":["charm","ironVeil"]}'::jsonb;
+  gear jsonb := '{"title":"armada","build":"bastion","deckSize":12,"cards":[{"id":"slam","gold":true,"triplet":false}],"relics":["charm","ironVeil"]}'::jsonb;
   sample jsonb := gear->'cards'->0;
   current_day text := to_char(statement_timestamp() at time zone 'Europe/Moscow','YYYY-MM-DD');
   period text;
@@ -27,6 +30,21 @@ declare
   protected_table text;
   db_role text;
 begin
+  if exists (select from public.players where not game_name_set) then
+    raise exception 'Unmigrated profile';
+  end if;
+  if private.spire_game_name('  @  Ёж    и    ёлка-1_2   ',guest_fp) is distinct from 'Ёж и ёлка-1_2'
+    or private.spire_game_name('А1',guest_fp) is distinct from 'А1'
+    or private.spire_game_name(repeat('Щ',24),guest_fp) is distinct from repeat('Щ',24)
+    or private.spire_game_name('23',guest_fp) is distinct from '23' then
+    raise exception 'Invalid normalization of a game name';
+  end if;
+  if exists(select from unnest(array[null,'','Я',' @x ',' _- ','@@Лис','@ @Лис','А.Б',
+    'www.test','t.me/test','fooHTTPbar','https','Зов<>','🦊 Ёж','Игрок!',repeat('Я',25),
+    E'рыба\nкит',E'\tЛис',U&'Ё\200Bж',U&'Ё\202Eж',U&'Ё\00A0ж']) bad(value)
+    where private.spire_game_name(bad.value,guest_fp) is distinct from guest_fallback) then
+    raise exception 'Unsafe nickname accepted';
+  end if;
   if exists (select from public.players where not (hero_ascension ?& array['pack','pirate','dragon'])) then
     raise exception 'Missing hero migration';
   end if;
@@ -51,6 +69,7 @@ begin
     if has_function_privilege(db_role,'public.submit_telegram_score(text,text,jsonb)','EXECUTE')
        or has_function_privilege(db_role,'public.get_telegram_leaderboard(text,text)','EXECUTE')
        or has_function_privilege(db_role,'private.spire_submit(text,jsonb,boolean,text)','EXECUTE')
+       or has_function_privilege(db_role,'private.spire_game_name(text,bytea)','EXECUTE')
        or has_function_privilege(db_role,'private.spire_loadout(jsonb)','EXECUTE')
        or has_function_privilege(db_role,'private.spire_leaderboard(text,text,boolean)','EXECUTE')
        or has_function_privilege(db_role,'private.spire_board(text,text,boolean)','EXECUTE')
@@ -59,6 +78,9 @@ begin
     end if;
   end loop;
 
+  if to_regclass('public.daily_spire_player') is null then
+    raise exception 'Missing daily_spire_player';
+  end if;
   -- Разрешены достижимые границы, неизвестная ветка и старые записи.
   if private.spire_loadout('null') is not null or private.spire_loadout(null) is not null or
       private.spire_loadout('{"build":null,"deckSize":0,"cards":[],"relics":[]}') is null then
@@ -71,6 +93,8 @@ begin
   end if;
   foreach attempt in array array[
     '[]'::jsonb, '"build"'::jsonb, '{}'::jsonb,
+    gear || '{"title":null}', gear || '{"title":1}', gear || '{"title":"<svg>"}',
+    gear || '{"title":"secret"}', gear || jsonb_build_object('title',repeat('X',41)),
     gear - 'build', gear || '{"build":1}', gear || '{"build":"a-b"}',
     gear || jsonb_build_object('build',repeat('a',41)),
     gear || '{"deckSize":"2"}', gear || '{"deckSize":0}', gear || '{"deckSize":1000}',
@@ -111,7 +135,7 @@ begin
     exception when sqlstate 'PT400' then null;
     end;
   end loop;
-  data := data || jsonb_build_object('displayName','@spire_guest');
+  data := data || jsonb_build_object('displayName',' @  Ёж   Звонарь  ');
   response := public.submit_run_score(k,data);
   if response <> '{"ok":true,"duplicate":false,"verified":false,"score":70}'::jsonb then
     raise exception 'Guest score mismatch';
@@ -120,10 +144,18 @@ begin
     raise exception 'Retry was not idempotent';
   end if;
   select player_id into strict guest from public.players
-    where fingerprint=private.spire_fingerprint(k,false) and not verified and nickname='@spire_guest';
+    where fingerprint=guest_fp and not verified and nickname='Ёж Звонарь' and game_name_set;
+  -- Имя без @ тоже могло прийти из Telegram. Даже до подмены значения
+  -- на диске старую строку нельзя вернуть в публичном рейтинге.
+  update public.players set nickname='Личное имя',game_name_set=false where player_id=guest;
+  if not exists(select from jsonb_array_elements(public.get_leaderboard('all',k)->'items') row_data
+    where row_data->>'me'='true' and row_data->>'name'=guest_fallback and row_data->>'score'='70') then
+    raise exception 'Legacy profile was not anonymized';
+  end if;
+
   if not exists(select from public.players where player_id=guest and
     hero_ascension='{"keeper":0,"chrono":0,"alchemist":0,"mech":0,"pirate":0,"dragon":0,"pack":0}'::jsonb) then
-    raise exception 'New profiles must start with five zeroes';
+    raise exception 'New profiles must start with seven zeroes';
   end if;
   if not exists(select from private.spire_runs where player_id=guest and loadout is null) or
      not exists(select from jsonb_array_elements(public.get_leaderboard('all',k)->'items') row_data
@@ -146,9 +178,15 @@ begin
   exception when sqlstate 'PT429' then null;
   end;
   update public.players set last_result_at=null where player_id=guest;
-  perform public.submit_run_score(k,data || jsonb_build_object('runId',gen_random_uuid(),'totalFloor',2,'score',120,'loadout',gear));
+  perform public.submit_run_score(k,data || jsonb_build_object('runId',gen_random_uuid(),'totalFloor',2,'score',120,'loadout',gear,'displayName',42));
+  if not exists(select from public.players where player_id=guest and nickname=guest_fallback) then
+    raise exception 'Numeric JSON value accepted as displayName';
+  end if;
   update public.players set last_result_at=null where player_id=guest;
-  perform public.submit_run_score(k,data || jsonb_build_object('runId',gen_random_uuid()));
+  perform public.submit_run_score(k,data || jsonb_build_object('runId',gen_random_uuid(),'displayName','Лис-7'));
+  if public.submit_run_score(k,data || '{"displayName":"Старый псевдоним"}'::jsonb)->>'duplicate'<>'true' then
+    raise exception 'A changed display name broke idempotency';
+  end if;
   if not exists(select 1 from public.daily_leaderboard where player_id=guest and run_date=day_key::date and score=120 and loadout=gear)
      or not exists(select 1 from public.alltime_leaderboard where player_id=guest and score=120 and loadout=gear)
      or not exists(select from private.spire_runs where player_id=guest and score=120 and loadout=gear)
@@ -160,7 +198,8 @@ begin
     -- В первые три минуты суток тестовый поход начался вчера.
     if period='day' and day_key<>current_day then continue; end if;
     if not exists(select from jsonb_array_elements(public.get_leaderboard(period,k)->'items') row_data
-                  where row_data->>'me'='true' and row_data->'loadout'=gear and row_data->>'score'='120') then
+                  where row_data->>'me'='true' and row_data->'loadout'=gear and row_data->>'score'='120'
+                    and row_data->>'name'='Лис-7') then
       raise exception 'Wrong loadout in % ranking', period;
     end if;
   end loop;
@@ -180,14 +219,14 @@ begin
     raise exception 'Secret ending without three shards';
   exception when sqlstate 'PT400' then null;
   end;
-  response := public.submit_telegram_score(k,':Искра',attempt);
+  response := public.submit_telegram_score(k,':Личное имя',attempt - 'displayName');
   if response->>'verified'<>'true' then raise exception 'Verified score rejected'; end if;
   select player_id into strict member_id from public.players
-    where fingerprint=private.spire_fingerprint(k,true) and verified and true_ending and nickname='Искра';
+    where fingerprint=private.spire_fingerprint(k,true) and verified and true_ending and nickname=member_fallback;
   if member_id=guest then raise exception 'Guest identity collision'; end if;
   update public.players set last_result_at=null where player_id=member_id;
-  perform public.submit_telegram_score(k,'spire_member',data || jsonb_build_object('runId',gen_random_uuid()));
-  if not exists(select 1 from public.players where player_id=member_id and true_ending and runs=2 and nickname='@spire_member'
+  perform public.submit_telegram_score(k,'private_nick',data || jsonb_build_object('runId',gen_random_uuid(),'displayName','  @Орбита   18 '));
+  if not exists(select 1 from public.players where player_id=member_id and true_ending and runs=2 and nickname='Орбита 18'
     and hero_ascension='{"keeper":0,"chrono":0,"alchemist":0,"mech":0,"pirate":0,"dragon":0,"pack":1}'::jsonb) then
     raise exception 'Crown was not preserved';
   end if;
@@ -199,6 +238,13 @@ begin
                where row_data->>'me'='true' and row_data->>'hero'='pack' and row_data->>'crown'='true' and row_data->>'score'='4630') then
     raise exception 'Verified weekly rank mismatch';
   end if;
+  foreach period in array array['day','week','all'] loop
+    if period='day' and day_key<>current_day then continue; end if;
+    if not exists(select from jsonb_array_elements(public.get_telegram_leaderboard(period,k)->'items') row_data
+                  where row_data->>'me'='true' and row_data->>'name'='Орбита 18') then
+      raise exception 'Verified game name missing in % ranking', period;
+    end if;
+  end loop;
   -- XV: первый босс Цитадели ещё не завершает поход, даже с тремя осколками.
   attempt := data || jsonb_build_object('runId',gen_random_uuid(),'mode','normal','hero','pirate',
     'ascension',15,'act',3,'totalFloor',45,'won',false,'score',8400,

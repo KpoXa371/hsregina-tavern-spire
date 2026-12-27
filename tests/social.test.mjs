@@ -52,7 +52,7 @@ test('Сохранение v5.0, дубли итогов, перезапуск, 
   await client.restore(msg=>assert.fail(msg),()=>{})
   return client
  }
- const old={version:2,epoch:'v4.0-clean',revision:42,updatedAt:Date.now(),playerKey:'0'.repeat(64),
+ const old={version:2,epoch:'v5.3-clean',revision:42,updatedAt:Date.now(),playerKey:'0'.repeat(64),
   queue:[],run:run('a'),history,profile:{runs:7,wins:5,best:8000,unlocks:['keeper'],cards:[],achievements:[]}}
  storage.setItem(key,JSON.stringify(old))
  const first=await open('first')
