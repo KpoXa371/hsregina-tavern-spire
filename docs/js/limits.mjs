@@ -1,7 +1,7 @@
 // Порядок общего забега закреплён в server.py и private.spire_daily_hero.
 export const heroIds=Object.freeze(['keeper','chrono','alchemist','mech','pack','pirate','dragon','murloc'])
 export const rank='0 I II III IV V VI VII VIII IX X XI XII XIII XIV XV'.split(' ')
-export const lastFloor=s=>(s.act===4?46:45)+(s.ascension===15?1:0)
+export const lastFloor=s=>s.mode==='endless'?'∞':(s.act===4?46:45)+(s.ascension===15?1:0)
 export const trials=[
  'Обычные условия Таверны.',
  'На этажах 10 и 13 чаще встречается элита. У обычных врагов +2% к урону. У всех врагов во II акте +1,1% к ХП.',
@@ -20,7 +20,11 @@ export const trials=[
  'Максимум здоровья в начале похода снижен на 13%.',
  'Вершина Шпиля. В третьем акте два разных босса подряд без привала. У второго на 20% больше здоровья и снижен предел урона за серию.',
 ]
-export function migrateLadder(profile){
+export function migrateLadder(profile,history=[]){
+ profile.heroPeak??={}
+ for(const row of history){
+  if(row?.mode==='normal'&&row.ascension===15&&(row.win??row.won)===true&&heroIds.includes(row.hero))profile.heroPeak[row.hero]=true
+ }
  const legacy=!profile.heroAscension
  profile.unlocks??=[]
  profile.heroAscension??={}
@@ -28,7 +32,8 @@ export function migrateLadder(profile){
  const clamp=(n,max)=>Number.isInteger(n)?Math.min(max,Math.max(0,n)):0
  for(const hero of heroIds){
   const old=legacy&&!['pack','pirate','dragon','murloc'].includes(hero)&&profile.unlocks?.includes(hero)?Math.max(1,clamp(profile.ascension,5)):0
-  profile.heroAscension[hero]=clamp(profile.heroAscension[hero]??old,15)
+  profile.heroPeak[hero]=profile.heroPeak[hero]===true
+  profile.heroAscension[hero]=profile.heroPeak[hero]?15:clamp(profile.heroAscension[hero]??old,15)
   profile.selectedAscension[hero]=clamp(profile.selectedAscension[hero]??profile.heroAscension[hero],profile.heroAscension[hero])
  }
  profile.ascension=Math.max(...heroIds.map(hero=>profile.heroAscension[hero]))

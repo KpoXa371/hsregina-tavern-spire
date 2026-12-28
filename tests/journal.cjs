@@ -106,7 +106,7 @@ module.exports=async function checkJournal(open,snap){
      delete saved.profile.named
     saved.history.forEach(t=>{t.name=aliasTest})
     localStorage['spire.game.v2.tg.'+user.id]=JSON.stringify(saved)
-    window.Telegram={WebApp:{ready(){},expand(){},initDataUnsafe:{user}}}
+    window.Telegram={WebApp:{ready(){},expand(){},initData:'test',initDataUnsafe:{user}}}
     window.exposed=false
     new MutationObserver(list=>{
      if(list.some(x=>[...x.addedNodes].some(n=>n.textContent?.includes(aliasTest))))window.exposed=true

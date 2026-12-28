@@ -38,16 +38,19 @@ function publicKey(key){
   return JSON.parse(atob(part.replaceAll('-','+').replaceAll('_','/'))).role==='anon'
  }catch{return false}
 }
-function validEntry(row){
+function validEntry(row,endless){
  return row && typeof row.name==='string' && row.name.length<=100 &&
   heroIds.includes(row.hero) && Number.isSafeInteger(row.floor) &&
-  row.floor>=0 && row.floor<=47 && Number.isSafeInteger(row.score) && row.score>=0
+  row.floor>=0 && Number.isSafeInteger(row.score) && row.score>=0 &&
+  (endless?row.floor<=9999&&row.score<=5000000&&Number.isInteger(row.act)&&row.act>0&&row.act<=667&&typeof row.exitedSafely==='boolean':
+   row.mode!=='endless'&&row.floor<=47&&row.score<=32500)
 }
 function remote({url,key,verify},initData,request=fetch){
  url=url.trim().replace(/\/+$/,'');key=key.trim()
  const ready=!!(url&&key)
  const signed=verify&&!!initData
  async function rpc(name,player,payload){
+  if(verify&&!signed)throw new Error('Войдите через Telegram')
   if(!/^https:\/\/[a-z0-9][a-z0-9-]*\.supabase\.co$/i.test(url)||!publicKey(key))throw configError()
   const headers={'Content-Type':'application/json',apikey:key}
   if(!key.startsWith('sb_publishable_'))headers.Authorization='Bearer '+key
@@ -68,6 +71,15 @@ function remote({url,key,verify},initData,request=fetch){
  return {
   ready,
   canSubmit:ready&&(!verify||signed),
+  loadAccount:async legacyPlayerKey=>{
+   if(!signed)throw configError()
+   return rpc(null,null,{action:'load_account',legacyPlayerKey})
+  },
+  saveAccount:async(payload,baseRevision,baseUpdatedAt,legacyPlayerKey)=>{
+   if(!signed)throw configError()
+   const {revision,updatedAt,epoch}=payload
+   return rpc(null,null,{action:'save_account',revision,updatedAt,epoch,payload,legacyPlayerKey,baseRevision,baseUpdatedAt})
+  },
   submit:async(player,run)=>{
    if(verify&&!signed)throw new Error('Войдите через бот, чтобы участвовать в рейтинге')
    const result=await rpc('submit_run_score',player,{p_run:run})
@@ -77,7 +89,9 @@ function remote({url,key,verify},initData,request=fetch){
   top:async(player,period)=>{
    const data=await rpc('get_leaderboard',player,{p_period:period})
    if(!Array.isArray(data.items)||!/^\d{4}-\d\d-\d\d$/.test(data.date))throw new Error('Некорректный рейтинг')
-   return {date:data.date,items:data.items.filter(validEntry).slice(0,50),local:false}
+   const endless=period==='endless'
+   const items=data.items.filter(row=>validEntry(row,endless)).slice(0,50)
+   return {date:data.date,items:endless?items.map(row=>({...row,mode:'endless'})):items,local:false}
   }
  }
 }
@@ -118,7 +132,9 @@ export function readLoadout(data,hero){
 function summary(run,score,title){
  const {runId,mode,date,seed,hero,ascension,act,totalFloor,won,startedAt}=run
  const {fights,elites,bosses,perfect}=run.stats
- return {runId,mode,date,seed,hero,ascension,act,totalFloor,won,startedAt,score,loadout:runLoadout(run,title),shards:run.shards||[],trueEnding:!!run.trueEnding,stats:{fights,elites,bosses,perfect}}
+ const result={runId,mode,date,seed,hero,ascension,act,totalFloor,won,startedAt,score,loadout:runLoadout(run,title),shards:run.shards||[],trueEnding:!!run.trueEnding,stats:{fights,elites,bosses,perfect}}
+ if(mode==='endless')Object.assign(result,{exitedSafely:!!run.exitedSafely,shards:[],trueEnding:false})
+ return result
 }
 function moscowDay(now=Date.now()){return new Date(now+10800000).toISOString().slice(0,10)}
 async function daily(date=moscowDay()){
@@ -160,9 +176,10 @@ export function journalEntries(history){
 }
 
 export function journalOutcome(t){
+ if(t.mode==='endless'&&t.exitedSafely)return 'Вышел с трофеем'
  if(t.win)return t.crown?'Истинный финал':'Победа'
  if(t.foe==='surrender')return 'Поход завершён досрочно'
- const causes={event:'Ловушка события',poison:'Яд',bleed:'Кровотечение',scam:'Скам',debt:'Долг трактиру',bloodOath:RELICS.bloodOath?.name}
+ const causes={event:'Ловушка события',poison:'Яд',bleed:'Кровотечение',scam:'Скам',debt:'Долг трактиру',bloodOath:RELICS.bloodOath?.name,pressure:'Давление глубины'}
  if(Object.hasOwn(causes,t.foe))return 'Причина поражения · '+causes[t.foe]
  return Object.hasOwn(ENEMIES,t.foe)?'Последний удар · '+ENEMIES[t.foe].name:'Поражение'
 }
@@ -177,17 +194,66 @@ export function migrateWardrobe(p){
  }
  return p
 }
+// На новом устройстве уже могли начать поход до переноса старого профиля.
+export function mergeLegacyAccount(state,old){
+ const current=migrateLadder(state.profile,state.history),previous=migrateLadder(old.profile,old.history)
+ // Ревизии двух установок независимы. При равном времени оставляем серверный вариант.
+ const fresher=old.updatedAt>state.updatedAt
+ const union=(a,b)=>[...new Set([...(a||[]),...(b||[])])]
+ const known=new Set(state.history.map(r=>r.runId))
+ const pending=new Set(state.queue.map(r=>r.runId))
+ for(const r of old.queue)if(!pending.has(r.runId)&&!known.has(r.runId))state.queue.push(r)
+ for(const row of old.history)if(row.runId&&!known.has(row.runId)){
+  known.add(row.runId);state.history.push(row)
+ }
+ state.history.sort((a,b)=>(b.time||0)-(a.time||0))
+ // История ограничена, и два устройства могут содержать одни и те же победы.
+ current.runs=Math.max(current.runs||0,previous.runs||0,state.history.length)
+ current.wins=Math.max(current.wins||0,previous.wins||0,state.history.filter(r=>r.win??r.won).length)
+ for(const field of ['best','bestStreak','bestEndless'])current[field]=Math.max(current[field]||0,previous[field]||0)
+ for(const field of ['cards','unlocks','achievements'])current[field]=union(current[field],previous[field])
+ for(const hero of heroIds){
+  if(current.heroAscension[hero]<previous.heroAscension[hero]){
+   current.heroAscension[hero]=previous.heroAscension[hero]
+   current.selectedAscension[hero]=previous.selectedAscension[hero]
+  }
+  if(previous.heroPeak[hero])current.heroPeak[hero]=true
+ }
+ if(previous.named&&(fresher||!current.named)){current.name=previous.name;current.named=true}
+ const takeRun=old.run&&!known.has(old.run.runId)&&(fresher||!state.run||state.run.phase==='result')
+ if(takeRun){
+  state.run=old.run
+  current.streak=previous.streak
+  current.tutorial=previous.tutorial
+  if(!old.story&&state.story)state.story.current=null
+ }
+ if(old.story){
+  const active=takeRun||!state.story||(!state.run&&fresher)?old.story:state.story
+  const other=active===old.story?state.story:old.story
+  if(other){
+   for(const k of ['seen','events','cards','relics','bosses','potions','spirits'])active[k]=union(active[k],other[k])
+   for(const k of ['routes','choices','openings'])active[k]={...other[k],...active[k]}
+  }
+  state.story=active
+ }
+ state.revision++
+ state.updatedAt=Math.max(Date.now(),state.updatedAt+1,old.updatedAt+1)
+ state.telegramBound=false
+}
 function record(p,run,points){
  migrateLadder(p)
  migrateStreak(p)
  const t=run.stats
- p.runs++;p.best=Math.max(p.best,points)
+ p.runs++
+ if(run.mode==='endless')p.bestEndless=Math.max(p.bestEndless||0,points)
+ else p.best=Math.max(p.best,points)
  p.streak=run.won?p.streak+1:0
  p.bestStreak=Math.max(p.bestStreak,p.streak)
  if(run.won){
   p.wins++
   if(!p.unlocks.includes(run.hero))p.unlocks.push(run.hero)
   if(run.mode==='normal'){
+    if(run.ascension===15)p.heroPeak[run.hero]=true
     const next=Math.min(15,run.ascension+1)
     if(next>p.heroAscension[run.hero]){
       run.openedAscension=next
@@ -213,7 +279,8 @@ function record(p,run,points){
 function localTop(history,period,date=moscowDay()){
  const weekday=new Date(date+'T00:00:00Z').getUTCDay()
  const monday=new Date(Date.parse(date)-((weekday+6)%7)*86400000).toISOString().slice(0,10)
- const items=history.filter(r=>period==='all'||(period==='week'?r.date>=monday&&r.date<=date:r.mode==='daily'&&r.date===date))
+ const items=history.filter(r=>period==='endless'?r.mode==='endless':r.mode!=='endless'&&
+   (period==='all'||(period==='week'?r.date>=monday&&r.date<=date:r.mode==='daily'&&r.date===date)))
    .sort((a,b)=>b.score-a.score||a.time-b.time).slice(0,50)
  return {date,items,local:true}
 }

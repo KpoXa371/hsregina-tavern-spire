@@ -4,5 +4,5 @@
 export const SUPABASE_URL = 'https://pslzjpirfjxefeclalus.supabase.co'
 export const SUPABASE_ANON_KEY = 'sb_publishable_5JmgBJadnvHEHnLMsjWB4w_zXPVC7nX'
 
-// Включайте только после деплоя функции verify-telegram-score.
-export const VERIFY_TELEGRAM = false
+// Перед выпуском клиента обновите схему и функцию verify-telegram-score.
+export const VERIFY_TELEGRAM = true

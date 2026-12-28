@@ -86,7 +86,7 @@ export const murlocBranches={
 }
 
 export const murlocGear={
- starter:[['conch','Ракушка Вождя','В первой руке две левые боевые карты получают Усиление +2. Первый Прилив за ход даёт 4 Блока. В начале хода все Атаки и Навыки в руке получают +5 во II акте, +8 в III и +9 в IV.','Внутри до сих пор гудит первый сбор артели.','handbuff']],
+ starter:[['conch','Ракушка Вождя','В первой руке две левые боевые карты получают Усиление +2. Первый Прилив за ход даёт 4 Блока. В начале хода все Атаки и Навыки в руке получают +5 во II акте, +8 в III и +9 в IV. В Бесконечном Шпиле с V акта бонус растёт на 3 за акт.','Внутри до сих пор гудит первый сбор артели.','handbuff']],
  normal:[
   ['baitBox','Ящик прикорма','Прилив даёт ещё +2 к Усилению карты.','Сверху корм для рыб. На самом дне печенье для Шмыга.','handbuff'],
   ['schoolWhistle','Свисток дозорного','При первом Приливе за ход возьмите карту.','Один свист созывает косяк. Два коротких зовут на помощь.','shoal'],
@@ -171,7 +171,7 @@ export function murlocRules({CARDS,fx,add,block,draw,trigger,aoe,alive,poison,de
    if(trigger(s,'conch'))for(const c of b.hand.filter(eligible).slice(0,2))feed(c,2)
    if(trigger(s,'shrimpPin'))feedAll(b,2)
   }
-  if(s.act>1&&trigger(s,'conch'))feedAll(b,[0,5,8,9][s.act-1])
+  if(s.act>1&&trigger(s,'conch'))feedAll(b,s.mode==='endless'&&s.act>4?9+3*(s.act-4):[0,5,8,9][s.act-1])
   if(trigger(s,'coralIdol')){block(s,6);wave(b,8)}
   if(b.status.planktonFeed)feed(b.hand.find(eligible),b.status.planktonFeed)
  }

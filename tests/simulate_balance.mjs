@@ -1003,7 +1003,7 @@ assert(scoreBound<=32500)
 delete process.env.SIM_HERO
 const [all]=await Promise.all([series(),checks])
 const report={
-  version:'6.0',tuning:enemyTuning,draft:'Smart Synergy Draft',
+  version:'6.1',tuning:enemyTuning,draft:'Smart Synergy Draft',
   pace:Object.fromEntries(Object.keys(HEROES).map(hero=>[hero,[0,5,10,15].map(ascension=>encounterPace({hero,ascension,act:2,version:4}))])),
   mode:'normal',ascension:0,seed:'SHA256(tavern-test-<integer index>)',
   policy:'Scripted heuristic. No hidden information or search of future outcomes.',

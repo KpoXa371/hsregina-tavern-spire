@@ -1,3 +1,5 @@
+import {stream} from './stream.mjs'
+
 // География похода не зависит от героев, карт и бросков на других этажах.
 export const CLASSIC=Object.freeze(['cellar','forge','citadel'])
 export const BIOMES={
@@ -13,6 +15,7 @@ export const biomeKeys=Object.keys(BIOMES)
 for(const id of biomeKeys)BIOMES[id].id=id
 const vault={id:'vault',name:'Зал Ста Вероятностей',homeAct:4}
 export function biomeId(s,act=s.act){
+ if(s.mode==='endless')return s.biomes?.[act-1]??biomeForEndless(s.seed,act)
  if(act===4)return vault.id
  const id=s.biomes?.[act-1]
  return Object.hasOwn(BIOMES,id)?id:CLASSIC[act-1]
@@ -21,6 +24,19 @@ export const biomeFor=(s,act=s.act)=>BIOMES[biomeId(s,act)]||vault
 export function rotateBiomes(random){
  const choices=biomeKeys.slice()
  return Array.from({length:3},()=>choices.splice(Math.floor(random()*choices.length),1)[0])
+}
+
+// Первые три биома совпадают с обычной картой. Перестановка в начале
+// цикла не меняет последний биом, поэтому достаточно двух соседних циклов.
+export function biomeForEndless(seed,act){
+ const size=biomeKeys.length,cycle=Math.floor((act-1)/size),index=(act-1)%size
+ function order(n){
+  const r=stream(seed+'/biomes'+(n?'/'+n:'')),choices=biomeKeys.slice()
+  return Array.from({length:size},()=>choices.splice(Math.floor(r()*choices.length),1)[0])
+ }
+ const ids=order(cycle)
+ if(cycle&&index<2&&ids[0]===order(cycle-1).at(-1))return ids[1-index]
+ return ids[index]
 }
 
 // Опорные величины до модификаторов боя. У боссов иной рост ХП, чем у обычных отрядов.

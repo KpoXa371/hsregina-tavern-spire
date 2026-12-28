@@ -161,3 +161,65 @@ test('Имя и ник Telegram не передаются в SQL даже при
   assert.equal((await post({initData:signed(0,42,'private_tg','Личное имя'),p_period:'day'})).status,200)
   assert.deepEqual(calls.at(-1).params,{p_player_key:key,p_period:'day'})
 })
+
+test('Оба действия с аккаунтом используют только подписанный ключ, без имён Telegram и полей подмены',async()=>{
+  const initData=signed(0,42,'private_handle','Скрытое имя')
+  const key=createHash('sha256').update('HSRegina/telegram/v1/42').digest('hex')
+  const legacyPlayerKey='d'.repeat(64)
+  const payload={version:2,profile:{name:'Капитан',named:true},history:[],run:null,queue:[]}
+  for(const action of ['load_account','save_account']){
+    const data={initData,action,legacyPlayerKey,p_player_key:'spoof',user:{username:'private_handle'}}
+    if(action==='save_account')Object.assign(data,{epoch:'v5.3-clean',revision:4,updatedAt:1720012222000,payload})
+    assert.equal((await post(data)).status,200)
+    const result=calls.at(-1),save=action==='save_account'
+    assert.equal(result.url,'/rest/v1/rpc/'+(save?'save':'load')+'_telegram_account')
+    assert.deepEqual(result.params,{p_player_key:key,p_legacy_key:legacyPlayerKey,
+      ...(save?{p_epoch:data.epoch,p_revision:4,p_updated_at:data.updatedAt,p_payload:payload}:{})})
+    assert.doesNotMatch(JSON.stringify(result),/Скрытое имя|private_handle|spoof|initData/)
+    assert.equal((await post({...data,initData:signed(86401)})).status,401)
+  }
+  assert.equal((await post({initData,action:'load_account'})).status,200)
+  assert.deepEqual(calls.at(-1).params,{p_player_key:key,p_legacy_key:null})
+})
+
+test('Конфликт версий передаётся клиенту целиком. В SQL передаётся версия, с которой начал клиент',async()=>{
+  const server={revision:8,updatedAt:210,payload:{profile:{name:'Дозорный'}}}
+  const stale={ok:false,stale:true,server}
+  let params
+  globalThis.fetch=async (url,{body})=>{params=JSON.parse(body);return Response.json(stale)}
+  const data={initData:signed(),action:'save_account',revision:7,updatedAt:215,baseRevision:6,baseUpdatedAt:150,
+    epoch:'v5.3-clean',payload:{profile:{name:'Капитан'}}}
+  const response=await post(data)
+  assert.equal(response.status,200)
+  assert.deepEqual(await response.json(),stale)
+  assert.deepEqual(params.p_payload,{...data.payload,_baseRevision:6,_baseUpdatedAt:150})
+})
+
+test('Снимок аккаунта может превышать 24 КиБ. Действия рейтинга и загрузка сохраняют прежний лимит',async()=>{
+  const initData=signed()
+  const data={initData,action:'save_account',epoch:'v5.3-clean',revision:1,updatedAt:1}
+  const payload={profile:{cards:['я'.repeat(24000)]}}
+  assert.equal((await post({...data,payload})).status,200)
+  for(const extra of [{p_period:'endless',payload},{action:'load_account',payload},{p_run:payload},
+    {...data,payload:{profile:{cards:['я'.repeat(131072)]}}}])assert.equal((await post({initData,...extra})).status,400)
+  assert.equal(calls.length,1)
+  assert.equal((await post({initData,p_period:'endless'})).status,200)
+  assert.equal(calls[1].url,'/rest/v1/rpc/get_telegram_leaderboard')
+  assert.equal(calls[1].params.p_period,'endless')
+  const p_run={mode:'endless',hero:'dragon',act:4,totalFloor:61,exitedSafely:true,won:true,score:7400}
+  assert.equal((await post({initData,p_run})).status,200)
+  assert.deepEqual(calls[2].params.p_run,p_run)
+})
+
+test('Невалидные действия, вложенные личные данные и некорректные версии отсекаются до вызова RPC',async()=>{
+  const data={initData:signed(),action:'save_account',epoch:'v5.3-clean',revision:1,updatedAt:1,payload:{profile:{}}}
+  for(const change of [{action:'delete_account'},{action:'load_account',p_run:{}},{p_period:'day'},{legacyPlayerKey:'a'},
+    {action:'load_account',legacyPlayerKey:0},{epoch:'old'},{revision:-1},{revision:2147483648},{revision:'1'},{updatedAt:2.5},
+    {updatedAt:-1},{payload:[]},{payload:null},{baseRevision:0},{baseUpdatedAt:0},{baseRevision:'0',baseUpdatedAt:0},
+    {payload:{profile:{name:'@private_name'}}},{payload:{_baseRevision:1}},{payload:{history:[{first_name:'private'}]}},
+    {payload:{profile:{telegramId:42}}},{payload:{profile:{tgUserId:42}}},{payload:{initData:'private'}},{payload:{run:{user:{id:42}}}},
+    {payload:{queue:[{lastName:'private'}]}},{payload:{profile:{username:'private'}}},{payload:{playerKey:'x'}}]){
+    assert.equal((await post({...data,...change})).status,400,JSON.stringify(change))
+  }
+  assert.equal(calls.length,0)
+})

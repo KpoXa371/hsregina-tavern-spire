@@ -210,21 +210,21 @@ async function resultCanvas(s,streak,journal,name){
  dais(ctx,s.won)
  ctx.drawImage(hero,204,298,286,357.5)
  mascotOnDais(ctx,portrait,s.won)
- const summit=s.won&&s.ascension===15
+ const endless=s.mode==='endless',summit=!endless&&s.won&&s.ascension===15
  const ordinary=journal&&s.date?'ПОХОД  ·  '+s.date:'ОБЫЧНЫЙ ПОХОД'
- const mode=s.mode==='daily'?'ЗАБЕГ ДНЯ  ·  '+s.date:ordinary+(!summit&&s.ascension?'  ·  ВОЗВЫШЕНИЕ '+rank[s.ascension]:'')
+ const mode=endless?'БЕСКОНЕЧНЫЙ ШПИЛЬ  ·  АКТ '+s.act:s.mode==='daily'?'ЗАБЕГ ДНЯ  ·  '+s.date:ordinary+(!summit&&s.ascension?'  ·  ВОЗВЫШЕНИЕ '+rank[s.ascension]:'')
  write(name,511,206,35,white,493)
  write(mode,511,260,26,purple,summit?350:491)
  if(summit){
    frame(ctx,876,233,124,52,21,'#802526','#ffbd4c',3)
    write('🔥 XV',938,261,30,yellow,110,'center',true)
  }
- write(s.trueEnding?'Истинный финал':s.won?'Победа!':'Поражение',508,343,84,s.won?yellow:white,499,'left',true)
+ write(endless&&s.won?'Выход с трофеем':s.trueEnding?'Истинный финал':s.won?'Победа!':'Поражение',508,343,84,s.won?yellow:white,499,'left',true)
  write(HEROES[s.hero].name,511,419,35,gray,493)
  write('ОЧКИ',511,502,25,yellow)
  write((journal?s.score:score(s)).toLocaleString('ru-RU'),508,583,85,yellow,256,'left',true)
  write('ЭТАЖ',803,502,25,ice)
- write(s.totalFloor+' / '+lastFloor(s),800,583,59,white,204,'left',true)
+ write(endless?String(s.totalFloor):s.totalFloor+' / '+lastFloor(s),800,583,59,white,204,'left',true)
  if(s.won&&streak>=2){
   const fire=ctx.createLinearGradient(511,640,1001,684)
   fire.addColorStop(0,'#8e321c')

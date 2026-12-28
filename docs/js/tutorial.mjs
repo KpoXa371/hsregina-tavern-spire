@@ -177,6 +177,7 @@ export function coach(stage,root,profile,items,commit,legend='',run=null){
  }
  const observer=new ResizeObserver(layout)
  observer.observe(stage)
+ el.dismiss=end
  el.advance=skip=>{
   if(raised){raised.style.removeProperty('z-index');raised=null}
   const {id}=items[index]

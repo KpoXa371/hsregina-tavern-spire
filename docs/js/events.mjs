@@ -442,6 +442,6 @@ export function eventBook(original){
 const extraRooms=new Set(newEncounters.map(row=>row[2]))
 export function eventPool(book,s){
  const biome=biomeId(s),classic=!s.biomes&&s.layout<=5
- return Object.values(book).filter(e=>e.biome?e.biome===biome:e.act===s.act&&(!classic||!extraRooms.has(e.id)))
+ return Object.values(book).filter(e=>e.biome?e.biome===biome:e.act===(s.mode==='endless'?(s.act-1)%3+1:s.act)&&(!classic||!extraRooms.has(e.id)))
 }
 

@@ -61,7 +61,8 @@ begin
   ) then raise exception 'Daily schedule differs from the client'; end if;
   foreach db_role in array array['anon','authenticated'] loop
     foreach protected_table in array array['public.players','public.daily_leaderboard','public.alltime_leaderboard',
-                                          'private.spire_settings','private.spire_runs','private.spire_limits'] loop
+                                          'private.spire_settings','private.spire_runs','private.spire_limits',
+                                          'private.spire_accounts','public.endless_leaderboard'] loop
       if has_table_privilege(db_role,protected_table,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
         or not (select relrowsecurity from pg_catalog.pg_class where oid=protected_table::regclass) then
         raise exception 'Unexpected privilege or missing RLS on %',protected_table;
@@ -312,6 +313,245 @@ begin
      or not exists(select from private.spire_runs where player_id=member_id and hero='murloc' and score=12325) then
     raise exception 'Missing Murloc win, loadout or individual ascension';
   end if;
+
+  -- Запись успела дойти до сервера в гостевом режиме, но подтверждение потерялось.
+  update private.spire_settings set verified_only=false where singleton;
+  update public.players set last_result_at=null where player_id=guest;
+  attempt:=data||jsonb_build_object('runId',gen_random_uuid(),'displayName','Гость','loadout',gear);
+  perform public.submit_run_score(k,attempt);
+  update private.spire_settings set verified_only=true where singleton;
+  perform public.load_telegram_account(k,k);
+  response:=public.submit_telegram_score(k,null,attempt||'{"displayName":"Новое имя"}');
+  if response->>'duplicate'<>'true' or exists(select from public.players where player_id=guest)
+    or not exists(select from public.players where player_id=member_id and nickname='Ёж Звонарь')
+    or not exists(select from private.spire_runs where player_id=member_id and run_id=(attempt->>'runId')::uuid and loadout=gear)
+    or not exists(select from private.spire_runs where player_id=member_id and run_id=(data->>'runId')::uuid and score=4630) then
+    raise exception 'Lost records, duplicate guest score or changed member identity';
+  end if;
+  if public.load_telegram_account(repeat('1',64),k)->'found'<>'false' then
+    raise exception 'Guest key exposed another account';
+  end if;
+end;
+$test$;
+
+-- Совпадающий run_id между профилями считается один раз. В разных залах могут победить разные профили.
+do $test$
+declare
+  legacy text := encode(extensions.gen_random_bytes(32),'hex');
+  tg text := encode(extensions.gen_random_bytes(32),'hex');
+  guest bigint;
+  member_id bigint;
+  common_id uuid := gen_random_uuid();
+  gear jsonb := '{"build":"shoal","deckSize":10,"cards":[],"relics":["conch"]}';
+  payload jsonb := '{"version":2,"profile":{"name":"Прибой","named":true},"history":[],"run":null}';
+  server jsonb := jsonb_build_object('revision',5,'updatedAt',100,'payload',payload);
+  result jsonb;
+  bad jsonb;
+  proc text;
+begin
+  foreach proc in array array['private.spire_claim_legacy(text,text)','private.spire_load_account(text,text)',
+    'private.spire_save_account(text,integer,bigint,text,jsonb,text)','public.load_telegram_account(text,text)',
+    'public.save_telegram_account(text,integer,bigint,text,jsonb,text)'] loop
+    if not has_function_privilege('service_role',proc,'EXECUTE')
+       or has_function_privilege('anon',proc,'EXECUTE') or has_function_privilege('authenticated',proc,'EXECUTE') then
+      raise exception 'Unexpected execution privileges for %',proc;
+    end if;
+  end loop;
+  if has_table_privilege('service_role','private.spire_accounts','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+    or exists(select from pg_proc where oid in ('public.load_telegram_account(text,text)'::regprocedure,
+      'public.save_telegram_account(text,integer,bigint,text,jsonb,text)'::regprocedure) and prosecdef) then
+    raise exception 'Account permissions bypass RPC';
+  end if;
+  if public.load_telegram_account(tg) is distinct from
+     '{"found":false,"revision":0,"updatedAt":0,"payload":null}'::jsonb then
+    raise exception 'Unexpected snapshot for a new player';
+  end if;
+  insert into public.players(fingerprint,nickname,game_name_set,verified,runs,wins,true_ending,peak)
+    values(private.spire_fingerprint(legacy,false),'Смотритель',true,false,8,4,true,true) returning player_id into guest;
+  update public.players set hero_ascension=hero_ascension||'{"murloc":15,"keeper":4}' where player_id=guest;
+  insert into public.players(fingerprint,nickname,game_name_set,verified,runs,wins)
+    values(private.spire_fingerprint(tg,true),private.spire_game_name(null,private.spire_fingerprint(tg,true)),true,true,6,2)
+    returning player_id into member_id;
+  update public.players set hero_ascension=hero_ascension||'{"keeper":11,"dragon":5}' where player_id=member_id;
+  insert into private.spire_runs(player_id,run_id,payload_hash,finished_at,mode,hero,floor,win,score) values
+    (guest,common_id,'\x01',now(),'normal','pack',45,true,4000),
+    (member_id,common_id,'\x01',now(),'normal','pack',45,true,4000),
+    (guest,gen_random_uuid(),'\x02',now(),'daily','pack',1,false,70);
+  insert into public.daily_leaderboard(run_date,player_id,hero,floor,win,score,finished_at,loadout) values
+    (current_date,guest,'murloc',2,false,120,now(),gear),(current_date,member_id,'pack',1,false,70,now(),null),
+    (current_date-1,guest,'pack',1,false,70,now(),null);
+  insert into public.alltime_leaderboard(player_id,hero,floor,win,score,finished_at) values
+    (guest,'pack',45,true,4000,now()),(member_id,'keeper',45,true,4200,now());
+  insert into public.endless_leaderboard(player_id,hero,act,floor,exited_safely,score,finished_at,loadout) values
+    (guest,'murloc',6,91,true,10637,now(),gear),(member_id,'pack',1,15,true,1612,now(),null);
+  result := public.load_telegram_account(tg,legacy);
+  if result->'found' <> 'false' or exists(select from public.players where player_id=guest)
+    or not exists(select from public.players where player_id=member_id and verified and nickname='Смотритель'
+      and runs=13 and wins=5 and peak and true_ending and hero_ascension @> '{"keeper":11,"dragon":5,"murloc":15}')
+    or (select count(*) from private.spire_runs where player_id=member_id)<>2
+    or (select count(*) from public.daily_leaderboard where player_id=member_id)<>2
+    or not exists(select from public.daily_leaderboard where player_id=member_id and run_date=current_date and score=120 and loadout=gear)
+    or not exists(select from public.alltime_leaderboard where player_id=member_id and score=4200)
+    or not exists(select from public.endless_leaderboard where player_id=member_id and score=10637 and loadout=gear) then
+    raise exception 'Incomplete legacy transfer';
+  end if;
+  result:=public.save_telegram_account(tg,5,100,'v5.3-clean',payload||'{"_baseRevision":0,"_baseUpdatedAt":0}',legacy);
+  if result <> '{"ok":true,"revision":5}' or public.load_telegram_account(tg,legacy) <> server||'{"found":true}'
+    or not exists(select from public.players where player_id=member_id and runs=13 and wins=5 and nickname='Прибой') then
+    raise exception 'Save, load or repeated claim failed';
+  end if;
+  foreach result in array array[
+    public.save_telegram_account(tg,4,150,'v5.3-clean','{}'),
+    public.save_telegram_account(tg,5,99,'v5.3-clean','{}'),
+    public.save_telegram_account(tg,6,105,'v5.3-clean','{"_baseRevision":4,"_baseUpdatedAt":100}'),
+    public.save_telegram_account(tg,6,105,'v5.3-clean','{"_baseRevision":5,"_baseUpdatedAt":99}')
+  ] loop
+    if result is distinct from jsonb_build_object('ok',false,'stale',true,'server',server)
+      or public.load_telegram_account(tg) <> server||'{"found":true}' then
+      raise exception 'A stale device overwrote the server';
+    end if;
+  end loop;
+  if public.save_telegram_account(tg,5,101,'v5.3-clean',payload)->>'ok'<>'true' then
+    raise exception 'Later timestamp with the same revision rejected';
+  end if;
+  if public.save_telegram_account(tg,6,90,'v5.3-clean',payload||'{"_baseRevision":5,"_baseUpdatedAt":101}')->>'ok'<>'true' then
+    raise exception 'Newer revision rejected after clock offset';
+  end if;
+  if public.save_telegram_account(tg,6,90,'v5.3-clean',payload||'{"_baseRevision":5,"_baseUpdatedAt":101}')->>'ok'<>'true'
+     or public.load_telegram_account(encode(extensions.gen_random_bytes(32),'hex'),legacy)->'found'<>'false' then
+    raise exception 'Retry of a saved revision failed or another account gained access';
+  end if;
+  foreach bad in array array['[]'::jsonb,'{"user":{"id":1}}','{"profile":{"username":"hidden"}}',
+    '{"history":[{"first_name":"secret"}]}','{"profile":{"name":"@private"}}','{"initData":"secret"}',
+    '{"playerKey":"secret"}','{"_baseRevision":5}','{"profile":{"tgUserId":42}}',
+    '{"revision":9}','{"updatedAt":10}','{"epoch":"old"}',jsonb_build_object('profile',repeat('x',262144))] loop
+    begin
+      perform public.save_telegram_account(tg,7,111,'v5.3-clean',bad);
+      raise exception 'Invalid account accepted';
+    exception when sqlstate 'PT400' then null;
+    end;
+  end loop;
+end;
+$test$;
+
+-- Старые телефон и ПК имели разные гостевые ключи. К моменту входа со второго устройства
+-- на сервере уже лежит сохранение первого. Общий забег попал в обе очереди.
+do $test$
+declare
+  phone_key text := encode(extensions.gen_random_bytes(32),'hex');
+  pc_key text := encode(extensions.gen_random_bytes(32),'hex');
+  tg text := encode(extensions.gen_random_bytes(32),'hex');
+  phone bigint;
+  pc bigint;
+  member_id bigint;
+  shared_id uuid := gen_random_uuid();
+  gear jsonb := '{"build":"shoal","deckSize":10,"cards":[],"relics":["conch"]}';
+  payload jsonb := '{"version":2,"profile":{"name":"Прибой","named":true},"run":null}';
+  saved jsonb := jsonb_build_object('found',true,'revision',8,'updatedAt',900,'payload',payload);
+  legacy text;
+begin
+  insert into public.players(fingerprint,nickname,game_name_set,verified,runs,wins,true_ending,hero_ascension)
+    values(private.spire_fingerprint(phone_key,false),'Прибой',true,false,4,2,true,
+      '{"keeper":11,"chrono":0,"alchemist":9,"mech":1,"pack":5,"pirate":2,"dragon":4,"murloc":8}')
+    returning player_id into phone;
+  insert into public.players(fingerprint,nickname,game_name_set,verified,runs,wins,peak,hero_ascension)
+    values(private.spire_fingerprint(pc_key,false),'Капитан',true,false,4,1,true,
+      '{"keeper":1,"chrono":8,"alchemist":7,"mech":9,"pack":3,"pirate":12,"dragon":0,"murloc":15}')
+    returning player_id into pc;
+  insert into private.spire_runs(player_id,run_id,payload_hash,finished_at,mode,hero,floor,win,score) values
+    (phone,shared_id,'\x01',now(),'daily','pack',1,false,70),
+    (pc,shared_id,'\x01',now(),'daily','pack',1,false,70),
+    (phone,gen_random_uuid(),'\x02',now(),'normal','keeper',46,true,4630),
+    (phone,gen_random_uuid(),'\x03',now(),'endless','keeper',15,true,1612),
+    (phone,gen_random_uuid(),'\x07',now(),'daily','pack',3,false,170),
+    (pc,gen_random_uuid(),'\x04',now(),'normal','murloc',46,true,11575),
+    (pc,gen_random_uuid(),'\x05',now(),'endless','murloc',92,false,8660),
+    (pc,gen_random_uuid(),'\x06',now(),'daily','pack',2,false,120);
+  insert into public.daily_leaderboard(run_date,player_id,hero,floor,win,score,finished_at) values
+    (current_date-1,phone,'pack',3,false,170,now()),
+    (current_date-1,pc,'pack',1,false,70,now()),
+    (current_date,pc,'pack',2,false,120,now());
+  insert into public.alltime_leaderboard(player_id,hero,floor,win,score,finished_at,ascension,loadout) values
+    (phone,'keeper',46,true,4630,now(),0,null),(pc,'murloc',46,true,11575,now(),15,gear);
+  insert into public.endless_leaderboard(player_id,hero,act,floor,exited_safely,score,finished_at,loadout) values
+    (phone,'keeper',1,15,true,1612,now(),null),(pc,'murloc',7,92,false,8660,now(),gear);
+
+  perform public.load_telegram_account(tg,phone_key);
+  select player_id into strict member_id from public.players
+    where fingerprint=private.spire_fingerprint(tg,true) and verified and runs=4 and wins=2 and true_ending and not peak;
+  if exists(select from public.players where player_id=phone) or not exists(select from public.players where player_id=pc) then
+    raise exception 'First claim affected the wrong device';
+  end if;
+  perform public.save_telegram_account(tg,8,900,'v5.3-clean',payload,phone_key);
+  foreach legacy in array array[pc_key,pc_key,phone_key] loop
+    if public.load_telegram_account(tg,legacy) is distinct from saved then
+      raise exception 'Second device replaced the existing account snapshot';
+    end if;
+    if exists(select from public.players where player_id in (phone,pc))
+      or not exists(select from public.players where player_id=member_id and verified and nickname='Прибой'
+        and runs=7 and wins=3 and true_ending and peak
+        and hero_ascension='{"keeper":11,"chrono":8,"alchemist":9,"mech":9,"pack":5,"pirate":12,"dragon":4,"murloc":15}')
+      or (select count(*) from private.spire_runs where player_id=member_id)<>7
+      or (select count(*) from public.daily_leaderboard where player_id=member_id)<>2
+      or not exists(select from public.daily_leaderboard where player_id=member_id and run_date=current_date-1 and score=170)
+      or not exists(select from public.daily_leaderboard where player_id=member_id and run_date=current_date and score=120)
+      or not exists(select from public.alltime_leaderboard where player_id=member_id and score=11575 and ascension=15 and loadout=gear)
+      or not exists(select from public.endless_leaderboard where player_id=member_id and score=8660 and act=7 and not exited_safely and loadout=gear) then
+      raise exception 'Second legacy device lost or duplicated progress';
+    end if;
+  end loop;
+end;
+$test$;
+
+-- Третий акт занимает 16 этажей. На шестом есть награда за Грань и четверть очков за выход.
+do $test$
+declare
+  tg text := encode(extensions.gen_random_bytes(32),'hex');
+  member_id bigint;
+  started timestamptz := statement_timestamp()-interval '10 minutes';
+  data jsonb := jsonb_build_object('runId',gen_random_uuid(),'seed',repeat('1',64),'hero','murloc',
+    'startedAt',floor(extract(epoch from started)*1000)::bigint,'date',to_char(started at time zone 'Europe/Moscow','YYYY-MM-DD'),
+    'mode','endless','ascension',15,'act',6,'totalFloor',91,'won',true,'exitedSafely',true,'score',10637,
+    'shards','[]'::jsonb,'trueEnding',false,'stats','{"fights":40,"elites":6,"bosses":7,"perfect":8}'::jsonb,
+    'loadout','{"build":"shoal","deckSize":10,"cards":[],"relics":["conch"]}'::jsonb);
+  bad jsonb;
+  result jsonb;
+  period text;
+begin
+  foreach bad in array array[
+    '{"ascension":14}'::jsonb,'{"act":5}','{"act":7}','{"totalFloor":90}','{"totalFloor":10000}',
+    '{"trueEnding":true}','{"shards":["rest"]}','{"exitedSafely":false}','{"won":false}','{"score":10638}',
+    '{"stats":{"fights":40,"elites":6,"bosses":6,"perfect":8},"score":9762}',
+    '{"stats":{"fights":88,"elites":6,"bosses":7,"perfect":8},"score":11837}',
+    '{"act":3,"totalFloor":45,"stats":{"fights":20,"elites":1,"bosses":3,"perfect":2},"score":4600}'
+  ] loop
+    begin
+      perform public.submit_telegram_score(tg,null,data||bad);
+      raise exception 'Unexpected endless score %',bad;
+    exception when sqlstate 'PT400' then null;
+    end;
+  end loop;
+  result:=public.submit_telegram_score(tg,null,data);
+  if result->>'score'<>'10637' or public.submit_telegram_score(tg,null,data)->>'duplicate'<>'true' then
+    raise exception 'Endless win or retry failed';
+  end if;
+  select player_id into strict member_id from public.players where fingerprint=private.spire_fingerprint(tg,true);
+  update public.players set last_result_at=null where player_id=member_id;
+  perform public.submit_telegram_score(tg,null,data||jsonb_build_object('runId',gen_random_uuid(),'act',7,
+    'totalFloor',92,'won',false,'exitedSafely',false,'score',8660));
+  if (select count(*) from private.spire_runs where player_id=member_id and mode='endless') <> 2
+    or exists(select from public.players where player_id=member_id and (peak or true_ending))
+    or exists(select from public.daily_leaderboard where player_id=member_id)
+    or exists(select from public.alltime_leaderboard where player_id=member_id)
+    or not exists(select from jsonb_array_elements(public.get_telegram_leaderboard('endless',tg)->'items') row_data
+      where row_data->>'me'='true' and row_data->>'act'='6' and row_data->>'floor'='91'
+        and row_data->>'exitedSafely'='true' and row_data->>'score'='10637' and row_data->'loadout'=data->'loadout') then
+    raise exception 'Endless best, exit or isolation mismatch';
+  end if;
+  foreach period in array array['day','week','all'] loop
+    if exists(select from jsonb_array_elements(public.get_telegram_leaderboard(period,tg)->'items') row_data
+      where row_data->>'me'='true') then raise exception 'Endless leaked into %',period; end if;
+  end loop;
 end;
 $test$;
 
@@ -320,6 +560,8 @@ select public.keepalive();
 select public.get_leaderboard('day');
 reset role;
 set local role service_role;
+select public.save_telegram_account(repeat('0',64),1,100,'v5.3-clean','{}');
+select public.load_telegram_account(repeat('0',64));
 select public.get_leaderboard('day',repeat('0',64));
 reset role;
 rollback;

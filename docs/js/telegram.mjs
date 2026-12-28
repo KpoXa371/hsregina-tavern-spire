@@ -8,7 +8,7 @@ const tg=globalThis.window?.Telegram?.WebApp
 const ok=v=>Boolean(tg?.isVersionAtLeast?.(v))
 export function telegram(back){
  if(!tg)return
- tg.ready();tg.expand()
+ tg.ready?.();tg.expand?.()
  if(ok('6.1')){
   tg.BackButton.onClick(back)
   tg.setHeaderColor(ok('6.9')?'#151026':'bg_color')
@@ -32,7 +32,8 @@ export function nav(visible){
 export function challengeURL(run,streak=0){
  const build=builds[runLoadout(run)?.build]
  const hero=HEROES[run.hero].name+(build?' · «'+build+'»':'')
- const result=run.trueEnding?'Истинный финал':run.won?'Победа':'Этаж '+run.totalFloor
+ const result=run.mode==='endless'?'Бесконечный Шпиль · акт '+run.act+' · этаж '+run.totalFloor+(run.exitedSafely?' · Вышел с трофеем':''):
+  run.trueEnding?'Истинный финал':run.won?'Победа':'Этаж '+run.totalFloor
  const points=score(run)
  const fire=run.won&&streak>=2?'🔥 Серия побед — '+streak+' · ':''
  const text=hero+' · '+result+' · Возвышение '+rank[run.ascension]+'\n'+

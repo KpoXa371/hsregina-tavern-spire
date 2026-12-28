@@ -1,3 +1,4 @@
+import {stream} from './stream.mjs'
 import {biomeFor,biomeId,biomeScale,rotateBiomes} from './biomes.mjs'
 import {archonRules,enemyCycle,facetFor,facetIds} from './archon.mjs'
 import {biomeBosses,biomeSquadAt,biomeTricks} from './biome-foes.mjs'
@@ -28,17 +29,6 @@ export function potionPool(s){
 const pp=(s)=>s.battle.status
 const count=(st,key)=>st[key]||0
 function need(cond,msg='Сейчас это действие недоступно'){if(!cond) throw new Error(msg)}
-// Изолированные потоки случайных чисел не зависят от действий в других комнатах.
-function stream(seed){
-  let h=2166136261
-  for(const c of seed) h=Math.imul(h^c.charCodeAt(0),16777619)
-  return ()=>{
-    h=(h+0x6d2b79f5)|0
-    let x=Math.imul(h^(h>>>15),1|h)
-    x^=x+Math.imul(x^(x>>>7),61|x)
-    return ((x^(x>>>14))>>>0)/4294967296
-  }
-}
 function rng(s,tag){return stream(s.seed+'/'+s.path.at(-1)+'/'+tag)}
 function shuffle(cards,r){
   for(let i=cards.length-1;i>0;i--){
@@ -119,7 +109,14 @@ export function encounterPace(s){
   return [value(curve),value((classic?classicDamage:encounterDamage)[s.hero])]
 }
 export const enemyTuning={hp:[1.04,1.34,1.52,1.84],damage:[1.07,1.345,1.534,1.31]}
+export function endlessRules(act){
+  const depth=Math.max(0,act-3)
+  return {depth,hp:1+.34*depth+.075*depth**2,damage:1+.2*depth+.025*depth**2,
+    block:4*depth,eliteBlock:8*depth,str:Math.floor(depth/2),shop:1+.1*depth,
+    heal:Math.max(15,55-5*act),pressure:Math.max(0,act-6)**2,milestone:act>=6&&act%3===0}
+}
 export function bossFor(s,act=s.act){
+  if(s.mode==='endless'&&endlessRules(act).milestone)return 'archon'
   const region=biomeFor(s,act)
   const pool=biomeBosses[region.id]||bossPools[region.homeAct]
   if(!pool)return null
@@ -225,11 +222,12 @@ export function makeMap(s,layout=s.layout??MAP_LAYOUT){
     s.map=[{id:'a3f16x2',x:2,y:16,type:'boss',next:[],bossId:bossFor({...s,floor:16})}]
     return
   }
-  if(s.act===4){
+  if(s.act===4&&s.mode!=='endless'){
     s.map=[{id:'a4f1x2',x:2,y:1,type:'boss',next:[]}]
     if(s.version>=3)s.map[0].bossId=bossFor(s)
     return
   }
+  if(s.mode==='endless'&&endlessRules(s.act).milestone)s.facet=pick(facetIds,stream(s.seed+'/archon/'+s.act))
   const r=stream(s.seed+'/map/'+s.act)
   const map=[]
   let prev=[]
@@ -336,6 +334,11 @@ export function createRun({runId,seed,date,mode='normal',hero,ascension=0,unlock
     deck:h.deck.map(id=>fresh(id)),relics:[h.relic],potions:[h.potion],path:[],history:[],
     battle:null,shop:null,frozenShopItem:null,event:null,reward:null,removals:0,log:[],
     stats:{fights:0,elites:0,bosses:0,perfect:0,kills:0,cardsPlayed:0,goldEarned:0}}
+  if(mode==='endless'){
+    s.ascension=15
+    s.endless=true
+    s.exitedSafely=false
+  }
   s.facet=pick(facetIds,stream(seed+'/archon'))
   s.starterSlots=startingSlots(s)
   if(mode==='daily'){
@@ -358,7 +361,15 @@ export function createRun({runId,seed,date,mode='normal',hero,ascension=0,unlock
   }
   return s
 }
+// В III акте две победы над боссами. Награду за Грань даёт победа, а не вход на этаж.
+function endlessScore(s,exit){
+  const t=s.stats,facets=Math.max(0,Math.floor((t.bosses-1)/3)-1)
+  const base=s.totalFloor*50+s.act*100+t.fights*20+t.elites*70+t.bosses*200+t.perfect*30+facets*500
+  return exit?Math.floor(base*1.25):base
+}
+export const exitScore=s=>endlessScore(s,true)
 export function score(s){
+  if(s.mode==='endless')return endlessScore(s,s.won&&s.exitedSafely)
   const t=s.stats
   const base=s.totalFloor*50+t.fights*20+t.elites*70+t.bosses*200+t.perfect*30+(s.won?1000:0)
   return s.version>=3?Math.floor(base*(100+10*s.ascension)/100):Math.floor(base*(10+s.ascension)/10)
@@ -1212,7 +1223,7 @@ function hit(s,e,n,kind='damage'){
       log(s,'Возвращено '+stolen+' монет. Премия +'+bonus)
     }
     fx('death',i,0,e.id)
-    if(s.act===4)archon.death(s,e)
+    if(e.id==='archon'||e.id==='prism')archon.death(s,e)
     const spill=pp(s).carrier
     if(spill&&e.status.poison)for(const other of alive(s))poison(s,other,e.status.poison+spill)
   }else if(ENEMIES[e.id].second&&e.phase===1&&e.hp*2<=e.maxHp)bossChange(s,e)
@@ -1372,7 +1383,7 @@ function baseIntent(s,e){
     // Оставляем место для бонуса врага даже при предельной силе серии.
     const threat=st.diveHunt||st.leadAttack||st.leadSkill||st.reserveTax||2*(st.shardStorm||0)
     const margin=threat&&mod?Math.min(3,Math.max(0,threat-mod[0])):0
-    const limited=e.attackLimit?Math.min(raw,Math.max(1,Math.floor(e.attackLimit/swings)-margin)):raw
+    const limited=e.attackLimit&&!(s.mode==='endless'&&s.act>3&&s.battle.turn>1)?Math.min(raw,Math.max(1,Math.floor(e.attackLimit/swings)-margin)):raw
     // Условие Часов ослабляет даже залп, который уже достиг предела урона.
     const adjusted=e.facet==='clock'&&key==='q'&&s.battle.spent>=3?Math.floor(limited*.55):limited
     const n=st.blackMark?Math.max(0,adjusted-2):adjusted
@@ -1472,7 +1483,7 @@ function launch(s,type,n=1){
   const fleet=s.battle.drones??=[]
   for(let i=0;i<n;i++){
     if(fleet.length===5){pulseDrone(s,fleet.shift());fifth.wave(s)}
-    fleet.push({type,power:type==='energy'?1:Math.min(TECH_LIMIT,(type==='shield'?[3,3,4,5]:[3,4,4,5])[s.act-1]+count(pp(s),'overheat'))})
+    fleet.push({type,power:type==='energy'?1:Math.min(TECH_LIMIT,(type==='shield'?[3,3,4,5]:[3,4,4,5])[Math.min(4,s.act)-1]+count(pp(s),'overheat'))})
   }
 }
 function sortie(s){
@@ -1645,9 +1656,11 @@ function startBattle(s,node,empowered){
   }else{
     group=shuffle(candidates.filter(e=>!e.pair&&!e.support&&(!e.solo||!duo&&!node.gladiator&&!easy)&&!(easy&&e.shield)),r).slice(0,duo?2:1)
   }
-  const [hpRate,damageRate]=encounterPace(s)
-  const hpFactor=modern?enemyTuning.hp[s.act-1]*hpRate:1
-  const damageFactor=modern?enemyTuning.damage[s.act-1]*damageRate:1
+  const depth=s.mode==='endless'&&s.act>3?endlessRules(s.act):null
+  const baseAct=depth?(group[0].id==='archon'?4:3):s.act
+  const [hpRate,damageRate]=encounterPace(depth?{hero:s.hero,version:s.version,ascension:s.ascension,act:baseAct}:s)
+  const hpFactor=modern?enemyTuning.hp[baseAct-1]*hpRate*(depth?.hp??1):1
+  const damageFactor=modern?enemyTuning.damage[baseAct-1]*damageRate*(depth?.damage??1):1
   const regular=node.type==='fight'
   const ranks=Math.max(0,Math.min(4,(s.ascension||0)-6))
   const toughness=modern?(risen(s,regular?7:8)?(s.act===1?1.01:s.act===2?1.03:1+.17*ranks/4):1):(asc(s,1)?1.1:1)*(asc(s,5)?1.14:1)
@@ -1659,15 +1672,15 @@ function startBattle(s,node,empowered){
   const groupHealth=size===3?.45:size===2?(regular?.68:.66):1
   const groupDamage=size===3?.47:size===2?(regular?.72:.70):1
   const encore=s.act===3&&s.floor===16
-  const limit=(risen(s,8)?[39,70,76,66]:[39,66,73,66])[s.act-1]
+  const limit=(risen(s,8)?[39,70,76,66]:[39,66,73,66])[baseAct-1]
   const enemies=group.map((e,i)=>{
-    const scale=biomeScale(e,s.act)
-    const rawHp=hpFactor*scale.hp*e.hp*(risen(s,1)&&s.act===2?1.011:1)*(easy&&s.act===1 ? 0.84:[2,2.4,2.55,1][s.act-1])*groupHealth*(empowered?1.15:1)*(encore?1.20:1)
+    const scale=biomeScale(e,baseAct)
+    const rawHp=hpFactor*scale.hp*e.hp*(risen(s,1)&&s.act===2?1.011:1)*(easy&&s.act===1 ? 0.84:[2,2.4,2.55,1][baseAct-1])*groupHealth*(empowered?1.15:1)*(encore?1.20:1)
     const hp=Math.max(Math.round(rawHp)+(toughness>1?1:0),Math.round(rawHp*toughness))
     return {id:e.id,phase:1,step:squad?squad.slots[i][1]:0,hp,maxHp:hp,block:0,status:{},
       attackLimit:modern?Math.floor(Math.min(limit,s.maxHp-1)/size*(encore?.90:1)):undefined,
       ...(scale.support!==1?{support:scale.support}:{}),
-      scale:damageFactor*scale.damage*groupDamage*(e.id==='bouncer' ? 0.85:1)*(easy&&s.act===1 ? 0.6:1)*[2.2,2.65,2.85,1][s.act-1]*(empowered?1.1:1)*power}
+      scale:damageFactor*scale.damage*groupDamage*(e.id==='bouncer' ? 0.85:1)*(easy&&s.act===1 ? 0.6:1)*[2.2,2.65,2.85,1][baseAct-1]*(empowered?1.1:1)*power}
   })
   const b=s.battle={enemies,type:node.type,turn:0,energy:0,block:0,status:{},chain:0,triplets:{},
     hand:[],draw:shuffle(s.deck.map((c,i)=>({...c,uid:i})),rng(s,'deck')),discard:[],exhaust:[],powers:[],random:0,nextUid:s.deck.length,tookDamage:false,skip:0}
@@ -1675,6 +1688,10 @@ function startBattle(s,node,empowered){
   if(node.hazard)b.hazard=true
   if(modern)for(const [i,e] of enemies.entries()){
     readyEnemy(e,ENEMIES[e.id])
+    if(depth){
+      e.block+=regular?depth.block:depth.eliteBlock
+      if(!regular)add(e.status,'str',depth.str)
+    }
     if(node.type==='elite'&&!i&&risen(s,3))add(e.status,'ritual',1)
     if(regular&&risen(s,7)&&s.act>=2)add(e.status,'evade',Math.min(ranks,size===3?(i?1:2):4))
     if(!regular&&risen(s,8)){
@@ -1684,7 +1701,7 @@ function startBattle(s,node,empowered){
   }
   if(s.rules?.length)enterPacts(s)
   if(empowered)b.empowered=true
-  if(s.act===4){
+  if(enemies[0].id==='archon'){
     const boss=enemies[0]
     boss.layers=0
     boss.facet=facetFor(s)
@@ -1717,6 +1734,7 @@ function endTurn(s){
   else if(s.hero==='murloc')murloc.keep(b)
   else {b.discard.push(...b.hand);b.hand=[]}
   if(p.bleed){hurt(s,p.bleed,'bleed');dec(p,'bleed')}
+  if(s.mode==='endless'&&b.turn>2)hurt(s,endlessRules(s.act).pressure*(b.turn-2),'pressure')
   if(!s.hp)return
   b.responding=true
   if(b.pack)pack.hunt(s)
@@ -2305,7 +2323,7 @@ function play(s,index,target,slot=0,choice){
     else if(!bad(c.id)&&++b.chain===3){b.chain=0;give(s,fresh('gem'))}
   }
   afterHeroCard(s,def.type,cost)
-  if(s.act===4)archonLayer(s)
+  if(b.enemies[0].id==='archon')archonLayer(s)
   if(b.plays>=MAX_PLAYS)log(s,'Достигнут предел 60 карт за ход')
 }
 export function potionOptions(s,index){
@@ -2410,7 +2428,8 @@ function finish(s,won){
       if(e.type==='enemy')s.foe=e.id
     }
   }
-  s.phase='result';s.won=won;s.trueEnding=won&&s.act===4
+  s.phase='result';s.won=won;s.trueEnding=won&&s.act===4&&s.mode!=='endless'
+  if(s.mode==='endless')s.exitedSafely=won
   s.battle=s.event=s.shop=s.reward=null
   if(won)fx('victory')
 }
@@ -2436,7 +2455,7 @@ function victory(s){
   if(trigger(s,'rose'))heal(s,4)
   if(elite&&trigger(s,'laurel'))heal(s,10)
   if(b.gladiator){winDuel(s,gold,r);return}
-  if(boss&&s.act===4){finish(s,true);return}
+  if(boss&&s.act===4&&s.mode!=='endless'){finish(s,true);return}
   if(boss&&s.act===3&&s.floor===15&&risen(s,15)){
     s.battle=null
     s.phase='map'
@@ -2453,7 +2472,7 @@ function victory(s){
   const potion=s.potions.length<potionSlots(s)?pot:null
   if(potion)s.potions.push(potion)
   s.battle=null
-  if(boss&&s.act===3){
+  if(boss&&s.act===3&&s.mode!=='endless'){
     if(['rest','shop','elite'].every(kind=>s.shards?.includes(kind))){
       returnMap(s);fx('victory')
     }else finish(s,true)
@@ -2462,6 +2481,10 @@ function victory(s){
   const gild=!risen(s,12)||rng(s,'gild')()<.5
   const cards=draft(s,rng(s,'offers'),trigger(s,'die')?4:3,b.type).map((id,i)=>fresh(id,!i&&gild&&(trigger(s,'quill')||rule(s,'antique'))))
   s.reward={cards,gold,relic,potion,lostPotion:pot&&!potion?pot:null}
+  if(s.mode==='endless'&&(boss||elite)&&!relic){
+    infinityShard(s)
+    s.reward.infinityShard=true
+  }
   if(bagPotion)s.reward.bagPotion=bagPotion
   if(share)s.reward.trophies=share
   if(b.recovered)s.reward.recovered=b.recovered
@@ -2491,11 +2514,18 @@ function takeAccessory(s,index){
   s.phase='map'
   fx('relic','hero',1,id)
 }
+function infinityShard(s){
+  s.maxHp+=8
+  heal(s,8)
+  earn(s,75)
+  return 'Осколок Бесконечности · +8 макс. ХП и +75 монет'
+}
 function returnMap(s){
   if(s.shop&&!s.seenShopRelics)s.seenShopRelics=s.shop.items.filter(g=>g.type==='relic').map(g=>g.id)
   s.battle=s.reward=s.event=s.shop=null
   if(accessoryOffer(s))return
   if(s.floor===15||s.floor===16&&s.act===3&&risen(s,15)){
+    if(s.mode==='endless'){s.phase='interlude';return}
     s.act++;s.floor=0;s.path=[]
     const recovery=s.version>=3?(s.maxHp-s.hp)*(asc(s,5) ? .9:1):s.maxHp*(asc(s,3) ? .1:.25)
     heal(s,Math.ceil(recovery))
@@ -2504,7 +2534,16 @@ function returnMap(s){
   }
   s.phase='map'
 }
-const shopPrice=(s,v)=>Math.floor(v*shopDiscount(s)*(rule(s,'patron')?.8:1)*(risen(s,9)?115:100)/100)+(rule(s,'toll')?15:0)
+function climb(s){
+  s.act++;s.floor=0;s.path=[]
+  const rules=endlessRules(s.act)
+  if(s.act>3)s.biomes.push(biomeId(s))
+  heal(s,Math.ceil((s.maxHp-s.hp)*rules.heal/100))
+  s.phase='map'
+  makeMap(s)
+}
+const depthPrice=(s,v)=>s.mode==='endless'&&s.act>3?v*(10+s.act-3)/10:v
+const shopPrice=(s,v)=>Math.floor(depthPrice(s,v)*shopDiscount(s)*(rule(s,'patron')?.8:1)*(risen(s,9)?115:100)/100)+(rule(s,'toll')?15:0)
 const cardPrice=id=>({common:38,rare:59,epic:86,legendary:125})[CARDS[id].rarity]
 const sameGood=(a,b)=>a?.id===b.id&&a.type===b.type
 function freeze(s,index){
@@ -2564,7 +2603,7 @@ function visitShop(s){
 }
 export function rerollPrice(s){
   const n=s.shop?.rerolls??0
-  return !n&&rule(s,'freeRoll')?0:20+n*15
+  return !n&&rule(s,'freeRoll')?0:Math.floor(depthPrice(s,20+n*15))
 }
 const replaceable=(s,g)=>!g.sold&&!sameGood(s.frozenShopItem,g)
 export function canReroll(s){
@@ -2775,9 +2814,9 @@ export function canChoose(s,index){
         case 'trim':return s.deck.length>1&&s.deck.some(startCard)
         case 'purge':return s.deck.length>1&&s.deck.some(c=>removable(c)&&bad(c.id))
         case 'specialize':return !!targets?.builds.length
-        case 'classloot':return personalLoot(s).length>0
-        case 'twin':return eventRelics(s,2).length>=2
-        case 'challenge':case 'relic':return !!newRelic(s,()=>0)
+        case 'classloot':return personalLoot(s).length>0||s.mode==='endless'&&!newRelic(s,()=>0)
+        case 'twin':return s.mode==='endless'||eventRelics(s,2).length>=2
+        case 'challenge':case 'relic':return s.mode==='endless'||!!newRelic(s,()=>0)
         case 'bossgift':return own(s,HEROES[s.hero].relic)&&bossGifts(s).length>0
         default:return true
       }
@@ -2819,8 +2858,8 @@ function winDuel(s,gold,r){
     const card=pick(pool(s,'rare').filter(c=>c.hero===s.hero),r)
     addEventCard(s,loot,notes,fresh(card.id))
     const relic=newRelic(s,r)
-    getRelic(s,relic,loot)
-    notes.push('Реликвия: '+RELICS[relic].name)
+    if(relic){getRelic(s,relic,loot);notes.push('Реликвия: '+RELICS[relic].name)}
+    else notes.push(infinityShard(s))
   }else for(const c of shuffle(pool(s,'rare'),r).slice(0,2))addEventCard(s,loot,notes,fresh(c.id))
   s.battle=null
   s.event.loot=loot
@@ -2878,7 +2917,9 @@ function choose(s,index,{targets:requested,potionIndex,build}){
       loot.push(cardChange(basic,'removed'),cardChange(s.deck[slot],'added'))
       notes.push(CARDS[basic.id].name+' → '+next.name+(basic.gold?' ★':''))
     }else if(k==='twin'){
-      for(const id of shuffle(eventRelics(s,2),r).slice(0,2)){
+      const pair=shuffle(eventRelics(s,2),r).slice(0,2)
+      for(let j=pair.length;j<2;j++)notes.push(infinityShard(s))
+      for(const id of pair){
         getRelic(s,id,loot);notes.push('Реликвия: '+RELICS[id].name)
       }
       addEventCard(s,loot,notes,fresh(pick(['scam','debt'],r)))
@@ -2906,6 +2947,7 @@ function choose(s,index,{targets:requested,potionIndex,build}){
       notes.push('Зелье: '+POTIONS[id].name)
     }else if(k==='relic'||k==='bossgift'||k==='classloot'){
       const id=k==='bossgift'?pick(bossGifts(s),r):k==='classloot'?pick(personalLoot(s),r):newRelic(s,r)
+      if(!id&&s.mode==='endless'){notes.push(infinityShard(s));continue}
       if(k==='bossgift'){
         const old=HEROES[s.hero].relic
         removeRelic(s,old)
@@ -2926,7 +2968,7 @@ function choose(s,index,{targets:requested,potionIndex,build}){
   s.event.outcome=notes.join(' · ')
 }
 export function canShard(s,kind=s.phase){
-  if(s.shards?.includes(kind)||s.act>3)return false
+  if(s.mode==='endless'||s.shards?.includes(kind)||s.act>3)return false
   if(kind==='elite')return s.phase==='map'
   return s.phase===kind&&(kind==='rest'||kind==='shop'&&s.gold>=shardPrice(s))
 }
@@ -2986,6 +3028,11 @@ export function act(s,a){
     return effects
   }
   switch(s.phase){
+    case 'interlude':
+      need(s.mode==='endless'&&(a.type==='exit'||a.type==='climb'))
+      if(a.type==='exit')finish(s,true)
+      else climb(s)
+      break
     case 'gift':need(a.type==='gift');takeRoadGift(s,i);break
     case 'accessory':need(a.type==='accessory');takeAccessory(s,i);break
     case 'map':need(a.type==='node');visit(s,a.id,a.empowered);break

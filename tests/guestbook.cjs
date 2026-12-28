@@ -6,7 +6,7 @@ module.exports=async function checkGuestBook(open,snap){
   const p=await open(width,height,true,false,false,()=>{
    const user={id:5885,username:'tg_private_hidden',first_name:'HiddenFirstname'}
    window.Telegram={WebApp:{
-    ready(){},expand(){},initDataUnsafe:{user},isVersionAtLeast:v=>v==='6.1',
+    ready(){},expand(){},initData:'test',initDataUnsafe:{user},isVersionAtLeast:v=>v==='6.1',
     setHeaderColor(){},setBackgroundColor(){},
     BackButton:{onClick:cb=>window.pressBack=cb,show(){},hide(){}}
    }}

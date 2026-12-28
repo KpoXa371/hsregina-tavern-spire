@@ -21,8 +21,9 @@ function error(status: number, message: string): Response {
 }
 
 async function bodyOf(request: Request): Promise<Record<string, unknown> | null> {
-  const maxBytes = 24576
-  if (!request.body || Number(request.headers.get("content-length")) > maxBytes) return null
+  const maxBytes = 256 * 1024
+  const declared = Number(request.headers.get("content-length"))
+  if (!request.body || declared > maxBytes) return null
   const reader = request.body.getReader()
   const decoder = new TextDecoder("utf-8", {fatal:true})
   let bytes = 0, text = ""
@@ -38,12 +39,24 @@ async function bodyOf(request: Request): Promise<Record<string, unknown> | null>
       text += decoder.decode(value, {stream:true})
     }
     const result = JSON.parse(text + decoder.decode())
+    if (result?.action !== "save_account" && (bytes > 24 * 1024 || declared > 24 * 1024)) return null
     return result && typeof result === "object" && !Array.isArray(result) ? result : null
   } catch {
     return null
   } finally {
     reader.releaseLock()
   }
+}
+
+function validNumber(n: unknown, limit = Number.MAX_SAFE_INTEGER): boolean {
+  return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= limit
+}
+
+// Подпись и идентификаторы Telegram не входят в игровой снимок даже во вложенных записях.
+function privateFields(data: object, snapshot = false): boolean {
+  const json = JSON.stringify(data)
+  return (snapshot && json.includes("@")) ||
+    /"(?:initData(?:Unsafe)?|(?:telegram|tg)(?:_?id)?|(?:(?:telegram|tg)_?)?user(?:_?id|name)?|(?:first|last)_?name|photo_?url|(?:legacy|tg)?player_?key|_baseRevision|_baseUpdatedAt|__proto__)":/i.test(json)
 }
 
 async function telegramIdentity(raw: string, token: string) {
@@ -102,17 +115,41 @@ Deno.serve(async (request: Request): Promise<Response> => {
     const playerKey = await telegramIdentity(requestBody.initData, botToken)
     if (!playerKey) return error(401, "Подпись Telegram неверна или истекла. Откройте игру через бота заново.")
 
-    const {p_run, p_period} = requestBody
+    const {p_run, p_period, action, legacyPlayerKey = null} = requestBody
     const submitting = p_run !== undefined
-    if (submitting && (p_period !== undefined || !p_run || typeof p_run !== "object" || Array.isArray(p_run)))
-      return error(400,"Некорректный результат забега.")
-    if (!submitting && (typeof p_period !== "string" || !["day","week","all"].includes(p_period)))
-      return error(400,"Неизвестный период рейтинга.")
-    // Подпись подтверждает только идентификатор. Игровое имя из результата проверяет SQL.
-    const params = submitting
-      ? {p_player_key:playerKey, p_username:null, p_run}
-      : {p_player_key:playerKey, p_period}
-    const procedure = submitting ? "submit_telegram_score" : "get_telegram_leaderboard"
+    const params: Record<string,unknown> = {p_player_key:playerKey}
+    let procedure: string
+    if (action !== undefined) {
+      if (submitting || p_period !== undefined || (action !== "load_account" && action !== "save_account"))
+        return error(400,"Неизвестное действие с аккаунтом.")
+      if (legacyPlayerKey !== null && (typeof legacyPlayerKey !== "string" || !/^[0-9a-f]{64}$/.test(legacyPlayerKey)))
+        return error(400,"Некорректный ключ прежнего профиля.")
+      params.p_legacy_key = legacyPlayerKey
+      procedure = action === "load_account" ? "load_telegram_account" : "save_telegram_account"
+      if (action === "save_account") {
+        const {revision, updatedAt, epoch, payload, baseRevision, baseUpdatedAt} = requestBody
+        const compare = baseRevision !== undefined || baseUpdatedAt !== undefined
+        if (!validNumber(revision,2147483647) || !validNumber(updatedAt) || epoch !== "v5.3-clean" ||
+            (compare && (!validNumber(baseRevision,2147483647) || !validNumber(baseUpdatedAt))) ||
+            !payload || typeof payload !== "object" || Array.isArray(payload) || privateFields(payload,true))
+          return error(400,"Некорректное сохранение.")
+        params.p_epoch = epoch
+        params.p_revision = revision
+        params.p_updated_at = updatedAt
+        params.p_payload = compare ? {...payload,_baseRevision:baseRevision,_baseUpdatedAt:baseUpdatedAt} : payload
+      }
+    } else if (submitting) {
+      if (p_period !== undefined || !p_run || typeof p_run !== "object" || Array.isArray(p_run) || privateFields(p_run))
+        return error(400,"Некорректный результат забега.")
+      procedure = "submit_telegram_score"
+      params.p_username = null
+      params.p_run = p_run
+    } else {
+      if (typeof p_period !== "string" || !["day","week","all","endless"].includes(p_period))
+        return error(400,"Неизвестный период рейтинга.")
+      procedure = "get_telegram_leaderboard"
+      params.p_period = p_period
+    }
     const headers: Record<string,string> = {"Content-Type":"application/json", apikey:key}
     if (!key.startsWith("sb_secret_")) headers.Authorization = "Bearer " + key
     const result = await fetch(new URL("/rest/v1/rpc/" + procedure,base), {

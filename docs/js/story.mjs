@@ -70,6 +70,8 @@ function track(story,s,previous,action){
   delete story.encounteredBoss
   if(!story.bosses.includes(id))story.firstBoss=true
   collect('bosses',id)
+  // На перевале историю продолжает сам игрок. За III актом нет финала кампании.
+  if(s.mode==='endless'&&previous.act>=3)return
   // На XV в третьем акте остаётся второй страж. Оттепель наступает лишь после его поражения.
   if(s.phase==='map'&&s.act===3&&s.floor===15&&s.map.some(n=>n.y===16&&n.type==='boss'))return
   invite(story,bossChapter('after',previous.act,id),s.hero,s)
@@ -82,6 +84,7 @@ function track(story,s,previous,action){
   invite(story,'mid'+s.act,s.hero,s)
   return
  }
+ if(s.mode==='endless'&&s.act>3)return
  if(previous.act<s.act)invite(story,'enter'+s.act,s.hero,s)
  if(s.phase==='battle'&&previous.phase==='map'&&s.battle.type==='boss'){
   story.encounteredBoss=s.battle.enemies[0].id
@@ -714,7 +717,7 @@ const campTalk={
 }
 // На развилках часы у костра идут по пройденному пути. Даже этажи 3, 6 и 9 дают три беседы.
 export function fireside(hero,act,floor=0,run){
- const variants=campTalk[hero]?.[act-1]
+ const variants=campTalk[hero]?.[run?.mode==='endless'?(act-1)%3:act-1]
  if(!variants)return
  const visits=run?.path?.flatMap(id=>{
   const room=run.map.find(n=>n.id===id)

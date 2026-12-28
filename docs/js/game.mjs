@@ -25,6 +25,7 @@ import {manga, counterScene} from './comic.mjs'
 import {builds} from './arsenal.mjs'
 import {rules,rulesFor,rule,styles,owned,look} from './season.mjs'
 import {rank,trials,lastFloor} from './limits.mjs'
+import {endlessRules,exitScore} from './engine.mjs'
 import {eventQuote,eventTargets,shardPrice,potionSlots,rerollPrice,canReroll,goldenWindow,removable,canTarget,targetIndices,bossFor,cardOptions,potionOptions,restAmount,createRun,act,available,canShard,canChoose,canPlay,score,cardInfo,HEROES,CARDS,STATUS,RELICS,POTIONS,ENEMIES,EVENTS} from './engine.mjs'
 import {spiritArt,mascotArt,heroArt,enemyArt,cardArt,cardTypeArt,nodeArt,relicArt,potionArt,icon} from './art.mjs'
 import {terms,battleTerms,cardTerms,textTerms,intentTerms,statusValue,enemyStatusHint,enemyStatuses} from './glossary.mjs'
@@ -32,6 +33,7 @@ import {forecast,handForecast,fishingForecast,planFor,defenseForecast} from './f
 import {animateCombat,rush,aim as drawAim,clearAim} from './combat-fx.mjs'
 import {wake,pauseAudio,toggleSound,isMuted,sound,burst,soundtrack,mix,setLevel} from './fx.mjs'
 import {account,persist,top,board,syncLabel,refreshDay,restore,start,save,saveBeforeUpdate,telegram,buzz,nav,setHeroName} from './client.mjs'
+import {telegramRequired,serverConflict,acceptServer} from './client.mjs'
 import {deal,clearCards,finishEffects,flashFoil,showBiome,showRewards,showScore} from './flight.mjs'
 import {ambient,setPowerSaving} from './idle.mjs'
 import {beforeTravel,afterTravel,workbench,rushForge} from './travel.mjs'
@@ -64,6 +66,9 @@ const motion=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches
 let s=null,home=true,hero='keeper',ascension=0,selected=-1,pot=-1,layers=[],busy=false,timer,previous='',shopPose='shop',phrase='',period='day',filter='all'
 const dirty=syncLabel
 let personal=false,enteringBiome=false,recordScore=false
+let endlessHero=''
+const endlessSelected=()=>endlessHero===hero&&account.profile.heroPeak[hero]===true
+const launch=()=>endlessSelected()?btn('endless','∞ Бесконечный Шпиль','goldBtn'):btn('normal',I('sword')+'Обычный поход','goldBtn')
 const guardedTurn=new WeakMap()
 
 let tale,review=null,codexTab='chapters'
@@ -365,7 +370,7 @@ function updateTheme(page,route){
   return soundtrack('bossIntro',intro)
  }
  if(!route?.act)return soundtrack('home',route)
- soundtrack(['scene','gift','reward','accessory'].includes(page)?'map':page,route)
+ soundtrack(['scene','gift','reward','accessory','interlude'].includes(page)?'map':page,route)
 }
 
 function toast(msg){
@@ -401,6 +406,7 @@ function drawPopup(){
 }
 function closeAll(){layers=[];drawPopup()}
 function back(){
+ if(telegramRequired||by('sync-conflict'))return
  if(needsName())return
  if($('.coach'))return advanceCoach(true)
  if(busy)return rushForge()||rush()
@@ -498,8 +504,8 @@ function orbit(b){
  return (b.drones||[]).map((d,i)=>`<span class="drone ${d.type}" style="--place:${i}">${d.mega?'★':''}${I(({attack:'sword',shield:'block',energy:'energy'})[d.type])}<b>${d.power}</b></span>`).join('')
 }
 function bossPanel(){
- const id=bossFor(s)
- layer('Босс акта '+s.act,`<div class="boss-portrait">${enemyArt(id)}</div><h2>${ENEMIES[id].name}</h2><p>${esc(bossLore[id])}</p>${btn('back','К маршруту','goldBtn')}`)
+ const id=bossFor(s),facet=id==='archon'?facetFor(s):null
+ layer('Босс акта '+s.act,`<div class="boss-portrait">${enemyArt(id,facet)}</div><h2>${ENEMIES[id].name}</h2>${facet?facetRule(facet):''}<p>${esc(bossLore[id])}</p>${btn('back','К маршруту','goldBtn')}`)
 }
 function streakBadge(){
  const n=account.profile.streak
@@ -521,7 +527,7 @@ function landing(){
  </div>
  ${dial()}
  <div class="launch">
- ${active?`${btn('resume',I('play')+'Продолжить <small>Этаж '+s.totalFloor+'/'+(lastFloor(s))+'</small>','goldBtn')}${btn('new','Новый забег','purpleBtn')}`:`${btn('normal',I('sword')+'Обычный поход','goldBtn')}${btn('daily',I('daily')+'Забег дня','purpleBtn')}`}
+ ${active?`${btn('resume',I('play')+'Продолжить <small>Этаж '+s.totalFloor+'/'+lastFloor(s)+'</small>','goldBtn')}${btn('new','Новый забег','purpleBtn')}`:`${launch()}${btn('daily',I('daily')+'Забег дня','purpleBtn')}`}
  </div>
  <nav>${btn('codex',I('book')+'Кодекс')}${btn('collection',I('cards')+'Карты')}${btn('top',I('trophy')+'Рейтинг')}${btn('stats',I('stats')+'Профиль')}</nav></section>`
 }
@@ -557,13 +563,52 @@ function setupBelt(offset){
   el.scrollLeft+=event.deltaY*(event.deltaMode===1?18:event.deltaMode===2?el.clientWidth:1)
  },{passive:false})
 }
+const scaleText=n=>'×'+Number(n.toFixed(3)).toString().replace('.',',')
+function depthButton(){
+ const {hp,damage}=endlessRules(s.act)
+ return btn('depth',`<b>∞</b><span>${stat('hp',scaleText(hp),'health')}${stat('sword',scaleText(damage),'yellow')}</span>`,
+  'shards depth-button',`aria-label="Испытания Глубины · Акт ${s.act} · ХП врагов ${scaleText(hp)}, урон ${scaleText(damage)}"`)
+}
+function depthTrials(n,r){
+ return `<div class="depth-trials glass">
+  <div class="depth-numbers">${stat('hp','ХП '+scaleText(r.hp),'health')}${stat('sword','Урон '+scaleText(r.damage),'yellow')}</div>
+  ${r.depth?`<b>Испытания Глубины</b>
+  <div>${I('block')}<span>Стартовый Блок · ${r.block} у обычных врагов, ${r.eliteBlock} у элиты и боссов</span></div>
+  ${r.str?'<div>'+I('str')+'Элита и боссы · Сила +'+r.str+'</div>':''}
+  ${r.pressure?'<div>'+I('hp')+'С 3-го хода теряете '+r.pressure+' ХП, каждый следующий ход на '+r.pressure+' больше. Мимо щита и Блока.</div>':''}
+  <div>${I('gold')}Цены в Лавке +${Math.round((r.shop-1)*100)}%</div>`:
+  '<div>'+I('fire')+(n===3?'На вершине два босса подряд без привала.':'Действуют правила Возвышения XV.')+'</div>'}
+  ${r.milestone?'<div class="yellow">'+I('crown')+'Грань Архонта · +500 очков за победу</div>':''}
+ </div>`
+}
+function interlude(){
+ const n=s.act+1,r=endlessRules(n),heal=Math.ceil((s.maxHp-s.hp)*r.heal/100)
+ return `<section class="view interlude">
+  <div class="pass-content scroll">
+  <div class="pass-header">${mascot('follow')}
+   <div><small>∞ Бесконечный Шпиль</small><h2>Перевал Шпиля</h2><p>Акт ${s.act} пройден. Этаж ${s.totalFloor}</p></div>
+  </div>
+  <div class="pass-score"><div>Сейчас<b>${plural(score(s),'очко','очка','очков')}</b></div>${I('right')}
+   <div>При выходе <strong>+25%</strong><b class="yellow">${plural(exitScore(s),'очко','очка','очков')}</b></div>
+  </div>
+  <div class="pass-next">${banner('Акт '+n)}<h3>${biomeFor(s,n).name}</h3></div>
+  ${depthTrials(n,r)}
+  <div class="pass-heal">${I('hp')}При подъёме +${heal} ХП · ${r.heal}% от недостающих</div>
+  </div>
+  <div class="pass-actions">
+   ${btn('climb',I('fire')+'Подняться в Акт '+n,'goldBtn')}
+   ${btn('exit',I('trophy')+'Завершить поход и сохранить очки','purpleBtn')}
+  </div>
+ </section>`
+}
 function hud(){
+ const mode=s.mode==='endless'?depthButton():btn('seal',I(s.shards.length===3?'crown':'relic')+s.shards.length+'/3','shards','aria-label="Печать Таверны"')
  return `<div class="hud"><header>
  ${ib('pause','menu','Меню похода')}
  <div class="meters">${stat('hp','<span class="current-hp">'+s.hp+'</span><small>/'+s.maxHp+'</small>','health')}${stat('gold',s.gold,'yellow')}${stat('floor',s.totalFloor,'ice')}</div>
  ${btn('deck',I('deck')+s.deck.length,'deckcount','aria-label="Колода"')}${soundBtn()}
  </header>
- <div class="belt">${btn('seal',I(s.shards.length===3?'crown':'relic')+s.shards.length+'/3','shards','aria-label="Печать Таверны"')}<div class="relics" role="group" aria-label="Реликвии похода">${s.relics.map(id=>btn('relic:'+id,relicArt(id),'trinket',`data-relic="${id}" aria-label="${RELICS[id].name}"`)).join('')}</div>
+ <div class="belt">${mode}<div class="relics" role="group" aria-label="Реликвии похода">${s.relics.map(id=>btn('relic:'+id,relicArt(id),'trinket',`data-relic="${id}" aria-label="${RELICS[id].name}"`)).join('')}</div>
  ${btn('relics',I('collection')+s.relics.length,'relic-count',`aria-label="${relicTitle()}" title="${relicTitle()}" aria-haspopup="dialog"`)}
  <div class="potions${s.reward?.lostPotion?' awaiting-swap':''}">${Array.from({length:potionSlots(s)},(_,i)=>s.potions[i]?btn('potion:'+i,potionArt(s.potions[i]),'bottle '+(pot===i?'on':''),`aria-label="${POTIONS[s.potions[i]].name}"`):`<span class="empty">${I('potion')}</span>`).join('')}</div>
  </div></div>`
@@ -571,8 +616,9 @@ function hud(){
 const mapY=n=>56+88*(15-n.y)
 const mapX=n=>48+n.x*69+Math.sin(n.y*1.35+n.x*2)*9
 function atlas(){
- if(s.act===4)return special()
+ if(s.act===4&&s.mode!=='endless')return special()
  if(s.map[0].y===16)return secondBoss()
+ const boss=bossFor(s),facet=boss==='archon'?facetFor(s):null
  const next=available(s),track=s.map.filter(n=>s.path.includes(n.id)),cur=track.at(-1)
  const paths=s.map.map(n=>n.next.map(id=>{
   const m=s.map.find(v=>v.id===id),x=mapX(n),y=mapY(n),tx=mapX(m),ty=mapY(m)
@@ -580,13 +626,13 @@ function atlas(){
  }).join('')).join('')
  const nodes=s.map.map(n=>{
   const current=n===cur,live=next.includes(n),done=track.includes(n)
-  return btn(live?'node:'+n.id:'nodeInfo:'+n.id,(n.type==='boss'?enemyArt(bossFor(s)):nodeArt(n.type))+(done?I('check'):n.hazard?'<span class="hazard-mark">!</span>':''),
+  return btn(live?'node:'+n.id:'nodeInfo:'+n.id,(n.type==='boss'?enemyArt(boss,facet):nodeArt(n.type))+(done?I('check'):n.hazard?'<span class="hazard-mark">!</span>':''),
    `node ${n.type}${n.hazard?' hazard':''} ${live?'live':current?'current':done?'visited':n.y<=s.floor?'missed':''}`,`aria-label="${n.hazard?'Засада':names[n.type]} · этаж ${n.y}" style="top:${mapY(n)}px;left:${mapX(n)/3.72}%"`)
  }).join('')
  return `<section class="atlas"><div class="maphead">
- <div><small>${s.mode==='daily'?'Забег дня · ':''}Акт ${s.act} из 3${s.ascension?' · Возвышение '+rank[s.ascension]:''}</small><h2>${biomeFor(s).name}</h2></div>
+ <div><small>${s.mode==='endless'?'∞ Бесконечный Шпиль · Акт '+s.act:(s.mode==='daily'?'Забег дня · ':'')+'Акт '+s.act+' из 3'+(s.ascension?' · Возвышение '+rank[s.ascension]:'')}</small><h2>${biomeFor(s).name}</h2></div>
  ${ib('guide','map','Легенда карты')}</div>
- ${btn('bossPanel',enemyArt(bossFor(s))+I('crown')+ENEMIES[bossFor(s)].name+I('right'),'summit-btn')}
+ ${btn('bossPanel',enemyArt(boss,facet)+I('crown')+(facet?facets[facet].name:ENEMIES[boss].name)+I('right'),'summit-btn')}
  <div class="scroll route"><div class="trail">
  <svg class="roads" viewBox="0 0 372 1360" preserveAspectRatio="none"><g>${paths}</g></svg>
  ${Array.from({length:15},(_,i)=>`<span class="floor-no" style="top:${mapY({y:i+1})}px">${i+1}</span>`).join('')}
@@ -684,7 +730,7 @@ function defenseDetails(){
   blocked&&'Блок поглотит <b>'+blocked+' урона</b>.'
  ].filter(Boolean).map(text=>'<p>'+text+'</p>').join('')
  const costs=Object.entries(losses).map(([id,n])=>{
-  const name=CARDS[id]?.name||STATUS[id]?.name||RELICS[id]?.name||'Прямой урон'
+  const name=id==='pressure'?'Давление глубины':CARDS[id]?.name||STATUS[id]?.name||RELICS[id]?.name||'Прямой урон'
   return '<p>'+esc(name)+' · <b class="yellow">−'+n+' ХП</b></p>'
  }).join('')
  const verdict=lethalDirect?'Если закончить ход сейчас, прямой урон убьёт героя. Дополнительный Блок не поможет.':
@@ -889,6 +935,7 @@ function reward(){
  return `<div class="scroll view prize">
  ${counterScene(s,{title:s.floor>=15?'Акт пройден!':'Победа!',detail:stat('gold','+'+r.gold,'yellow')})}
  ${r.shard?line(icon('relic'),'Осколок элиты','Часть Печати Таверны получена.','earned'):''}
+ ${r.infinityShard?line(icon('relic'),'Осколок Бесконечности','Максимум ХП +8 и 75 монет вместо реликвии.','earned'):''}
  ${r.relic?btn('relic:'+r.relic,line(relicArt(r.relic),RELICS[r.relic].name,RELICS[r.relic].desc),'glass wide'):''}
  ${potionReward(s)}
  ${banner(s.floor>=15&&r.cards.every(c=>CARDS[c.id].rarity==='legendary')?'Выберите легендарную карту':'Выберите одну карту')}
@@ -948,7 +995,7 @@ function shop(){
  const notice=marked<0?'':btn('locate:'+marked,I('ice')+'<span>'+(held?'До следующей Лавки':'С прошлой Лавки')+' · '+esc(goods(m.items[marked]).name)+'</span>'+I('search'),'market-mark')
  return `<div class="scroll view shop">
  ${counterScene(s,{title:'Лавка Леди HSRegina',pose:shopPose,phrase:phrase||biomeAside(s,'shop')||'Подкрутку заказывали?'})}
- ${!s.shards.includes('shop')?btn('shard',line(icon('relic'),'Осколок лавки','Часть Печати Таверны')+stat('gold',shardPrice(s),'yellow'),'service glass wide shardshop',canShard(s)?'':'disabled'):''}
+ ${s.mode!=='endless'&&!s.shards.includes('shop')?btn('shard',line(icon('relic'),'Осколок лавки','Часть Печати Таверны')+stat('gold',shardPrice(s),'yellow'),'service glass wide shardshop',canShard(s)?'':'disabled'):''}
  ${btn('remove',line(icon('trash'),'Убрать карту',rm==null?'Услуга оказана':'Один раз за визит')+(rm==null?I('check'):stat('gold',rm,'yellow')),'service glass wide',rm==null||s.gold<rm||s.deck.length<=1?'disabled':'')}
  ${m.items.map((g,i)=>`${m.items[i-1]?.type!==g.type?banner({card:goldenWindow(s)?'Карты · первая покупка ★':'Карты',relic:'Реликвии',potion:'Зелья'}[g.type])+(g.type==='potion'?fullBelt(s):''):''}
  ${product(g,i,profile)}`).join('')}
@@ -1099,13 +1146,13 @@ function plural(n,one,few,many){
 }
 function results(){
  const level=newLevel(s),t=s.stats
- const title=s.trueEnding?'Истинный финал':s.won?'Шпиль покорён!':'Поход окончен'
+ const title=s.exitedSafely?'Выход с трофеем':s.trueEnding?'Истинный финал':s.won?'Шпиль покорён!':'Поход окончен'
  return `<section class="scroll view results"><div class="result-brand">${logo}${streakBadge()}</div>
  <div class="outcome-pose">${mascot(s.won?'victory-wheel':'sad','full')}</div>
- ${banner(s.mode==='daily'?'Забег дня · '+s.date:'Обычный поход'+(s.ascension?' · '+rank[s.ascension]:''))}
+ ${banner(s.mode==='endless'?'∞ Бесконечный Шпиль · Акт '+s.act:s.mode==='daily'?'Забег дня · '+s.date:'Обычный поход'+(s.ascension?' · '+rank[s.ascension]:''))}
  <h1 data-text="${title}">${title}</h1>
  <p>${HEROES[s.hero].name} · ${styles[look(account.profile,'title')][1]}</p>
- <div class="metrics"><div><b>${s.totalFloor}/${lastFloor(s)}</b>Этаж</div><div><b class="yellow">${score(s)}</b>Очки</div><div><b>${t.fights}</b>Победы</div></div>
+ <div class="metrics"><div><b>${s.totalFloor}/${lastFloor(s)}</b>Этаж</div><div><b class="yellow">${score(s)}</b>${s.exitedSafely?'Очки с +25%':'Очки'}</div><div><b>${t.fights}</b>Победы</div></div>
  <div class="resultlinks">${btn('deck',I('deck')+plural(s.deck.length,'карта','карты','карт'))}${btn('relics',I('relic')+plural(s.relics.length,'реликвия','реликвии','реликвий'))}</div>
  <div class="result-actions">${btn('home',I('home')+'В Таверну','goldBtn')}${btn('top',I('trophy')+'Рейтинг','purpleBtn')}</div>
  ${level?'<section class="rise-toast"><strong>'+level.name+'</strong><b>'+I('fire')+level.level+'</b><small>'+level.text+'</small></section>':''}
@@ -1127,7 +1174,7 @@ function showUpdate(){
   ${btn('applyUpdate','Обновить')}${btn('dismissUpdate','×','','aria-label="Скрыть обновление"')}
  </aside>`)
 }
-const pageMarkup=page=>page==='scene'?scene():page==='home'?landing():page==='result'?results():hud()+({gift:roadGift,battle,shop,rest,accessory,map:atlas,reward,event:eventRoom}[page])()
+const pageMarkup=page=>page==='scene'?scene():page==='home'?landing():page==='result'?results():hud()+({gift:roadGift,battle,shop,rest,accessory,map:atlas,reward,event:eventRoom,interlude}[page])()
 function teachHero(){
  if(currentPage()!=='battle')return
  closeAll()
@@ -1163,6 +1210,7 @@ function advanceCoach(skip){
  announceBiome()
 }
 function render(prepared){
+ if(telegramRequired)return
  finishEffects()
  enemyFocus=null
  const page=currentPage(), changed=previous!==page
@@ -1228,8 +1276,8 @@ async function runAction(action){
  const wasDefended=protection?.defended
  const legendary=old!=='battle'&&s.deck.filter(c=>CARDS[c.id].rarity==='legendary').length
  const fx=act(s,action)
- if(prev.act!==s.act)enteringBiome=s.act<=3
- if(s.phase==='result')recordScore=score(s)>account.profile.best
+ if(prev.act!==s.act)enteringBiome=s.act<=3||s.mode==='endless'
+ if(s.phase==='result')recordScore=score(s)>(s.mode==='endless'?account.profile.bestEndless||0:account.profile.best)
  if(action.type==='play')sound('cardPlay',{combo:before.battle.plays+1})
  if(['potion','buy','freeze','reroll','rest'].includes(action.type))sound(action.type)
  if(old!=='battle'&&s.deck.filter(c=>CARDS[c.id].rarity==='legendary').length>legendary)sound('legendary')
@@ -1482,6 +1530,7 @@ function profile(){
  const p=account.profile
  layer('Профиль',`${logo}
  ${btn('editName','<span class="grow"><small>Имя героя'+(account.guest?' · Гостевой режим':'')+'</small><b>'+esc(heroDisplayName())+'</b></span><span>Изменить</span>'+I('right'),'profile-name glass wide')}
+ ${account.guest?'':'<small id="sync">'+dirty()+'</small>'}
  <div class="metrics"><div><b>${p.runs}</b>Забеги</div><div><b>${p.best}</b>Рекорд</div><div><b>${p.wins}</b>Победы</div></div>
  <div class="profile-streak">${I('fire')}<span>Серия побед <b>${p.streak}</b></span><span>Лучшая серия <b>${p.bestStreak}</b></span></div>
  ${btn('journal',I('book')+'Журнал походов'+I('right'),'journal-open wide')}
@@ -1546,14 +1595,14 @@ function recordTitle(t){
  const style=readLoadout(t.loadout,t.hero)?.title
  return style?'<small class="record-title">'+styles[style][1]+'</small>':''
 }
-const journalDate=t=>esc(String(t.date||'').split('-').reverse().join('.'))+' · '+(t.mode==='daily'?'Забег дня':'Поход')
+const journalDate=t=>esc(String(t.date||'').split('-').reverse().join('.'))+' · '+(t.mode==='endless'?'Бесконечный Шпиль · акт '+esc(t.act):t.mode==='daily'?'Забег дня':'Поход')
 function journal(){
  const items=journalEntries(account.history)
  const rows=items.map((t,i)=>{
-  const badge=t.win?I(t.crown?'crown':'trophy')+(t.crown?'Истинный финал':'Победа'):'Этаж '+t.floor
+  const badge=t.mode==='endless'?journalOutcome(t):t.win?I(t.crown?'crown':'trophy')+(t.crown?'Истинный финал':'Победа'):'Этаж '+t.floor
   return btn('loadout:'+i,heroArt(t.hero)+`<div class="grow">
    <small>${journalDate(t)}${t.act?' · '+biomeFor(t).name:''}</small><b>${HEROES[t.hero].name}</b>
-   <span class="journal-meta">${badge}${t.ascension?' · '+recordRank(t):''}</span></div>
+   <span class="journal-meta">${badge}${t.mode==='endless'?'':t.ascension?' · '+recordRank(t):''}</span></div>
    <div class="journal-score">${t.score}<small>${form(t.score,'очко','очка','очков')}</small>
    ${t.streak>=2?'<span class="journal-flame" aria-label="Серия побед '+t.streak+'">'+I('fire')+t.streak+'</span>':''}</div>${I('right')}`,'journal-row wide'+(t.win?' won':''))
  }).join('')
@@ -1561,9 +1610,11 @@ function journal(){
    '<div class="empty-journal">'+I('book')+'<h3>Первая страница пока пуста</h3><p>Здесь появятся итоги вашего первого похода и его сборка.</p></div>'),'journal')
  Object.assign(layers.at(-1),{items,journal:true,local:true})
 }
+const endlessOutcome=t=>t.exitedSafely?journalOutcome(t):'Пал на этаже '+esc(t.floor)
 function recordRow(t,i,local){
  const flags=(t.crown?'<span class="crown">'+I('crown')+'</span> ':'')+(t.peak?'<span class="peak">🔥 XV</span> ':'')
- const caption=(t.win?'Победа':'Этаж '+t.floor)+(t.ascension?' · '+recordRank(t):'')
+ const caption=t.mode==='endless'?esc(HEROES[t.hero].name)+'<br>Акт '+esc(t.act)+' · Этаж '+t.floor+'<br>'+endlessOutcome(t):
+  (t.win?'Победа':'Этаж '+t.floor)+(t.ascension?' · '+recordRank(t):'')
  return btn('loadout:'+i,'<b>'+(i+1)+'</b>'+heroArt(t.hero)+'<div class="grow">'+flags+esc(recordName(t,local,account.profile.name))+recordTitle(t)+'<small>'+caption+'</small></div><b class="yellow">'+t.score+'</b>'+I('right'),'ranking wide'+(t.me?' me':''))
 }
 function showLoadout(i){
@@ -1572,11 +1623,11 @@ function showLoadout(i){
  const data=readLoadout(t.loadout,t.hero)
  const title=t.crown?'<span class="crown" aria-label="Истинный финал">'+I('crown')+'</span> ':''
  const archive=source.journal
- const lead=archive?journalDate(t)+(t.act?' · '+biomeFor(t).name:''):'Место '+(i+1)+' · '+(t.win?'Победа':'Этаж '+t.floor)
+ const lead=archive?journalDate(t)+(t.act?' · '+biomeFor(t).name:''):'Место '+(i+1)+' · '+(t.mode==='endless'?endlessOutcome(t):t.win?'Победа':'Этаж '+t.floor)
  const stats=`<div class="record-summary glass">${heroArt(t.hero)}
   <div class="grow"><small>${lead}</small>
   <h3>${title}${esc(recordName(t,source.local,account.profile.name))}</h3>${recordTitle(t)}<span>${HEROES[t.hero].name}</span></div></div>
-  <div class="record-stats"><div><b>${t.score}</b>Очки</div><div><b>${t.floor}</b>Этаж</div><div><b>${recordRank(t)}</b>Возвышение</div></div>`
+  <div class="record-stats"><div><b>${t.score}</b>Очки</div><div><b>${t.floor}</b>Этаж</div><div>${t.mode==='endless'?'<b>'+esc(t.act)+'</b>Акт':'<b>'+recordRank(t)+'</b>Возвышение'}</div></div>`
  let details='<p class="missing-loadout">Состав колоды для этого рекорда не был сохранён.</p>'
  if(data){
   const cards=data.cards.map((c,index)=>listing(c,'recordCard:'+index,'',I('search'))).join('')
@@ -1592,7 +1643,7 @@ function showLoadout(i){
 }
 async function leaderboard(){
  const v=period
- layer('Рейтинг',`${logo}<div class="tabs">${[['day','Топ дня'],['week','Неделя'],['all','Зал славы']].map(([id,t])=>btn('period:'+id,t,id===v?'active':'')).join('')}</div>
+ layer('Рейтинг',`${logo}<div class="tabs ranking-tabs">${[['day','Топ дня'],['week','Неделя'],['all','Зал славы'],['endless','∞ Бесконечный']].map(([id,t])=>btn('period:'+id,t,id===v?'active':'','aria-pressed="'+(id===v)+'"')).join('')}</div>
  ${board.ready?btn('scope',personal?'Рейтинг канала':'Мои результаты','quiet'):''}<div id="ranking">Загрузка…</div>`)
  const target=by('ranking'),sheet=layers.at(-1)
  try{
@@ -1600,9 +1651,9 @@ async function leaderboard(){
   if(!target.isConnected)return
   sheet.items=items
   sheet.local=local
-  const heading=v==='day'?'Забег дня · '+esc(date):v==='week'?'Лучшие результаты с понедельника':'Рекорды всех сезонов'
+  const heading=v==='endless'?'Бесконечный Шпиль':v==='day'?'Забег дня · '+esc(date):v==='week'?'Лучшие результаты с понедельника':'Рекорды всех сезонов'
   target.innerHTML='<p>'+heading+(local?' · Личные результаты':' · HSRegina')+'</p>'+
-   (items.length?'<small class="record-hint">Нажмите на игрока, чтобы увидеть сборку</small>'+items.map((t,i)=>recordRow(t,i,local)).join(''):`<div class="reaction">${mascot('sit-grounded')}<p>Здесь пока тихо. Завершите ${v==='day'?'забег дня':'поход'}, чтобы открыть счёт!</p></div>`)
+   (items.length?'<small class="record-hint">Нажмите на игрока, чтобы увидеть сборку</small>'+items.map((t,i)=>recordRow(t,i,local)).join(''):`<div class="reaction">${mascot('sit-grounded')}<p>Здесь пока тихо. Завершите ${v==='endless'?'поход в Бесконечном Шпиле':v==='day'?'забег дня':'поход'}, чтобы открыть счёт!</p></div>`)
  }catch{target.innerHTML=btn('period:'+v,'Обновить рейтинг','purpleBtn')}
  // При возврате из карточки игрока восстанавливаем результаты, вкладку и позицию.
  if(target.isConnected)sheet.body=target.parentElement.innerHTML
@@ -1647,20 +1698,26 @@ function cast(target,choice){
 function dial(){
  const max=account.profile.heroAscension[hero]
  const text=max?'Возвышение '+rank[ascension]:'Возвышение'
+ const note=ascension===15&&account.profile.heroPeak[hero]?'Открыт ∞':'Очки +'+ascension*10+'%'
+ const label=endlessSelected()?'<b>∞ Бесконечный Шпиль</b><small>Правила</small>':
+  I('fire')+`<b>${text}</b><small>${max?note+' · Правила':I('lock')+'Откроется после первой победы'}</small>`
  return `<div class="ladder ${max?'':'locked'}">
  ${max?ib('shift:-1','left','Уменьшить Возвышение'):''}
- ${btn('levels',I('fire')+`<b>${text}</b><small>${max?'Очки +'+ascension*10+'% · Правила':I('lock')+'Откроется после первой победы'}</small>`,'ladder-label')}
+ ${btn('levels',label,'ladder-label')}
  ${max?ib('shift:1','right','Увеличить Возвышение'):''}</div>`
 }
-function difficulty(n){
- return `<div class="level-notes">${trials.map((desc,i)=>`<div class="${i===n?'current':i<=n?'on':'off'}"><b>${rank[i]}</b><span>${desc}</span></div>`).join('')}</div>`
+function difficulty(n,endless=false){
+ return `<div class="level-notes">${trials.map((desc,i)=>`<div class="${i===n?'current':i<=n?'on':'off'}"><b>${rank[i]}</b><span>${endless&&i===5?'На первом перевале вернётся 45% недостающего здоровья. Дальше на 5 п. п. меньше за акт, до 15%.':desc}</span></div>`).join('')}</div>`
 }
+const endlessIntro='<p>После каждого акта можно забрать трофей и получить +25% очков. При поражении очки сохранятся без бонуса. С IV акта защита от слишком сильного удара действует только в первый ход. Начиная с VI акта каждый третий рубеж охраняет Грань Архонта.</p>'
 function showLevels(){
- const max=account.profile.heroAscension[hero]
- layer('Возвышение · '+rank[ascension],`<div class="rank-sticky"><div class="level-picker">${rank.map((r,i)=>btn('level:'+i,r,i===ascension?'active':'',i>max?'disabled':'')).join('')}</div>
- <small>${HEROES[hero].name} · Открыто ${rank[max]} / XV</small>
- ${btn('back','Выбрать '+rank[ascension]+' · Очки +'+ascension*10+'%','purpleBtn')}</div>
- <p>Победа за этого героя открывает следующую ступень. Все выделенные правила действуют вместе.</p>${difficulty(ascension)}`,'rank-panel')
+ const max=account.profile.heroAscension[hero],peak=account.profile.heroPeak[hero],endless=endlessSelected()
+ layer(endless?'Бесконечный Шпиль':'Возвышение · '+rank[ascension],`<div class="rank-sticky"><div class="level-picker">${rank.map((r,i)=>btn('level:'+i,r,!endless&&i===ascension?'active':'',i>max?'disabled':'')).join('')}
+ ${peak?btn('level:endless','∞ Бесконечный Шпиль','endless-level'+(endless?' active':''),'aria-pressed="'+endless+'"'):''}</div>
+ <small>${HEROES[hero].name} · Открыто ${peak?'∞':rank[max]+' / XV'}</small>
+ ${btn('back',endless?'Выбрать Бесконечный Шпиль':'Выбрать '+rank[ascension]+' · Очки +'+ascension*10+'%','purpleBtn')}</div>
+ ${endless?endlessIntro:max===15&&!peak?'<p>Победите на XV, чтобы открыть Бесконечный Шпиль за этого героя.</p>':'<p>Победа за этого героя открывает следующую ступень. Все выделенные правила действуют вместе.</p>'}
+ ${difficulty(ascension,endless)}`,'rank-panel')
 }
 function secondBoss(){
  const n=s.map[0],id=n.bossId
@@ -1669,10 +1726,11 @@ function secondBoss(){
  ${btn('node:'+n.id,I('sword')+'Второй поединок','goldBtn')}</div>`
 }
 async function handle(command,source){
- if(busy)return
+ if(busy||telegramRequired)return
  const [a,k,j]=command.split(':'),i=Number(k)
  if(layers.length)layers.at(-1).top=$('.sheet-body').scrollTop
  switch(a){
+ case 'acceptServer':return acceptServer()
  case 'dismissUpdate':
   foundVersion=''
   $('.update-notice')?.remove()
@@ -1725,16 +1783,20 @@ async function handle(command,source){
  case 'resume':home=false;hero=s.hero;render();return
  case 'prev':case 'next':case 'hero':
   hero=a==='hero'?k:heroes[(heroes.indexOf(hero)+(a==='next'?1:heroes.length-1))%heroes.length];buzz();render();return
- case 'new':return layer('Новый забег',`<p>Начав новый забег, вы потеряете текущий прогресс на этаже ${s.totalFloor}. В рейтинг этот поход не попадёт.${account.profile.streak?' Серия побед прервётся.':''}</p>${btn('normal','Обычный поход','goldBtn')}${btn('daily','Забег дня','purpleBtn')}`)
+ case 'new':return layer('Новый забег',`<p>Начав новый забег, вы потеряете текущий прогресс на этаже ${s.totalFloor}. В рейтинг этот поход не попадёт.${account.profile.streak?' Серия побед прервётся.':''}</p>${launch()}${btn('daily','Забег дня','purpleBtn')}`)
  case 'daily':await refreshDay();return layer('Забег дня',`<div class="reaction">${mascot('victory-wheel')}<div><p>Один маршрут для всех. Смена в полночь по Москве.</p></div></div><p>Герой дня — ${HEROES[account.dailyHero].name} · без Возвышения. Все классовые карты открыты. В зачёт идёт лучший результат дня.</p>${dailyRules(rulesFor(account.dailySeed))}${btn('begin:daily','Газуем в Топ-1!','goldBtn')}`)
- case 'normal':return begin('normal')
+ case 'normal':case 'endless':return begin(a)
  case 'levels':return showLevels()
- case 'inRunLevels':return layer('Возвышение '+rank[s.ascension]+' · +'+s.ascension*10+'%',difficulty(s.ascension))
+ case 'depth':return layer('Бесконечный Шпиль',banner('Акт '+s.act+' · '+biomeFor(s).name)+depthTrials(s.act,endlessRules(s.act))+endlessIntro+btn('back','К походу','goldBtn'))
+ case 'climb':case 'exit':return runAction({type:a})
+ case 'inRunLevels':return s.mode==='endless'?layer('Бесконечный Шпиль',endlessIntro+difficulty(15,true)):layer('Возвышение '+rank[s.ascension]+' · +'+s.ascension*10+'%',difficulty(s.ascension))
  case 'shift':case 'level':{
-  const p=account.profile,max=p.heroAscension[hero]
-  const n=a==='level'?i:(ascension+i+max+1)%(max+1)
-  if(n<0||n>max)return
-  p.selectedAscension[hero]=n;persist(true);render()
+  const p=account.profile,max=p.heroAscension[hero],count=max+1+Number(p.heroPeak[hero])
+  const current=endlessSelected()?16:ascension
+  const n=a==='level'?(k==='endless'?16:i):(current+i+count)%count
+  if(!Number.isInteger(n)||n<0||n>=count)return
+  endlessHero=n===16?hero:''
+  p.selectedAscension[hero]=Math.min(15,n);persist(true);render()
   if(a==='level'){layers.pop();showLevels()}
   return
  }
@@ -1769,7 +1831,7 @@ async function handle(command,source){
  }
  case 'scope':personal=!personal;layers.pop();return leaderboard()
  case 'period':period=k;layers.pop();return leaderboard()
- case 'top':period=s?.mode==='normal'&&!home?'all':'day';return leaderboard()
+ case 'top':period=home?'day':s.mode==='endless'?'endless':s.mode==='normal'?'all':'day';return leaderboard()
  case 'help':return help()
  case 'pause':return pause()
  case 'giveup':return layer('Завершить забег?',`<p>Поход закончится поражением. Результат и найденные карты сохранятся.</p>${btn('surrender','Завершить поход','purpleBtn')}${btn('back','Вернуться','quiet wide')}`)
@@ -1940,7 +2002,7 @@ document.addEventListener('click',e=>{
  e.stopImmediatePropagation()
 },true)
 document.addEventListener('pointerdown',e=>{
- if(e.button!==0||!e.isPrimary||busy)return
+ if(telegramRequired||e.button!==0||!e.isPrimary||busy)return
  if(by('mixer')&&!e.target.closest('#mixer,[data-a="sound"]'))dismissMix()
  wake()
  consumedHold=false
@@ -2044,6 +2106,7 @@ window.addEventListener('blur',()=>{
 document.addEventListener('pointerup',release)
 document.addEventListener('pointercancel',release)
 document.addEventListener('click',e=>{
+ if(telegramRequired)return
  if(consumedHold&&e.detail){consumedHold=false;return}
  if(busy)return
  if(performance.now()<suppress && e.detail&&e.target.closest('.handcard'))return
@@ -2074,9 +2137,44 @@ observeActivity(value=>{
  if(value&&!active&&previous)void checkUpdate()
  active=value
 })
-async function init(){
- try{
-  await restore(toast,()=>{if(by('sync'))by('sync').textContent=dirty()})
+function clearSessionView(){
+ by('sync-conflict')?.remove()
+ $('.coach')?.dismiss()
+ $('.png-preview')?.close()
+ if(drag){clearTimeout(drag.timer);drag=null;clearAim()}
+ cancelStoreHold()
+ review=null;previous='';protection=null;recordScore=false
+ shopPose='shop';phrase='';endlessHero=''
+ clearSelection();closeAll();dismissMix()
+}
+function telegramGate(){
+ if(account.profile)clearSessionView()
+ nav(false)
+ pauseAudio(true)
+ stage.dataset.page='login'
+ document.documentElement.removeAttribute('data-biome')
+ root.innerHTML=`<section class="telegram-gate scroll">
+  ${logo}
+  <div class="title"><h1 data-text="Шпиль Таверны">Шпиль Таверны</h1>${banner('HSREGINA EDITION')}</div>
+  ${mascot('follow','full')}
+  <h2>Вход через Telegram</h2>
+  <p>Прогресс, герои и рейтинг привязаны к вашему аккаунту Telegram — играйте на телефоне и ПК с одним профилем.</p>
+  <a class="goldBtn" href="https://t.me/hsregina_spire_bot/game">⚔️ Открыть в Telegram</a>
+ </section>`
+}
+function showConflict(){
+ if(!serverConflict||by('sync-conflict')||telegramRequired)return
+ const dialog=document.createElement('dialog')
+ dialog.id='sync-conflict'
+ dialog.setAttribute('aria-labelledby','sync-title')
+ dialog.innerHTML=`<h2 id="sync-title">На другом устройстве есть новый прогресс</h2>
+  <p>Продолжить с последнего сохранения в Telegram? Недавние ходы на этом устройстве могут не войти в него.</p>
+  ${btn('acceptServer','Принять новый прогресс','goldBtn')}`
+ dialog.oncancel=e=>e.preventDefault()
+ stage.append(dialog)
+ dialog.showModal()
+}
+async function showAccount(){
   setPowerSaving(account.profile.powerSaving)
   s=account.run
   enteringBiome=s?.phase==='gift'||!!(s?.act<=3&&s.floor===0&&account.story?.current?.key.startsWith('enter'))
@@ -2090,15 +2188,34 @@ async function init(){
   if(firstVisit){invite(tale,'prologue',hero);persist(true)}
   if(s){s.shards??=[];s.trueEnding??=false}
   home=!s||(s.phase==='result'&&!tale.current)
-  const frame=pageMarkup(currentPage())
+  const profile=account.profile,frame=pageMarkup(currentPage())
+  // Пока загружаются портреты, старые кнопки уже не относятся к принятому походу.
+  root.inert=true
   await waitForSprites(frame)
-  mountScenery()
+  if(telegramRequired||profile!==account.profile)return
+  root.inert=false
+  const display=()=>{
+   if(!previous)render(frame)
+   if(!$('.coach')&&shouldShowPatchNote(account,{isNewPlayer,hasStory:!!tale.current}))showPatchNotes()
+  }
   if(needsName()){
    root.replaceChildren()
-   await new Promise(guestBook)
-  }
-  if(!previous)render(frame)
-  if(!$('.coach')&&shouldShowPatchNote(account,{isNewPlayer,hasStory:!!tale.current}))showPatchNotes()
+   guestBook(display)
+  }else display()
+  showConflict()
+}
+window.addEventListener('spire-auth',telegramGate)
+window.addEventListener('spire-conflict',showConflict)
+window.addEventListener('spire-sync',()=>{
+ clearSessionView()
+ showAccount().catch(recover)
+})
+async function init(){
+ try{
+  mountScenery()
+  if(!telegramRequired)await restore(toast,()=>{if(by('sync'))by('sync').textContent=dirty()},()=>!busy&&!drag&&selected<0&&pot<0&&!$('.coach,.guestbook,.png-preview'))
+  if(telegramRequired)return telegramGate()
+  await showAccount()
  }catch(err){
   root.innerHTML=`<div class="loading"><h2>Шпиль Таверны</h2><p>${esc(err.status?err.message:'Не удалось загрузить профиль. Проверьте соединение и работу сервера.')}</p>${btn('reload','Повторить','purpleBtn')}</div>`
   if(!err.status)console.error(err)
