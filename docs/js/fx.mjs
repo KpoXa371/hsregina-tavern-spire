@@ -244,6 +244,8 @@ export function sound(type,cue){
    note(260,.105,.15,'triangle',0,74);noise(.075,2230,.05,.05);break
   case 'magnet':
    note(282,.21,.115,'sine',0,863);note(483,.18,.05,'triangle',.04,732);break
+  case 'tide':
+   noise(.155,2400,.05,0,740);note(540,.085,.065,'sine',0,1090);note(790,.1,.047,'sine',.055,1390);break
   case 'salvo':case 'detonate':{
    const delay=(cue?.delay||0)/1000,pitch=type==='salvo'?climb(cue):1
    note((type==='salvo'?142:94)*pitch,.29,.26,'triangle',delay,36*pitch)

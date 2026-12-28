@@ -3,10 +3,12 @@ import {fifthBuilds,fifthCards,fifthGear} from './fifth.mjs'
 import {expansionCards} from './expansion.mjs'
 import {cards59} from './cards-v59.mjs'
 import {buildEffects} from './builds.mjs'
+import {murlocBuilds,murlocBranches,murlocBrews,murlocGear,murlocTerms} from './murloc.mjs'
 import {dragonBuilds,dragonBranches,dragonBrews,dragonGear,dragonTerms} from './dragon.mjs'
 // Синергии и снаряжение Шпиля. Поле build используется и картотекой, и ботом.
 // Пара героя определяет и рисунок на карте, и состав его стартовой колоды.
 export const basics={
+  murloc:{attack:'murlocStrike',defense:'murlocGuard',weapon:'Удар трезубцем',armor:'Панцирь краба'},
   dragon:{attack:'dragonStrike',defense:'dragonGuard',weapon:'Коготь Фитиля',armor:'Крыло над очагом'},
   keeper:   {attack:'strike',         defense:'guard',          weapon:'Удар кружкой',   armor:'Крышка бочонка'},
   chrono:   {attack:'chronoStrike',   defense:'chronoGuard',    weapon:'Срез секунды',   armor:'Временной барьер'},
@@ -44,6 +46,7 @@ const A='attack', S='skill', P='power', C='common', R='rare', E='epic', L='legen
 export const builds={
   ...fifthBuilds,
   ...dragonBuilds,
+  ...murlocBuilds,
   bastion:'Несокрушимый Бастион',ward:'Божественные щиты',rush:'Золотая лихорадка',
   zero:'Шторм нулевых заклинаний',ether:'Сжигание эфира',loop:'Петля времени',
   plague:'Чумной катализатор',blood:'Кровавые самоцветы',thorn:'Алый реактор и Шипы',
@@ -353,6 +356,7 @@ branch('pirate','bounty',[
 const entry=(rows,fn)=>Object.fromEntries(rows.map(([id,...data])=>[id,{id,...fn(...data)}]))
 export const newEffects=entry([
   ...dragonTerms,
+  ...murlocTerms,
   ['doubloons','Боевые Дублоны','Первая атака хода приносит 1 Дублон после розыгрыша. Если вы атаковали, команда в конце хода купит бочки и Блок за 2 Дублона. Если в этот ход карта уже потратила Дублоны и сработал Компас, команда снарядится бесплатно. За каждые 3 добытых Дублона после победы получите 1 монету, до 12.','Заработали 9 и потратили 8? После боя получите 3 монеты.','gold'],
   ['salvo','Бортовой залп','За каждые 4 потраченных Дублона пушки бьют всех на 7. В начале боя каждый пройденный акт добавляет 8 урона. С четвёртого залпа каждый залп даёт Блок. Сначала 2, затем 4, 6 и дальше по 8. Все бонусы суммируются. Сила и Слабость на пушки не влияют.','После трат на 3 и 2 Дублона прозвучит залп. Следующий потребует ещё 3.','target'],
   ['smuggling','Контрабанда','За 1 Дублон получите случайную бесплатную карту на бой. Нож бьёт дважды, доски дают блок и бочку, ракета ослабляет всех, карман даёт Дублоны и добор. Сыгранная карта сгорает.','Если осталось 2 Дублона, можно получить две разные карты за одну покупку.','cards'],
@@ -447,10 +451,12 @@ function items(tier,rows){
     equipment[id]={id,name,desc,lore,build,set,tier,starter:tier==='starter'}
   }
 }
+for(const [key,rows] of Object.entries(murlocBranches))branch('murloc',key,rows)
 for(const [key,rows] of Object.entries(dragonBranches))branch('dragon',key,rows)
 for(const [hero,build,rows] of fifthCards)branch(hero,build,rows)
 for(const [hero,build,rows] of [...expansionCards,...cards59])branch(hero,build,rows)
 const branchOwner=Object.fromEntries(Object.values(arsenal).map(c=>[c.build,c.hero]))
+for(const [tier,rows] of Object.entries(murlocGear))items(tier,rows)
 for(const [tier,rows] of Object.entries(dragonGear))items(tier,rows)
 items('starter',[
   ['tideCompass','Компас приливов','Начните бой с 2 Дублонами. Первая трата за ход даёт 3 блока. После ручной траты команда снаряжается бесплатно.','Стрелка указывает на ближайший сундук. Иногда на карман боцмана.','bounty'],
@@ -533,6 +539,7 @@ for(const [tier,rows] of Object.entries(treasures))items(tier,rows)
 
 export const brews=entry([
   ...dragonBrews,
+  ...murlocBrews,
   ['seaRum','Штормовой ром','Получите 4 Дублона и 8 блока.','common','pirate'],
   ['blackPowder','Чёрный порох','Добавьте 3 бочки. Немедленно взорвите все бочки с двойным уроном по всем врагам.','rare','pirate'],
   ['liquidGold','Жидкое золото','Получите 4 Дублона и 1 энергию. Купите до 3 карт Контрабанды ★ по 1 Дублону.','epic','pirate'],

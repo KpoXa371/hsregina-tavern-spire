@@ -7,16 +7,16 @@ import {createUpdateCheck,isNewerVersion,updateReloadUrl} from '../docs/js/updat
 
 test('Версия игры, файл обновлений и первая запись новостей совпадают',()=>{
  const read=path=>JSON.parse(readFileSync(new URL(path,import.meta.url),'utf8'))
- assert.equal(CURRENT_PATCH,'5.10.0')
+ assert.equal(CURRENT_PATCH,'6.0.0')
  assert.equal(read('../package.json').version,CURRENT_PATCH)
  assert.deepEqual(read('../docs/version.json'),{version:CURRENT_PATCH})
 })
 
 test('Обновление сравнивает три числа и отвергает некорректные версии',()=>{
- for(const version of ['5.11.0','5.10.1','6.0.0'])assert.equal(isNewerVersion(version),true,version)
+ for(const version of ['6.0.1','6.1.0','7.0.0'])assert.equal(isNewerVersion(version),true,version)
  for(const version of ['5.10.0','5.9.1'])assert.equal(isNewerVersion(version,'5.9.0'),true,version)
  assert.equal(isNewerVersion('5.9.10','5.9.9'),true)
- for(const version of ['5.10.0','5.9.0','5.8.99','4.99.99'])assert.equal(isNewerVersion(version),false,version)
+ for(const version of ['6.0.0','5.10.0','5.9.0','5.8.99','4.99.99'])assert.equal(isNewerVersion(version),false,version)
  for(const bad of ['','5.10','6.0.0.1','6.a.0','v6.0.0','6.0.-1','06.0.0','6.0.0 ','6.0.0-rc.1',null,42,['6.0.0']]){
   assert.equal(isNewerVersion(bad),false)
   assert.equal(isNewerVersion('6.0.0',bad),false)
@@ -36,9 +36,9 @@ test('Проверка обновлений ограничивает часто�
  t.mock.method(Date,'now',()=>now)
  const requests=t.mock.method(globalThis,'fetch',async()=>{
   if(!now)throw new Error('offline')
-  if(now===600000)return {ok:false,json:async()=>({version:'6.0.0'})}
+  if(now===600000)return {ok:false,json:async()=>({version:'6.0.1'})}
   if(now===1200000)return {ok:true,json:async()=>{throw new SyntaxError()}}
-  return {ok:true,json:async()=>({version:now===1800000?CURRENT_PATCH:'5.10.1'})}
+  return {ok:true,json:async()=>({version:now===1800000?CURRENT_PATCH:'6.0.1'})}
  })
  const found=[],check=createUpdateCheck(version=>found.push(version))
  for(let i=0;i<5;i++){
@@ -56,7 +56,7 @@ test('Проверка обновлений ограничивает часто�
   assert.equal(options.cache,'no-store')
   assert.ok(options.signal instanceof AbortSignal)
  }
- assert.deepEqual(found,['5.10.1'])
+ assert.deepEqual(found,['6.0.1'])
 })
 
 test('Через четыре секунды проверка отменяет зависший запрос без уведомления',async t=>{
@@ -77,16 +77,20 @@ test('Через четыре секунды проверка отменяет �
 
 test('Что нового · первая запись задаёт версию, у каждого пункта есть значок и текст',()=>{
  assert.equal(CURRENT_PATCH,PATCH_NOTES[0].version)
- assert.equal(CURRENT_PATCH,'5.10.0')
- assert.equal(PATCH_NOTES[0].title,'Что нового · v5.10')
- assert.equal(PATCH_NOTES[0].items.length,5)
- const latest=PATCH_NOTES[0].items.map(t=>t.title+' '+t.text).join(' ')
- for(const part of ['35 веток','Универсальные аксессуары','В Таверну','Рейтинг','Настройки','Обучение'])assert(latest.includes(part),part)
- assert.deepEqual(PATCH_NOTES.slice(1,7).map(p=>p.version),['5.9.0','5.8.0','5.7.0','5.6.0','5.5.0','5.4.0'])
- assert.equal(PATCH_NOTES[1].title,'Что нового · v5.9')
- assert.equal(PATCH_NOTES[2].title,'Что нового · v5.8')
- assert.equal(PATCH_NOTES[3].title,'Что нового · v5.7')
- const news=PATCH_NOTES[1].items.map(t=>t.title+' '+t.text).join(' ')
+ assert.equal(CURRENT_PATCH,'6.0.0')
+ assert.equal(PATCH_NOTES[0].title,'Что нового · v6.0')
+ assert.equal(PATCH_NOTES[0].items.length,7)
+ const latest=PATCH_NOTES[0].greeting+' '+PATCH_NOTES[0].items.map(t=>t.title+' '+t.text).join(' ')
+ for(const part of ['Вождь Мурлоков и Прибоя','Прилив','5 веток','72 карты','11 реликвий','4 зелья','главы и музыка','значки статусов','27 боссов'])assert(latest.includes(part),part)
+ assert.equal(PATCH_NOTES[1].title,'Что нового · v5.10')
+ assert.equal(PATCH_NOTES[1].items.length,5)
+ const previous=PATCH_NOTES[1].items.map(t=>t.title+' '+t.text).join(' ')
+ for(const part of ['35 веток','Универсальные аксессуары','В Таверну','Рейтинг','Настройки','Обучение'])assert(previous.includes(part),part)
+ assert.deepEqual(PATCH_NOTES.slice(1,8).map(p=>p.version),['5.10.0','5.9.0','5.8.0','5.7.0','5.6.0','5.5.0','5.4.0'])
+ assert.equal(PATCH_NOTES[2].title,'Что нового · v5.9')
+ assert.equal(PATCH_NOTES[3].title,'Что нового · v5.8')
+ assert.equal(PATCH_NOTES[4].title,'Что нового · v5.7')
+ const news=PATCH_NOTES[2].items.map(t=>t.title+' '+t.text).join(' ')
  for(const part of ['231','35','28','20','27','Четыре Грани'])assert(news.includes(part),part)
  assert.equal(new Set(PATCH_NOTES.map(p=>p.version)).size,PATCH_NOTES.length)
  for(const patch of PATCH_NOTES){

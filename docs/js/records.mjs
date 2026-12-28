@@ -168,7 +168,7 @@ export function journalOutcome(t){
 }
 
 function wardrobeWins(p){
- return {armada:p.unlocks?.includes('pirate'),drake:p.unlocks?.includes('dragon'),hotStreak:p.bestStreak>=3}
+ return {armada:p.unlocks?.includes('pirate'),drake:p.unlocks?.includes('dragon'),surf:p.unlocks?.includes('murloc'),hotStreak:p.bestStreak>=3}
 }
 export function migrateWardrobe(p){
  p.achievements??=[]

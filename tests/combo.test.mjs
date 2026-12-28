@@ -22,6 +22,22 @@ function ready(s,i=0,target=null){
 }
 const play=(s,index=0)=>act(s,{type:'play',index,target:0})
 
+test('Прилив · деления, Усиление, Косяк и пробитие Блока',()=>{
+ const s=fight('murloc','murlocStrike','quickFin','scoutRush','coralFang','mantaSkin'),b=s.battle
+ assert.deepEqual(b.hand.map((_,i)=>ready(s,i)),[false,false,true,false,false])
+ b.tide=1
+ assert(ready(s,1))
+ b.tide=2
+ assert(ready(s))
+ b.tide=0
+ b.hand[3].handBuff=2
+ b.hand[4].handBuff=2
+ assert(!ready(s,3))
+ assert(ready(s,4))
+ b.enemies[0].block=10
+ assert(ready(s,3))
+})
+
 test('Полный заказ · светится завершающий тип, второй заказ за ход не обещаем',()=>{
  const s=fight('keeper','strike','guard','openMic','feast')
  assert(!ready(s,2))

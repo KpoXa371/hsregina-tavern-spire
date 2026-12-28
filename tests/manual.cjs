@@ -72,7 +72,7 @@ module.exports=async function checkManuals(open,snap){
    await tap('back')
   }
   await tap('help')
-  assert.equal(await p.locator('.guide-list button').count(),7)
+  assert.equal(await p.locator('.guide-list button').count(),Object.keys(HEROES).length)
   await snap('manual-help',p)
   for(const hero of Object.keys(HEROES)){
    await p.locator('.guide-list [data-a="helpHero:'+hero+'"]').tap()

@@ -212,9 +212,9 @@ class TestAPI(unittest.TestCase):
 
 
     def test_daily_seed(self):
-        assert server.HEROES == ('keeper', 'chrono', 'alchemist', 'mech', 'pack', 'pirate', 'dragon')
+        assert server.HEROES == ('keeper', 'chrono', 'alchemist', 'mech', 'pack', 'pirate', 'dragon', 'murloc')
         # Те же контрольные даты, что и у клиента и PostgreSQL.
-        for day, hero in [(1, 'chrono'), (2, 'mech'), (5, 'keeper'), (6, 'dragon'), (7, 'pack'), (9, 'pirate'), (11, 'alchemist')]:
+        for day, hero in [(1, 'dragon'), (2, 'pack'), (3, 'keeper'), (4, 'mech'), (6, 'chrono'), (10, 'murloc'), (20, 'pirate'), (26, 'alchemist')]:
             assert server.daily_hero(f'2026-01-{day:02d}') == hero
         today = server.day()
         tomorrow = (date.fromisoformat(today) + timedelta(days=1)).isoformat()
@@ -232,18 +232,19 @@ class TestAPI(unittest.TestCase):
             assert first['hero'] == second['hero'] == today_hero
         exercise(flow)
 
-    def test_pack_daily_ranking(self):
+    def test_pack_and_murloc_daily_ranking(self):
         async def flow(s):
             ticket = await s.api('start', start())
-            assert ticket['hero'] == 'pack'
+            assert ticket['hero'] == hero
             done = await s.api('finish', dict(run=state(ticket, 45, won=True), revision=1))
-            assert done['profile']['heroAscension']['pack'] == 0
+            assert done['profile']['heroAscension'][hero] == 0
             for period in ('day', 'week', 'all'):
                 entry, = (await s.api('top?period=' + period))['items']
-                assert entry['hero'] == 'pack' and entry['score'] == done['score']
+                assert entry['hero'] == hero and entry['score'] == done['score']
 
-        with patch.object(server, 'day', return_value='2026-01-07'):
-            exercise(flow)
+        for day, hero in [('2026-01-02', 'pack'), ('2026-01-10', 'murloc')]:
+            with patch.object(server, 'day', return_value=day):
+                exercise(flow)
 
     def test_loadout_after_migration(self):
         with tempfile.TemporaryDirectory(dir=server.ROOT) as folder:
@@ -390,6 +391,8 @@ class TestAPI(unittest.TestCase):
                 assert sum(profile['heroAscension'].values()) == i + 1
                 assert ('squad' in profile['achievements']) == (i >= 3)
                 assert ('fellowship' in profile['achievements']) == (i >= 4)
+                assert ('seven' in profile['achievements']) == (i >= 6)
+                assert ('surf' in profile['achievements']) == ('murloc' in profile['unlocks'])
                 assert hero in profile['unlocks'] and 'strike' in profile['cards']
                 base = 45 * 50 + 20 * run['stats']['fights'] + 70 * run['stats']['elites'] + 3 * 200 + 1000
                 assert finished['score'] == base
@@ -405,23 +408,23 @@ class TestAPI(unittest.TestCase):
         del p['heroAscension'], p['peak']
         p.update(unlocks=['keeper', 'chrono'], ascension=4)
         server.migrate_profile(p)
-        assert p['heroAscension'] == dict(keeper=4, chrono=4, alchemist=0, mech=0, pack=0, pirate=0, dragon=0)
+        assert p['heroAscension'] == dict(keeper=4, chrono=4, alchemist=0, mech=0, pack=0, pirate=0, dragon=0, murloc=0)
         assert not p['peak']
         ticket = dict(mode='normal', hero='chrono', ascension=4, seed='v2', runId='legacy')
         run = state(ticket, 45, won=True)
         score = server.validate(run, ticket, None)
         server.record(p, run, score)
-        assert p['heroAscension'] == dict(keeper=4, chrono=5, alchemist=0, mech=0, pack=0, pirate=0, dragon=0)
+        assert p['heroAscension'] == dict(keeper=4, chrono=5, alchemist=0, mech=0, pack=0, pirate=0, dragon=0, murloc=0)
 
     def test_v3_profile_migration(self):
         p = server.fresh_profile('Странник')
         old = dict(keeper=4, chrono=10, alchemist=15, mech=3)
         p.update(heroAscension=old.copy(), achievements=['squad', 'peak'], peak=True)
         server.migrate_profile(p)
-        assert p['heroAscension'] == dict(old, pack=0, pirate=0, dragon=0)
+        assert p['heroAscension'] == dict(old, pack=0, pirate=0, dragon=0, murloc=0)
         p['heroAscension']['pack'] = 7
         server.migrate_profile(p)
-        assert p['heroAscension'] == dict(old, pack=7, pirate=0, dragon=0)
+        assert p['heroAscension'] == dict(old, pack=7, pirate=0, dragon=0, murloc=0)
         assert p['peak'] and p['ascension'] == 15
         assert p['achievements'] == ['squad', 'peak']
 
@@ -709,7 +712,7 @@ class TestAPI(unittest.TestCase):
 
         async def flow(s):
             revision = 0
-            seeds = dict(keeper=(0, 2004), chrono=(1, 2000), alchemist=(0, 2001), mech=(0, 2027), pack=(0, 2001), pirate=(0, 2001), dragon=(0, 2006))
+            seeds = dict(keeper=(0, 2004), chrono=(1, 2000), alchemist=(0, 2001), mech=(0, 2027), pack=(0, 2001), pirate=(0, 2001), dragon=(0, 2006), murloc=(47, 2036))
             for i, hero in enumerate(server.HEROES * 2):
                 variant = i // len(server.HEROES)
                 challenge = ('normal', 'shards')[variant]

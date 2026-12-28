@@ -229,8 +229,8 @@ test('Стая · усиленное Эхо развивает духов выш
   assert.equal(b.pack.at(-1).bonus,b.growth)
 })
 
-test('Все 35 веток · три первых хода с концентрированными обычными и золотыми колодами',()=>{
+test('Все 40 веток · три первых хода с концентрированными обычными и золотыми колодами',()=>{
   const report=stressBuilds()
-  assert.equal(report.normal.battles,2450)
-  assert.equal(report.extraEnergy.battles,70)
+  assert.equal(report.normal.battles,2800)
+  assert.equal(report.extraEnergy.battles,80)
 })

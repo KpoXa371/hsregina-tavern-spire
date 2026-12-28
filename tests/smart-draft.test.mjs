@@ -145,7 +145,7 @@ test('Даже без активной ветки «Ва-банк» реже в�
   }
 })
 
-test('Свободный старт на семи героях. Все пять направлений доступны без явного перекоса',()=>{
+test('Свободный старт на восьми героях. Все пять направлений доступны без явного перекоса',()=>{
   for(const [hero,keys] of Object.entries(heroBuilds)){
     const s=run(hero),r=random(),w=draftWeights(s)
     assert.deepEqual(w.active,[])
@@ -165,7 +165,7 @@ test('Свободный старт на семи героях. Все пять 
   }
 })
 
-test('Все 35 веток. Сравнение одних и тех же бросков с тремя картами сборки и без них',()=>{
+test('Все 40 веток. Сравнение одних и тех же бросков с тремя картами сборки и без них',()=>{
   for(const [hero,keys] of Object.entries(heroBuilds))for(const branch of keys){
     const initial=run(hero)
     initial.act=2

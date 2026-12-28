@@ -59,7 +59,7 @@ export function diagnose({hero,kind,n,branch,level=0,base=0}){
    for(let j=0;;j++){
     date=new Date(Date.UTC(2026,0,1+j)).toISOString().slice(0,10)
     seed=digest(date)
-    if(Object.keys(HEROES)[parseInt(seed.slice(0,8),16)%7]===hero&&count++===i+base)break
+    if(Object.keys(HEROES)[parseInt(seed.slice(0,8),16)%Object.keys(HEROES).length]===hero&&count++===i+base)break
    }
   }else seed=digest('tavern-test-'+(base+i))
   const s=createRun({hero,seed,date,mode:day?'daily':'normal',runId:String(i),ascension:level,

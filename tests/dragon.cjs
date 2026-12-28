@@ -10,7 +10,7 @@ module.exports=async function checkDragon(open,snap){
   const read=()=>p.evaluate(()=>JSON.parse(localStorage['spire.game.v2.guest']).run)
   try{
    await ready('.landing')
-   assert.equal(await p.locator('.hero-tabs .portrait').count(),7)
+   assert.equal(await p.locator('.hero-tabs .portrait').count(),Object.keys(HEROES).length)
    for(const hero in HEROES){
     await tap('hero:'+hero)
     assert((await p.locator('.hero-details h2').textContent()).includes(HEROES[hero].name))
@@ -22,7 +22,7 @@ module.exports=async function checkDragon(open,snap){
    }
    await snap('v5-dragon-home-'+w,p)
    await tap('help')
-   assert.equal(await p.locator('.guide-list .portrait').count(),7)
+   assert.equal(await p.locator('.guide-list .portrait').count(),Object.keys(HEROES).length)
    await fits('.guide-list,.guide-list button')
    await tap('back')
    await tap('stats')

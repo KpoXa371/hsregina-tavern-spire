@@ -40,7 +40,7 @@ function balloon(name,text,loud=false,detail=''){
  <span class="comic-words" aria-label="${txt(text)}"><span aria-hidden="true">${words(text)}</span></span></div></div>`
 }
 const speakerCaption={
- keeper:'✨',chrono:'❗',alchemist:'💧',mech:'⚡',pack:'🐾',pirate:'⚓',dragon:'🔥'
+ keeper:'✨',chrono:'❗',alchemist:'💧',mech:'⚡',pack:'🐾',pirate:'⚓',dragon:'🔥',murloc:'🌊'
 }
 function linePanel(line,i,props){
  const {v,who,boss,prologue,key}=props
@@ -49,7 +49,7 @@ function linePanel(line,i,props){
  const name=mine?HEROES[who].name:rival?ENEMIES[boss].name:'Леди HSRegina'
  const picture=mine?heroArt(who):rival?enemyArt(boss,v.facet):''
  const marker=mine?speakerCaption[who]:key.startsWith('after')?'💧':'💢'
- const school=mine&&['pack','pirate','dragon'].includes(who)?' comic-'+who:''
+ const school=mine&&['pack','pirate','dragon','murloc'].includes(who)?' comic-'+who:''
  const portrait=picture?`<span class="comic-portrait portrait-${lead}">${picture}${emote(marker)}</span>`:mangaPortrait(line.pose)
  const accent=i===0&&!prologue?v.sfx:''
  const token=v.gift&&mine?`<div class="comic-token">${relicArt(HEROES[who].relic)}</div>`:v.item==='crown'&&mine?`<div class="comic-token">${prologueArt(v.item)}</div>`:''

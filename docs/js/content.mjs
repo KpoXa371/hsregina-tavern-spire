@@ -208,7 +208,29 @@ HEROES.mech=engineer
 HEROES.pack=ranger
 HEROES.pirate=captain
 HEROES.dragon=drake
+HEROES.murloc={
+  id:'murloc',name:'Вождь Мурлоков и Прибоя',hp:68,relic:'conch',potion:'tideSoup',
+  desc:'Каждая третья карта вызывает Прилив. Первая Атака или Навык слева получает +2 до конца боя. Усиление добавляет урон каждому удару Атаки или Блок Навыку.',
+  deck:startingDeck('murloc','baitTin','scoutRush')
+}
 Object.assign(STATUS,newEffects)
+// Только постоянные метки и счётчики имеют собственный контур. Разовые действия используют значок из описания.
+const statusTones={
+  poison:'poison venom acid acidBristle carrier nightBrew',
+  lime:'corrosion',
+  fire:'burn smolder shortFuse dieHeat storedHeat overheat redTurbine ventSteam breath forms',
+  red:'bleed blackMark vuln rage leadAttack diveHunt unguarded thorns packFury',
+  amber:'weak drainCell reserveTax bottleTax wager stolen markedGuard',
+  frost:'armor frostShell bark evade dex hold delayedGuard packWard brooding ashWard bulwark paradoxWall magnetism',
+  gold:'shield reserve ritual str storm nextEnergy delayedBolt voltage capacitor inductor slipstream shift inspiration backflash shardStorm',
+  tide:'tide handBuff shoal adaptation fishing wave moor planktonFeed finBeat fishMarket surfWatch',
+  mint:'regen spring balm revive packHatch spiritBrew',
+  violet:'taunt timer mirror pressDie bellTone leadSkill echo duplicate nextFree delayedDraw enrich prism choirDrake rattleEcho packPower soulNet packLeader barrow pawPrint soulChoir goldDen microbots turbine assembly liveWire thunderCoil gemPulse ricochetHalo resonance flux wisp tavernLevel fullOrder hallmark flagship salvo plunder cashback raid kegFuse paradox'
+}
+for(const [tone,keys] of Object.entries(statusTones))for(const id of keys.split(' ')){
+  STATUS[id].icon=id
+  STATUS[id].tone=tone
+}
 // Старые легендарки видны в своих ветках Коллекции. У «Лишней секунды» остаётся и связь с Эфиром.
 CARDS.oath.build='ward'
 CARDS.hour.build='loop'

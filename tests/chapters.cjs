@@ -54,7 +54,7 @@ module.exports=async function chapters(open,snap){
     await page('prologue',i,i===3?'gifts':i===2&&w===390?'flour':'')
     if(i===3){
      const rects=await p.locator('.comic-gifts > svg').evaluateAll(els=>els.map(e=>e.getBoundingClientRect().toJSON()))
-     assert.equal(rects.length,7)
+     assert.equal(rects.length,8)
      assert(rects.every(r=>r.height>=39&&r.width>=39))
     }
     await click('advance')

@@ -28,9 +28,9 @@ const tipWords={
  archon:/четвёртая карта.+молния/iu
 }
 
-test('В 442 записях все реплики, ответы и итоги умещаются в два коротких предложения',()=>{
- assert.equal(cast.length,7)
- assert.equal(allChapters.length,442)
+test('В 505 записях все реплики, ответы и итоги умещаются в два коротких предложения',()=>{
+ assert.equal(cast.length,8)
+ assert.equal(allChapters.length,505)
  const check=phrase=>{
   assert.equal(typeof phrase,'string')
   assert(phrase.trim()===phrase&&phrase.length>0&&phrase.length<=92,phrase)
@@ -47,7 +47,7 @@ test('В 442 записях все реплики, ответы и итоги у
  for(const hero of cast)for(let part=1;part<=3;part++)for(const floor of [3,4,5])fireside(hero,part,floor).forEach(check)
 })
 
-test('У каждого из 27 боссов своя подсказка и семь разных ответов героя до и после боя',()=>{
+test('У каждого из 27 боссов своя подсказка и восемь разных ответов героя до и после боя',()=>{
  const ids=[...bossPools.flat(),...Object.values(biomeBosses).flat()]
  assert.deepEqual(ids.sort(),Object.keys(tipWords).sort())
  const distinct=new Set()
@@ -76,7 +76,7 @@ test('У каждого из 27 боссов своя подсказка и се
    }
   }
  }
- assert.equal(distinct.size,27*7*3)
+ assert.equal(distinct.size,27*cast.length*3)
 })
 
 test('Летопись сохраняет Грань, реплику Архонта и ответ героя для каждого выбора',()=>{
@@ -103,10 +103,20 @@ test('Летопись сохраняет Грань, реплику Архон�
  }
 })
 
+test('Вождь зовёт косяк и заключает особое пари с каждой Гранью Архонта',()=>{
+ const first=script('enter1','murloc')[0]
+ assert.match(first.lines[1].text,/Ракушку Вождя/)
+ assert.match(manga({v:first,who:'murloc',key:'enter1'}),/comic-murloc/)
+ assert.match(prizeAside({hero:'murloc',reward:{cards:[]},hp:60})[1],/Шмыг/)
+ const bets=facetIds.map(facet=>script('before4','murloc',0,{facet})[2].lines[0].text)
+ assert.equal(new Set(bets).size,4)
+ assert(bets.every(text=>text.length<=92&&text.split(/[!?.]+/u).filter(Boolean).length<=2))
+})
+
 test('Капитан видит свои реликвии и реплики, старые записи доступны под прежними ключами',()=>{
  const intro=script('prologue','pirate')[3]
  const gifts=manga({v:intro,who:'pirate',key:'prologue',prologue:true})
- assert.equal(gifts.split('class="comic-gifts">')[1].split('</div>')[0].match(/<svg\b/g).length,7)
+ assert.equal(gifts.split('class="comic-gifts">')[1].split('</div>')[0].match(/<svg\b/g).length,cast.length)
  assert(script('enter1','pirate')[0].lines.some(line=>line.text.includes('Компас приливов')))
  assert.match(fireside('pirate',1)[1],/выиграла/)
  assert.match(fireside('pirate',2)[0],/жалела/)
@@ -174,7 +184,7 @@ test('Переход с седьмого этажа даёт личный выб
 
 test('У каждого героя свой ответ в середине актов, старые ответы в финалах сохраняются',()=>{
  for(const act of [1,2,3])for(const i of [0,1]){
-  assert.equal(new Set(cast.map(hero=>script('mid'+act,hero).at(-1).outcomes[i])).size,7)
+  assert.equal(new Set(cast.map(hero=>script('mid'+act,hero).at(-1).outcomes[i])).size,cast.length)
  }
  for(const key of ['ending','secret'])for(const reply of [null,0,1]){
   const state={current:{key,hero:'pack',page:2,reply}}
@@ -263,7 +273,9 @@ test('Упомянутые в диалогах суммы совпадают с 
   ['enter1','pirate',0,'двадцать монет',20],['enter2','chrono',0,'тридцать монет',30],
   ['enter3','alchemist',0,'двадцать восемь монет',28],['enter3','dragon',0,'двадцать восемь монет',28],
   ['mid1','chrono',0,'двадцать звонких монет',20],['mid1','mech',0,'все двадцать',20],
-  ['mid3','mech',1,'двадцать восемь',28]
+  ['mid3','mech',1,'двадцать восемь',28],['mid3','murloc',1,'двадцать восемь монет',28],
+  ['enter1','murloc',0,'двадцать монет',20],['enter2','murloc',0,'тридцать монет',30],
+  ['enter3','murloc',0,'двадцать восемь монет',28],['mid1','murloc',0,'двадцать монет',20]
  ]){
   assert(script(key,hero).at(-1).outcomes[index].toLowerCase().includes(words))
   assert.equal(perkLabel(s,key,index),'+'+gold+' монет'+(key==='enter2'?' · +6 к макс. ХП':''))

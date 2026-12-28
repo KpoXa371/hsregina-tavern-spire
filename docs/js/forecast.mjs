@@ -33,6 +33,31 @@ export function forecast(s,index=-1,potion=-1,locked=null,spirit=0,choice=undefi
  return impacts
 }
 
+// Для меток в руке достаточно одной легальной цели. Усиление от выбора врага не зависит.
+export function handForecast(s,index=-1,potion=-1,choice){
+ const changed=new Map(),b=s?.battle
+ if(s?.hero!=='murloc'||s.phase!=='battle'||!b)return changed
+ const drink=potion>=0
+ if(drink?!s.potions[potion]:!canPlay(s,index))return changed
+ const copy=copyRun(s),hand=copy.battle
+ const target=b.enemies.findIndex((_,i)=>canTarget(s,i))
+ act(copy,{type:drink?'potion':'play',index:drink?potion:index,target,choice})
+ for(const c of hand.hand)if(c.handBuff&&c.handBuff!==b.hand.find(d=>d.uid===c.uid)?.handBuff)changed.set(c.uid,c.handBuff)
+ return changed
+}
+
+// Разыгрываем саму Рыбалку, чтобы учесть потраченные повторы и Прилив на находке.
+// У копий «Старика удильщика» нет скидки на этот ход, даже если совпало название.
+export function fishingForecast(s,index,target,choice){
+ const copy=copyRun(s),b=copy.battle,next=b.nextUid
+ act(copy,{type:'play',index,target,choice})
+ if(copy.phase!=='battle')return null
+ const found=c=>c.uid>=next&&c.temp&&c.freeTurn===b.turn
+ const hand=b.hand.filter(found),discard=b.discard.filter(found)
+ const card=hand[0]||discard[0]
+ return {hand,discard,card,info:cardInfo(card,copy)}
+}
+
 // Прогноз на случай, если закончить ход прямо сейчас. Считаем только
 // состоявшиеся удары. Духи и дроны могут ещё до них победить противника.
 // Сравнивать начальные и конечные ХП нельзя из-за лечения и воскрешения.

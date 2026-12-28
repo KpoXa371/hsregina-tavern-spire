@@ -8,12 +8,18 @@ export const heroBuilds=Object.freeze({
   mech:Object.freeze(['drone','magnet','battery','foundry','micros']),
   pack:Object.freeze(['altar','leap','hunt','fusion','barrow']),
   pirate:Object.freeze(['bounty','broadside','boarding','flagship','blackMark']),
-  dragon:Object.freeze(['roar','forms','cinders','hoard','scarletWing'])
+  dragon:Object.freeze(['roar','forms','cinders','hoard','scarletWing']),
+  murloc:Object.freeze(['handbuff','shoal','venomReef','catch','totem'])
 })
 
 // Дополнительные связи гибридных карт и карт без собственной ветки.
 // Простой добор, защита и универсальные атаки остаются нейтральными.
 const themes={
+  handbuff:['shedSpikes','kelpKnot','fishTrap','fishingSpear','shellTower','reefWall','seaCave','mantaSkin'],
+  shoal:['soupLadle','secondBowl','backwash','tidalPond','tsunami'],
+  venomReef:['breakwater','codOil','whaleTail','eelTwins'],
+  catch:['splitPearl','secondBowl','gullCry','brineWard'],
+  totem:['mantaSkin','abyssCrown','silverFry','fishTrap','bubbleRace'],
   bastion:['toast','warden','barricade','bash','applause','feast','prismGuard','busker','lanternPost'],
   ward:['bubble','oath','crown','latchBell','hearthBrace','hallPatron','emptyMug'],
   rush:['goldleaf','crown','galaFloor','gildedHinge'],
@@ -54,6 +60,8 @@ const themes={
 // Общие реликвии учитываются только у героя с подходящей веткой.
 // У ряда предметов есть вторая связь помимо основной ветки из arsenal.
 const equipment={
+  handbuff:['boots','reefMask'],shoal:['pin','metronome','trinity'],venomReef:['fang','key'],
+  catch:['incinerator','match'],totem:['anchor','needle','moon'],
   bastion:['moon','buckler','anchor','needle','ironVeil','snowshoe'],
   regulars:['brassLadle'],
   ward:['houseTray','opalMask'],

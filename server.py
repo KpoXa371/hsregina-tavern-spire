@@ -35,7 +35,7 @@ except ModuleNotFoundError as exc:
 
 ROOT = Path(__file__).resolve().parent
 MSK = timezone(timedelta(hours=3))
-HEROES = ('keeper', 'chrono', 'alchemist', 'mech', 'pack', 'pirate', 'dragon')
+HEROES = ('keeper', 'chrono', 'alchemist', 'mech', 'pack', 'pirate', 'dragon', 'murloc')
 PHASES = ('gift', 'map', 'battle', 'reward', 'shop', 'rest', 'event', 'accessory', 'result')
 TITLES = {
     'first': ('Первый тост', 'Завершить первый поход'),
@@ -49,9 +49,10 @@ TITLES = {
     'trio': ('Золотой триплет', 'Победить тремя разными героями'),
     'squad': ('За одним столом', 'Победить четырьмя разными героями'),
     'fellowship': ('Пятый стул', 'Победить пятью разными героями'),
-    'seven': ('Семеро у огня', 'Победить всеми семью героями'),
+    'seven': ('Семеро у огня', 'Победить семью разными героями'),
     'armada': ('Адмирал Золотого Флота', 'Победить за Капитана Золотого Флота'),
     'drake': ('Хозяин Гнезда', 'Победить за Владыку Драконов и Пламени'),
+    'surf': ('Уха на всю Таверну', 'Победить за Вождя Мурлоков и Прибоя'),
     'hotStreak': ('Трижды Топ-1', 'Одержать три победы подряд'),
     'summit': ('Выше звёзд', 'Победить на Возвышении V'),
     'peak': ('Вершина Шпиля', 'Победить на Возвышении XV'),
@@ -160,10 +161,11 @@ def fresh_profile(name):
 
 def wardrobe_wins(profile):
     return {'armada': 'pirate' in profile['unlocks'], 'drake': 'dragon' in profile['unlocks'],
-            'hotStreak': profile['bestStreak'] >= 3}
+            'surf': 'murloc' in profile['unlocks'], 'hotStreak': profile['bestStreak'] >= 3}
 
 
 def migrate_profile(profile):
+    profile.setdefault('unlocks', [])
     profile.setdefault('streak', 0)
     profile.setdefault('bestStreak', profile['streak'])
     profile['achievements'].extend(k for k, earned in wardrobe_wins(profile).items()
@@ -172,7 +174,7 @@ def migrate_profile(profile):
     profile.setdefault('peak', 'peak' in profile['achievements'])
     levels = profile.get('heroAscension')
     if not isinstance(levels, dict):
-        levels = {hero: max(1, min(5, profile['ascension'])) for hero in profile['unlocks'] if hero not in ('pack', 'pirate', 'dragon')}
+        levels = {hero: max(1, min(5, profile['ascension'])) for hero in profile['unlocks'] if hero not in ('pack', 'pirate', 'dragon', 'murloc')}
     profile['heroAscension'] = {hero: min(15, max(0, levels.get(hero, 0))) for hero in HEROES}
     profile['ascension'] = max(profile['heroAscension'].values())
     return profile

@@ -17,7 +17,7 @@ module.exports=async function checkPack(open,snap){
  ))
  const ready=async()=>{
   await page.waitForSelector('.with-pack')
-  await page.waitForFunction(()=>!document.querySelector('#game').inert)
+  await page.waitForFunction(()=>!document.querySelector('#game').inert&&!document.querySelector('.dealt-back'))
  }
  const verifyLayout=async()=>{
   const obscured=await page.evaluate(()=>{
@@ -39,7 +39,7 @@ module.exports=async function checkPack(open,snap){
   return expected.battle
  }
 
- assert.equal(await page.locator('.hero-tabs button').count(),7)
+ assert.equal(await page.locator('.hero-tabs button').count(),Object.keys(HEROES).length)
  await tap('hero:pack')
  assert.equal(await one('hero:pack').getAttribute('aria-pressed'),'true')
  assert.match(await page.locator('.hero-details').innerText(),/Повелитель Хрипов и Стаи/)
@@ -202,7 +202,6 @@ module.exports=async function checkPack(open,snap){
  data.story={...story,spirits:data.story.spirits}
  await page.evaluate(a=>{localStorage['spire.game.v2.guest']=JSON.stringify(a)},data)
  await page.reload();await ready()
- await page.waitForFunction(()=>!document.querySelector('.dealt-back'))
  await shot('archon')
  if(last.type==='end')await tap('end')
  else{

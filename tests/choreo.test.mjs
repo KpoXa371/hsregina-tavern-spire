@@ -302,7 +302,7 @@ test('Убийство Шипами прерывает серию после р�
 
 test('Базовые атаки и заслоны сохраняют темп героя и выдают свой эффект',()=>{
  const strikes=new Set(),wards=new Set()
- for(const hero of ['keeper','chrono','alchemist','mech','pack','pirate']){
+ for(const hero of ['keeper','chrono','alchemist','mech','pack','pirate','murloc']){
   const strike=play(enterAs(hero),hero==='keeper'?'strike':hero+'Strike').segments[0]
   assert.equal(strike.duration,320)
   strikes.add(strike.arrows[0].style)
@@ -312,8 +312,23 @@ test('Базовые атаки и заслоны сохраняют темп г
   assert.equal(guard.duration,230)
   wards.add(guard.timed.find(e=>e.type==='block').wardStyle||'shield')
  }
- assert.deepEqual([...strikes],['slash','clockblade','sickle','wrench','hunter','sabre'])
- assert.deepEqual([...wards],['shield','clock','thorns','plate','paw','bulwark'])
+ assert.deepEqual([...strikes],['slash','clockblade','sickle','wrench','hunter','sabre','trident'])
+ assert.deepEqual([...wards],['shield','clock','thorns','plate','paw','bulwark','carapace'])
+})
+
+test('Одна вспышка на всю руку при усилении карт и при полном Приливе',()=>{
+ const s=enterAs('murloc'),b=s.battle
+ const [{timed}]=move(s,{type:'potion',index:0}).segments
+ assert.equal(timed.filter(e=>e.type==='tide').length,5)
+ assert.deepEqual(timed.filter(e=>e.label).map(e=>e.label),['Усиление +3'])
+ b.tide=2
+ const [beat]=play(s,'murlocStrike').segments
+ assert.deepEqual(beat.timed.filter(e=>e.label).map(e=>e.label),['Прилив!'])
+ const ripple=beat.timed.find(e=>e.label)
+ assert(ripple.span>0&&ripple.time+ripple.span<=beat.duration)
+ b.wave=6
+ const enemy=move(s).segments.find(e=>e.kind==='enemy')
+ assert.deepEqual(enemy.timed.filter(e=>e.label).map(e=>e.label),['Волна 6'])
 })
 
 test('Золотой удар завершает только настоящий бой с боссом, включая Яд и Шипы, без задержки награды',()=>{

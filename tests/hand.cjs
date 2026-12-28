@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict')
 
 module.exports=async function checkHand(open,snap){
- const {createRun,act,available}=await import('../docs/js/engine.mjs')
+ const {createRun,act,available,CARDS}=await import('../docs/js/engine.mjs')
  const p=await open(390,844)
  const tap=cmd=>p.locator('[data-a="'+cmd+'"]').first().tap()
  const ready=()=>p.waitForFunction(()=>!!document.querySelector('.battle')&&!document.querySelector('#game').inert&&!document.querySelector('.dealt-back'))
@@ -215,7 +215,7 @@ module.exports=async function checkHand(open,snap){
    await start(sample)
    await snap('v55-dragon-'+width,p)
    const {count,faults}=await catalogue()
-   assert.equal(count,1134)
+   assert.equal(count,2*Object.keys(CARDS).length)
    assert.deepEqual(faults,[],width+'px '+JSON.stringify(faults.slice(0,8)))
    const crowded=fixture('pack',['goldDen','twinSpirit','moonPact','secondSpring','greenTide','ashBird','scam','crownBurden','doubleLeap','spiritRecall'])
    crowded.battle.status={}

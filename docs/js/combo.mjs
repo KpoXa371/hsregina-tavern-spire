@@ -2,6 +2,7 @@ import {droneLimit,POISON_LIMIT} from './combat-limits.mjs'
 import {CARDS,canTarget,isStrike,isDefense,areaStrike} from './engine.mjs'
 import {levelOf,goldBeasts} from './builds.mjs'
 import {ageBonus,ageDiscount,retained} from './dragon.mjs'
+import {murlocBonus} from './murloc.mjs'
 import {fifthBonus} from './fifth.mjs'
 import {payment,pirateBonus} from './pirate.mjs'
 import {leaps,echoFactor} from './pack.mjs'
@@ -20,6 +21,10 @@ function turnBonus(s,c,info){
  }
  if(s.hero==='chrono'&&b.chain===2)return true
  if(s.hero==='alchemist'&&b.chain===2&&c.id!=='gem'&&!junk(c))return true
+ if(s.hero==='murloc'&&!junk(c)){
+  if(b.tide===2||c.handBuff&&(p.adaptation||b.combTurn!==b.turn&&s.relics.includes('toxicComb')))return true
+  if(c.temp&&(p.fishMarket||s.relics.includes('glassFloat')||b.hookTurn!==b.turn&&s.relics.includes('brassHook')))return true
+ }
  if(s.hero==='dragon'){
   if(ageBonus(c)||ageDiscount(c))return true
   const calls=info.ops.filter(([k])=>k==='battlecry'||k==='rallyCall').length
@@ -58,6 +63,7 @@ function enemyBonus(k,e){
 function effectBonus(s,c,k,n,passes){
  const b=s.battle,p=b.status,drones=b.drones||[],pack=b.pack||[]
  if(s.hero==='dragon'&&(b.form==='fire'&&isStrike(k)||b.form==='scale'&&isDefense(k)))return true
+ if(s.hero==='murloc'&&murlocBonus(b,c,k))return true
  if(fifthBonus(p,k,n)||pirateBonus(b,k))return true
  switch(k){
   // Таверна и награды за накопленную защиту.
@@ -127,6 +133,13 @@ function effectBonus(s,c,k,n,passes){
   case 'roarHit':return b.cries
   case 'turnHit':return b.shifts
   case 'incubate':return b.hand.some(x=>x!==c&&retained(x.id)&&(x.age||0)<3)
+  // Прилив после розыгрыша даёт одно деление независимо от числа повторов.
+  case 'tideStep':return b.tide+n*passes+1>=3
+  case 'adaptShield':return c.handBuff
+  case 'fishing':return b.hand.some(x=>x!==c&&x.handBuff>=2)
+  case 'fishCopy':return !c.temp&&b.hand.some(x=>x!==c&&x.handBuff)
+  case 'shareMeal':return b.hand.some(x=>x!==c&&x.handBuff)&&b.hand.filter(x=>x!==c&&['attack','skill'].includes(CARDS[x.id].type)).length>=2
+  case 'moor':return b.hand.some(x=>x!==c&&x.handBuff)
  }
  return false
 }
@@ -140,6 +153,7 @@ export function comboReady(s,c,info,target){
  return info.ops.some(([k,base,star])=>{
   if(effectBonus(s,c,k,c.gold?star:base,passes))return true
   const single=info.target&&!areaStrike(k)
-  return b.enemies.some((e,i)=>e.hp>0&&(!single||canTarget(s,i)&&(target==null||target===i||target===e))&&enemyBonus(k,e))
+  return b.enemies.some((e,i)=>e.hp>0&&(!single||canTarget(s,i)&&(target==null||target===i||target===e))&&
+   (k==='reefPierce'?c.handBuff&&e.block:enemyBonus(k,e)))
  })
 }

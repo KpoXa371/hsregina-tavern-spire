@@ -43,6 +43,25 @@ test('Достижения капитана, дракона и трёх побе
  assert.deepEqual(migrateWardrobe({...profile(),bestStreak:2}).achievements,[])
 })
 
+test('Первая победа Вождя открывает рубашку и титул. Снимок для PNG не хранит усиления боя',()=>{
+ const p=profile(),s=run('surf','murloc')
+ assert.equal(record(p,s,0).includes('surf'),false)
+ s.won=true
+ assert.equal(record(p,s,4500).includes('surf'),true)
+ assert.equal(record(p,s,4500).includes('surf'),false)
+ assert.equal(p.heroAscension.murloc,1)
+ assert.equal(look({...p,title:'surf'},'title'),'surf')
+ assert.equal(styles.surf[1],'Голос Прибоя')
+ assert(![...rewardIds,'star'].some(key=>icon(key)===icon(styles.surf[2])))
+ const snapshot=runLoadout({...s,deck:s.deck.map(c=>({...c,handBuff:12}))},'surf')
+ const [entry]=journalEntries([{hero:s.hero,loadout:snapshot,floor:45,score:4500,win:true}])
+ const postcard=journalCard(entry)
+ assert.equal(entry.loadout.title,'surf')
+ assert.equal(postcard.hero,'murloc')
+ assert.deepEqual(postcard.relics,['conch'])
+ assert(postcard.deck.length&&postcard.deck.every(c=>!Object.hasOwn(c,'handBuff')))
+})
+
 test('Сборка сохраняет известный титул в заявке и отбрасывает неизвестный тег из сети',()=>{
  const s=run('title','pirate')
  const snapshot=runLoadout(s,'armada')

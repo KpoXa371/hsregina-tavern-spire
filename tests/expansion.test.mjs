@@ -19,11 +19,12 @@ test('У каждой ветки есть новые гибриды и все ч
   assert.deepEqual(expansionCommons.map(([id])=>CARDS[id].rarity),tiers)
   for(const [hero,keys] of Object.entries(heroBuilds)){
     const offers=tiers.flatMap(tier=>pool({hero,mode:'normal',unlocks:[]},tier))
-    const fresh=offers.filter(c=>ids.has(c.id))
+    const fresh=offers.filter(c=>ids.has(c.id)||c.hero==='murloc')
     const hybrids=fresh.filter(c=>cardBranches(c.id,hero).length===2)
     assert.equal(fresh.filter(c=>c.hero==='all').length,4)
     for(const key of keys){
-      assert.equal(fresh.filter(c=>c.build===key).length,['forms','hoard','cinders'].includes(key)?4:3,key)
+      const count=hero==='murloc'?(key==='catch'?13:14):['forms','hoard','cinders'].includes(key)?4:3
+      assert.equal(fresh.filter(c=>c.build===key).length,count,key)
       assert.deepEqual(new Set(offers.filter(c=>c.build===key).map(c=>c.rarity)),new Set(tiers),key)
       assert(hybrids.some(c=>cardBranches(c.id,hero).includes(key)),key)
     }

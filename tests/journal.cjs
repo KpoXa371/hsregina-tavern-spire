@@ -5,14 +5,14 @@ const path=require('node:path')
 module.exports=async function checkJournal(open,snap){
  const {createRun}=await import('../docs/js/engine.mjs')
  const {runLoadout,moscowDay}=await import('../docs/js/records.mjs')
- const ids=['armada','drake','hotStreak']
+ const ids=['surf','armada','drake','hotStreak']
  const key='spire.game.v2.guest'
  const history=Array.from({length:18},(_,i)=>{
-  const hero=i%2?'pirate':'dragon',s=createRun({seed:'past'+i,hero,date:moscowDay(),runId:String(i)})
+  const hero=i===0?'murloc':i%2?'pirate':'dragon',s=createRun({seed:'past'+i,hero,date:moscowDay(),runId:String(i)})
   s.relics.push('coin','bone')
   return {runId:s.runId,hero,mode:i===1?'daily':'normal',score:12500-i,date:s.date,ascension:i===0?15:0,
    time:Date.now()-i*60000,win:i!==1,crown:i===0,act:i===0?4:3,floor:i===0?47:i===1?32:45,
-   streak:i===0?4:0,foe:i===1?'rat':null,name:'Гость',me:true,loadout:i===2?null:runLoadout(s,ids[i%3])}
+   streak:i===0?4:0,foe:i===1?'rat':null,name:'Гость',me:true,loadout:i===2?null:runLoadout(s,ids[i%ids.length])}
  })
  for(const [w,h] of [[340,690],[390,844]]){
   const p=await open(w,h)
@@ -24,7 +24,7 @@ module.exports=async function checkJournal(open,snap){
    await p.evaluate(({key,history})=>{
     const account=JSON.parse(localStorage[key])
     account.history=history
-    Object.assign(account.profile,{unlocks:['pirate','dragon'],runs:18,wins:17,streak:1,bestStreak:4,achievements:[]})
+    Object.assign(account.profile,{unlocks:['pirate','dragon','murloc'],runs:18,wins:17,streak:1,bestStreak:4,achievements:[]})
     localStorage[key]=JSON.stringify(account)
    },{key,history})
    await p.addInitScript(()=>{
@@ -84,6 +84,7 @@ module.exports=async function checkJournal(open,snap){
     assert(lines.includes(history[i].score.toLocaleString('ru-RU')))
     assert(lines.some(text=>text.includes(history[i].date)))
     assert.equal(lines.includes('СЕРИЯ ПОБЕД · 4'),i===0)
+    if(i===0)assert(lines.includes('Вождь Мурлоков и Прибоя')&&lines.includes('Ракушка Вождя'))
     if(i===1)assert(lines.includes('Последний удар · Кладовая крыса'))
     if(i===2)assert(lines.includes('Карты в этом походе не записаны'))
     await tap('back')
@@ -93,7 +94,7 @@ module.exports=async function checkJournal(open,snap){
    await tap('top')
    await tap('period:all')
    const title=p.locator('.ranking .record-title').first()
-   assert.equal(await title.innerText(),'Гроза семи морей')
+   assert.equal(await title.innerText(),'Голос Прибоя')
    await snap('journal-ranking-'+w,p)
    assert.equal(await p.evaluate(key=>JSON.parse(localStorage[key]).epoch,key),'v5.3-clean')
 

@@ -18,8 +18,8 @@ const enemyPause=125
 const enemyDuration=swings=>620+110*Math.max(0,swings-1)
 const revivalLead=175,revivalGlow=805,bossImpact=235
 const hitStop=45,recovery=90
-const basicStrikes={chronoStrike:'clockblade',alchemistStrike:'sickle',mechStrike:'wrench',packStrike:'hunter',pirateStrike:'sabre'}
-const basicGuards={chronoGuard:'clock',alchemistGuard:'thorns',mechGuard:'plate',packGuard:'paw',pirateGuard:'bulwark'}
+const basicStrikes={chronoStrike:'clockblade',alchemistStrike:'sickle',mechStrike:'wrench',packStrike:'hunter',pirateStrike:'sabre',murlocStrike:'trident'}
+const basicGuards={chronoGuard:'clock',alchemistGuard:'thorns',mechGuard:'plate',packGuard:'paw',pirateGuard:'bulwark',murlocGuard:'carapace'}
 const needsTime=e=>!['draw','drone','relic','gold','shard','victory'].includes(e.type)
 let active=null,guide=null,memoTimer
 
@@ -248,6 +248,14 @@ export function choreography({before,action,fx}){
  const schedule=[]
  let elapsed=0
  function enqueue(step){
+  // Одно кольцо на всю руку. Прилив имеет приоритет над отдельными усилениями.
+  if(before.hero==='murloc'){
+   const ripple=step.timed.find(e=>e.type==='tide'&&!e.id)||step.timed.find(e=>e.type==='tide')
+   if(ripple){
+    ripple.label=ripple.id==='wave'?'Волна '+ripple.value:ripple.id?'Усиление +'+ripple.value:'Прилив!'
+    ripple.span=Math.min(210,step.start+step.duration-ripple.time)
+   }
+  }
   // Разводим по времени падение до нуля, спасение и продолжение серии.
   // Сдвигаем только копии для показа, в том числе при Кровотечении и Яде.
   const index=step.timed.findIndex(e=>e.type==='revive')
@@ -287,6 +295,7 @@ export function choreography({before,action,fx}){
    else if(basicStrikes[card?.id]&&target===(action.target??targets[0]))style=basicStrikes[card.id]
    else if(before.hero==='pirate'&&spell?.build==='broadside'&&!artillery)style='cannon'
    else if(spell?.hero==='pirate'&&spell.type==='attack')style='sabre'
+   else if(spell?.hero==='murloc'&&spell.type==='attack'&&!poison)style='trident'
    else if(potion==='fire')style='fire'
    else if(spell?.hero==='pack'&&spell.type==='attack')style='talons'
    else if(electric||before.hero==='chrono'&&spell?.type==='attack'||['thunder','liquidSecond','stormHeart'].includes(potion))style='bolt'
@@ -480,8 +489,8 @@ function paw(g,r){
 }
 function classStrike(g,a,b,t,style,bright){
  if(t<0||t>=1)return
- const tone=bright?gold:style==='clockblade'?sky:style==='sickle'?green:style==='hunter'?jade:'#ffa547'
- if(style!=='wrench')blade(g,a,b,t,false,bright,false,tone)
+ const tone=bright?gold:style==='clockblade'?sky:style==='sickle'?green:style==='hunter'||style==='trident'?jade:'#ffa547'
+ if(style!=='wrench'&&style!=='trident')blade(g,a,b,t,false,bright,false,tone)
  const strike=smooth(clamp(t/.39))
  g.save();g.translate(b.x,b.y);g.globalAlpha=Math.min(1,t*8,(1-t)*2.2)
  glow(g,tone,8)
@@ -511,6 +520,16 @@ function classStrike(g,a,b,t,style,bright){
    g.rotate(TAU/9)
    line(g,[{x:r,y:0},{x:r+9+i%3*6,y:0}],i%2?tone:'#ffe79c',2)
   }
+ }else if(style==='trident'){
+  g.rotate(Math.atan2(b.y-a.y,b.x-a.x))
+  g.translate(-94*(1-strike),0)
+  line(g,[{x:-65,y:0},{x:19,y:0}],gold,5)
+  for(const i of [-1,0,1]){
+   const x=i?14:28,y=i*15
+   line(g,[{x:-24,y:0},{x:-14,y},{x,y}],tone,4)
+   line(g,[{x:x-8,y:y-4},{x,y},{x:x-8,y:y+4}],'#edfffc',3)
+  }
+  if(t>.38)scatter(g,{x:0,y:0},(t-.38)/.62,jade,'drop')
  }else if(style==='hunter'){
   g.rotate(Math.atan2(b.y-a.y,b.x-a.x))
   g.translate(-85*(1-strike),0)
@@ -576,7 +595,7 @@ function flask(g,a,b,t,fire=false,orb=false){
  g.restore()
 }
 
-const wardTones={clock:sky,thorns:green,plate:'#ffb657',paw:jade,bulwark:gold}
+const wardTones={clock:sky,thorns:green,plate:'#ffb657',paw:jade,bulwark:gold,carapace:jade}
 function emblem(g,style,r,t){
  g.save()
  if(style==='clock'){
@@ -603,6 +622,12 @@ function emblem(g,style,r,t){
   for(let i=-1;i<=1;i++){
    const y=i*7
    line(g,[{x:-11,y},{x:11,y}],i?'#85eeff':gold,3)
+  }
+ }else if(style==='carapace'){
+  ring(g,0,0,r*.58,'#ffb187',5,Math.PI,TAU)
+  for(let i=-2;i<=2;i++){
+   const a=i*.68
+   line(g,[{x:0,y:r*.5},{x:r*.55*Math.sin(a),y:-r*.55*Math.cos(a)}],i?jade:gold,3)
   }
  }else if(style==='bulwark'){
   glow(g,gold,6)
@@ -971,7 +996,11 @@ function trigger(ctx,beat,e){
  if(p&&!ctx.reduced){
   let text='',color=violet,big=false
   if(e.label){
-   resourceLabel(ctx,e.label,k==='magnet'?jade:k==='detonate'?'#ffb264':gold)
+   resourceLabel(ctx,e.label,k==='magnet'||k==='tide'?jade:k==='detonate'?'#ffb264':gold)
+   if(k==='tide'&&!e.id){
+    const meter=ctx.stage.querySelector('.tide-meter')
+    if(meter)meter.lastChild.textContent='Прилив 3/3'
+   }
   }
   if(k==='damage'||k==='lightning'||k==='poison'&&e.hp!=null){
    text='−'+v;color=k==='damage'?(e.thorns?green:red):k==='lightning'?sky:green;big=v>=18
@@ -1153,7 +1182,7 @@ function drawAttack(ctx,beat,t){
   for(const arrow of beat.arrows){
    const p=actors[arrow.target]
    if(!p)continue
-   if(['clockblade','sickle','wrench','hunter'].includes(arrow.style))classStrike(g,hero,p.at,(t-.20)/.62,arrow.style,arrow.gold)
+   if(['clockblade','sickle','wrench','hunter','trident'].includes(arrow.style))classStrike(g,hero,p.at,(t-.20)/.62,arrow.style,arrow.gold)
    if(arrow.style==='bolt')bolt(g,hero.at,p.at,(t-.29)/.48)
    if(arrow.style==='dragonBreath')fireStream(g,hero.at,p.at,t)
    if(arrow.style==='emberClaw'){
@@ -1261,7 +1290,15 @@ function resourceEffect(ctx,e,at,t){
  g.translate(at.x,at.y)
  g.globalAlpha=Math.min(1,t*8,(1-t)*4)
  const lift=Math.sin(t*Math.PI)
- if(e.type==='magnet'){
+ if(e.type==='tide'){
+  const radius=at.radius*(.65+t)
+  ring(g,0,0,radius,jade,3)
+  ring(g,0,0,radius*.81,'#efffff',2,.2,2.7)
+  for(let i=0;i<8;i++){
+   const a=i*TAU/8+t,r=radius+10+lift*(i%3)*6
+   ring(g,r*Math.sin(a),r*Math.cos(a),2+(i%3)*lift,sky,2)
+  }
+ }else if(e.type==='magnet'){
   for(const side of [0,Math.PI]){
    const arc=side+4*t,r=at.radius+6+13*lift
    ring(g,0,0,r,'#168aff77',11,arc,arc+2.7)

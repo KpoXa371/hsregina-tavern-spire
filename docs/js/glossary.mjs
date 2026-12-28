@@ -3,6 +3,7 @@ import {spirits,spiritInfo} from './pack.mjs'
 import {STATUS,cardInfo,ENEMIES} from './engine.mjs'
 import {planFor} from './forecast.mjs'
 
+import {murlocRefs} from './murloc.mjs'
 import {dragonRefs,retained} from './dragon.mjs'
 const examples={
  leadAttack:'Начните с Атаки. Даже дешёвый удар сразу снизит урон противника.',
@@ -103,7 +104,7 @@ for(const [kind,d] of Object.entries(spirits)){
 }
 const refs={
  tillHit:['tillHit','hit'],discardHit:['discardHit','hit'],flaskWall:['flaskWall','block'],
- ...dragonRefs,
+ ...dragonRefs,...murlocRefs,
   ...Object.fromEntries(Object.entries(buildEffects).map(([k,v])=>[k,[k,...v.refs]])),
   // Добор, Запас, Удвоение и щитовой дрон у исходных карт идут отдельными операциями.
   silentStorm:['silentStorm','all','chain'],cloudBank:['cloudBank','storm','block'],
@@ -223,7 +224,7 @@ export function textTerms(text){
  }
  return hits.sort((a,b)=>a[0]-b[0]).map(v=>v[1])
 }
-export const mechanics={keeper:'triplet',chrono:'chain',alchemist:'alchemy',mech:'fleet',pack:'pack',pirate:'doubloons',dragon:'forms'}
+export const mechanics={keeper:'triplet',chrono:'chain',alchemist:'alchemy',mech:'fleet',pack:'pack',pirate:'doubloons',dragon:'forms',murloc:'tide'}
 export function cardTerms(c,hero){
  const v=cardInfo(c)
  const keys=new Set(v.ops.flatMap(([k])=>refs[k]||[k]))
@@ -233,6 +234,7 @@ export function cardTerms(c,hero){
  if(v.exhaust||c.temp||v.id==='tapUp')keys.add('exhaust')
  if(c.triplet||(hero==='keeper'&&!c.temp&&!['curse','status'].includes(v.type)))keys.add('triplet')
  if(retained(v.id))keys.add('mature')
+ if(hero==='murloc'||v.hero==='murloc'){keys.add('tide');keys.add('handBuff')}
  if(hero==='dragon'||v.hero==='dragon')for(const key of ['forms','shift','battlecry','burn','breath'])keys.add(key)
  if(hero==='chrono')keys.add('chain')
  if(hero==='alchemist')keys.add('alchemy')
@@ -304,6 +306,7 @@ export function battleTerms(s){
   if(values.length)statuses.push({name,values})
  }
  collect('Вы',b)
+ if(s.hero==='murloc')statuses.push({name:'Прибой',values:[['tide',b.tide],['wave',b.wave]]})
  if(s.hero==='dragon')statuses.push({name:b.form==='fire'?'Облик Пламени':'Облик Чешуи',values:[['breath',b.breathMeter],['shift',b.shifts%3],['battlecry',b.cries]]})
  if(s.hero==='pirate')statuses.push({name:'Золотой флот',values:[['doubloons',b.doubloons],['salvo',b.salvos],['kegs',b.kegs]]})
  if(b.drones?.length)statuses.push({name:'Орбита',values:b.drones.map(d=>[({energy:'botCell',shield:'botGuard',attack:'botGun'})[d.type],d.power])})

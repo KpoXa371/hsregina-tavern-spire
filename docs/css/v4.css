@@ -281,10 +281,14 @@ button.ranking{text-align:left;gap:8px;font-size:14px;padding:8px 4px;min-height
  100%{opacity:0;transform:scale(1,1.8)}
 }
 
-/* Семь героев на одной линии, надписи школ переносятся целиком. */
-.landing .hero-tabs{gap:1.55cqw}
-.landing .hero-tabs .portrait{width:min(11.45cqw,49px);height:min(11.45cqw,49px);border-radius:13px}
-.landing:has([data-a="hero:dragon"].active) .hero-details h2{font-size:clamp(15px,4.7cqw,20px)}
+/* На высоком телефоне восемь портретов образуют два ряда по четыре. */
+.landing .hero-tabs{display:grid;grid-template-columns:repeat(4,auto);gap:9px min(4cqw,16px)}
+.landing .hero-tabs .portrait{width:min(13cqw,50px);height:min(13cqw,50px);border-radius:13px}
+@media(max-height:730px),(min-width:500px){
+ .landing .hero-tabs{grid-template-columns:repeat(8,auto);gap:1.3cqw}
+ .landing .hero-tabs .portrait{width:min(10cqw,49px);height:min(10cqw,49px)}
+}
+.landing:has(:is([data-a="hero:dragon"],[data-a="hero:murloc"]).active) .hero-details h2{font-size:clamp(15px,4.7cqw,20px)}
 .guide-list{gap:1.25cqw}
 .guide-list .portrait{padding:0;min-width:0}
 .level-heroes b{display:block;font-size:clamp(10px,2.7cqw,12px);line-height:1.2}
@@ -293,6 +297,7 @@ button.ranking{text-align:left;gap:8px;font-size:14px;padding:8px 4px;min-height
 .dragon-gauge{padding:12px;color:#ffe9b2}
 
 .portrait[data-a$=":dragon"] svg{top:-13%;width:180%;height:220%;left:-40%}
+.portrait[data-a$=":murloc"] svg{top:-23%;width:205%;height:255%;left:-46%}
 
 /* Облик и оба счётчика остаются на одной строке рядом с портретом. */
 .self .status.drake-meter{font:750 12px/1.2 Inter,sans-serif;gap:3px;padding-inline:5px;font-variant-numeric:tabular-nums}

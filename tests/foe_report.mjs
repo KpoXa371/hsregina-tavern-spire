@@ -3,7 +3,7 @@ import {ENEMIES} from '../docs/js/content.mjs'
 
 const heroes={
  keeper:'Хранительница',chrono:'Хрономант',alchemist:'Алхимик',mech:'Инженер',
- pack:'Стая',pirate:'Капитан',dragon:'Дракон'
+ pack:'Стая',pirate:'Капитан',dragon:'Дракон',murloc:'Вождь'
 }
 const ids=Object.keys(heroes)
 const enemies=Object.values(ENEMIES)
@@ -33,14 +33,15 @@ function sample(series,table,key){
 const scopes={fight:'Обычные',elite:'Элита',boss:'Боссы'}
 const groupNames=['','один','пара','тройка']
 function combatRows(before,after,table,rows,secret=false){
+ const active=ids.filter(id=>after.plain[id])
  const out=header(table==='rooms'?'Состав':'Противник',secret?'За Осколок, %':'0, %',
-  ...(secret?[]:['XV, %']),...Object.values(heroes),...(table==='rooms'?[]:['Добил']))
+  ...(secret?[]:['XV, %']),...active.map(id=>heroes[id]),...(table==='rooms'?[]:['Добил']))
  for(const [key,name] of rows){
   const normal=secret?'secret':'plain'
   const current=sample(after[normal],table,key)
   const cells=[name,change(sample(before[normal],table,key),current)]
   if(!secret)cells.push(change(sample(before.high,table,key),sample(after.high,table,key)))
-  cells.push(...current.classes.map(fraction))
+  cells.push(...current.classes.filter((_,i)=>after.plain[ids[i]]).map(fraction))
   if(table==='opponents')cells.push(current.fights?current.fatal:'—')
   out.push(line(cells))
  }
@@ -64,6 +65,7 @@ function archon(before,after){
  const rows=[]
  for(const hero of ids){
   const route=after.secret?.[hero]
+  if(!route)continue
   const old=before.secret?.[hero]?.opponents?.archon
   const boss=route?.opponents?.archon
   const defeat=t=>percent({fights:t?.fights,losses:t?.losses||0})
@@ -103,7 +105,7 @@ function hotspots(after){
  return out.length?[
   '### Какие бои стоит проверить вручную',
   '',
-  'Для каждого героя показана элита или босс с наибольшим превышением доли поражений над остальными шестью героями на ступени 0. Для сравнения нужны хотя бы 50 боёв у героя и ещё 50 у остальных в сумме. Это подсказка для повторной проверки колод и тактики. При выборе максимума случайный разброс особенно заметен.',
+  'Для каждого героя показана элита или босс с наибольшим превышением доли поражений над остальными героями на ступени 0. Для сравнения нужны хотя бы 50 боёв у героя и ещё 50 у остальных в сумме. Это подсказка для повторной проверки колод и тактики. При выборе максимума случайный разброс особенно заметен.',
   '',
   ...header('Герой','Противник','Поражения / бои','Герой, %','Остальные, %','Разница, п. п.'),
   ...out,''
@@ -117,7 +119,7 @@ export function foeReport(before,after){
   '',
   'В каталоге '+enemies.length+' противников. Из них '+total('fight')+' обычных, '+total('elite')+' элитных и '+total('boss')+' боссов с учётом Архонта. Отдельно учтён спутник Архонта — Призма Вероятности. Диагностика охватывает '+runs(before.plain)+' → '+runs(after.plain)+' обычных походов на ступени 0, '+runs(before.high)+' → '+runs(after.high)+' на XV и '+runs(before.secret)+' → '+runs(after.secret)+' попыток собрать три Осколка на ступени 0.',
   '',
-  '**Как читать таблицы.** Стрелка в таблицах показывает долю поражений в процентах до и после правок. Знаменатель — все встречи с этим составом или противником. В семи столбцах героев указаны **поражения / встречи** после правок на ступени 0. Прочерк означает, что встреч не было. Например, 1/5 и 20/100 дают одинаковые 20%, но в первом случае одного боя достаточно, чтобы заметно изменить результат.',
+  '**Как читать таблицы.** Стрелка в таблицах показывает долю поражений в процентах до и после правок. Знаменатель — все встречи с этим составом или противником. В столбцах героев указаны **поражения / встречи** после правок на ступени 0. Прочерк означает, что встреч не было. Например, 1/5 и 20/100 дают одинаковые 20%, но в первом случае одного боя достаточно, чтобы заметно изменить результат.',
   '',
   'Бот сам выбирает путь. До поздних комнат доходят разные колоды с разным запасом ХП. Вместе с противниками менялись и герои, поэтому по этим данным нельзя отделить эффект одного приёма от остальных изменений.',
   '',

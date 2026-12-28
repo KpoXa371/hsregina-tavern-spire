@@ -20,14 +20,14 @@ function drink(s,id=s.potions[0]){
  assert.equal(s.potions.length,0)
  assert.equal(hp-s.battle.enemies[0].hp,expected[0].damage)
 }
-test('Семь стартовых бутылок, три редкости каждого класса и уникальные силуэты',()=>{
+test('Восемь стартовых бутылок, три редкости каждого класса и уникальные силуэты',()=>{
  const art=new Set()
  for(const hero of heroes){
   const first=HEROES[hero].potion
   for(const a of [0,5,10,15])assert.deepEqual(run(hero,a).potions,[first])
   const allowed=potionPool({hero})
   const own=allowed.map(id=>POTIONS[id]).filter(p=>p.hero!=='all')
-  assert.deepEqual(own.map(p=>p.rarity).sort(),hero==='dragon'?['common','epic','rare','rare']:['common','epic','rare'])
+  assert.deepEqual(own.map(p=>p.rarity).sort(),['dragon','murloc'].includes(hero)?['common','epic','rare','rare']:['common','epic','rare'])
   assert(own.every(p=>p.hero===hero))
   assert.equal(own.find(p=>p.rarity==='common').id,first)
   for(const p of own){
@@ -37,7 +37,7 @@ test('Семь стартовых бутылок, три редкости каж
   }
   assert(allowed.includes('fire'))
  }
- assert.equal(art.size,22)
+ assert.equal(art.size,26)
 })
 test('Эль пропускает мусор и ★, сохраняет постоянную колоду. Роса даёт щиты',()=>{
  const s=fight('keeper'),b=s.battle,deck=structuredClone(s.deck)
@@ -156,7 +156,7 @@ test('Классовые ответы запрещены другим героя
   assert(e.options.some((_,i)=>canChoose(s,i)),e.id)
  }
 })
-test('Прицельная трансформация сохраняет ★ и позицию карты во всех 35 ветках. Подмена параметров не тратит ресурсы',()=>{
+test('Прицельная трансформация сохраняет ★ и позицию карты во всех 40 ветках. Подмена параметров не тратит ресурсы',()=>{
  for(const hero of heroes){
   const {s,index}=example('specialize',hero)
   const spec=eventTargets(s,index)

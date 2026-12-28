@@ -12,11 +12,11 @@ declare
   day_key text := to_char(started at time zone 'Europe/Moscow','YYYY-MM-DD');
   digest_bytes bytea := extensions.digest(day_key,'sha256');
   -- Независимый расчёт по восьми hex-цифрам, включая старшие биты.
-  hero_index int := 1 + ((('x' || left(encode(digest_bytes,'hex'),8))::bit(32)::bigint % 7)::int);
+  hero_index int := 1 + ((('x' || left(encode(digest_bytes,'hex'),8))::bit(32)::bigint % 8)::int);
   data jsonb := jsonb_build_object(
     'runId',gen_random_uuid(),'startedAt',floor(extract(epoch from started)*1000)::bigint,
     'date',day_key,'mode','daily','seed',encode(digest_bytes,'hex'),
-    'hero',(array['keeper','chrono','alchemist','mech','pack','pirate','dragon'])[hero_index],'ascension',0,
+    'hero',(array['keeper','chrono','alchemist','mech','pack','pirate','dragon','murloc'])[hero_index],'ascension',0,
     'act',1,'totalFloor',1,'won',false,'score',70,'trueEnding',false,'shards','[]'::jsonb,
     'stats',jsonb_build_object('fights',1,'elites',0,'bosses',0,'perfect',0));
   gear jsonb := '{"title":"armada","build":"bastion","deckSize":12,"cards":[{"id":"slam","gold":true,"triplet":false}],"relics":["charm","ironVeil"]}'::jsonb;
@@ -45,17 +45,18 @@ begin
     where private.spire_game_name(bad.value,guest_fp) is distinct from guest_fallback) then
     raise exception 'Unsafe nickname accepted';
   end if;
-  if exists (select from public.players where not (hero_ascension ?& array['pack','pirate','dragon'])) then
+  if exists (select from public.players where not (hero_ascension ?& array['pack','pirate','dragon','murloc'])) then
     raise exception 'Missing hero migration';
   end if;
   if exists (
-    select from (values ('2026-01-01','chrono'),
-      ('2026-01-02','mech'),
-      ('2026-01-05','keeper'),
-      ('2026-01-06','dragon'),
-      ('2026-01-07','pack'),
-      ('2026-01-09','pirate'),
-      ('2026-01-11','alchemist')) as dates(day,hero)
+    select from (values ('2026-01-01','dragon'),
+      ('2026-01-02','pack'),
+      ('2026-01-03','keeper'),
+      ('2026-01-04','mech'),
+      ('2026-01-06','chrono'),
+      ('2026-01-10','murloc'),
+      ('2026-01-20','pirate'),
+      ('2026-01-26','alchemist')) as dates(day,hero)
     where private.spire_daily_hero(extensions.digest(day,'sha256')) is distinct from hero
   ) then raise exception 'Daily schedule differs from the client'; end if;
   foreach db_role in array array['anon','authenticated'] loop
@@ -154,8 +155,8 @@ begin
   end if;
 
   if not exists(select from public.players where player_id=guest and
-    hero_ascension='{"keeper":0,"chrono":0,"alchemist":0,"mech":0,"pirate":0,"dragon":0,"pack":0}'::jsonb) then
-    raise exception 'New profiles must start with seven zeroes';
+    hero_ascension='{"keeper":0,"chrono":0,"alchemist":0,"mech":0,"pirate":0,"dragon":0,"pack":0,"murloc":0}'::jsonb) then
+    raise exception 'New profiles must start with eight zeroes';
   end if;
   if not exists(select from private.spire_runs where player_id=guest and loadout is null) or
      not exists(select from jsonb_array_elements(public.get_leaderboard('all',k)->'items') row_data
@@ -227,7 +228,7 @@ begin
   update public.players set last_result_at=null where player_id=member_id;
   perform public.submit_telegram_score(k,'private_nick',data || jsonb_build_object('runId',gen_random_uuid(),'displayName','  @Орбита   18 '));
   if not exists(select 1 from public.players where player_id=member_id and true_ending and runs=2 and nickname='Орбита 18'
-    and hero_ascension='{"keeper":0,"chrono":0,"alchemist":0,"mech":0,"pirate":0,"dragon":0,"pack":1}'::jsonb) then
+    and hero_ascension='{"keeper":0,"chrono":0,"alchemist":0,"mech":0,"pirate":0,"dragon":0,"pack":1,"murloc":0}'::jsonb) then
     raise exception 'Crown was not preserved';
   end if;
   if exists(select 1 from jsonb_array_elements(public.get_leaderboard('all',k)->'items') row_data
@@ -281,7 +282,7 @@ begin
   perform public.submit_telegram_score(k,'spire_member',attempt);
   if not exists(select from public.players where player_id=member_id and peak and true_ending
     and (hero_ascension->>'pirate')::int=15 and (hero_ascension->>'pack')::int=1
-    and (select count(*) from jsonb_each_text(hero_ascension) v where v.value='0')=5) then
+    and (select count(*) from jsonb_each_text(hero_ascension) v where v.value='0')=6) then
     raise exception 'Peak, crown or individual ascension record missing';
   end if;
   -- Победа над Архонтом на XV — 47 этажей и пять боссов.
@@ -298,6 +299,18 @@ begin
       and row_data->>'hero'='pirate' and row_data->>'ascension'='15' and row_data->>'floor'='47' and row_data->>'score'='12250'
       and row_data->'loadout'=gear) then
     raise exception 'Peak not retained after daily run';
+  end if;
+  -- Победа Вождя меняет только его ступень. Титул и реликвия попадают в рейтинг.
+  gear := '{"title":"surf","build":"handbuff","deckSize":10,"cards":[],"relics":["conch"]}'::jsonb;
+  attempt := attempt || jsonb_build_object('runId',gen_random_uuid(),'hero','murloc','loadout',gear,
+    'score',12325,'stats',jsonb_build_object('fights',21,'elites',1,'bosses',5,'perfect',3));
+  update public.players set last_result_at=null where player_id=member_id;
+  perform public.submit_telegram_score(k,null,attempt);
+  if not exists(select from public.players where player_id=member_id
+    and hero_ascension @> '{"murloc":15,"pirate":15,"pack":1}'::jsonb)
+     or not exists(select from public.alltime_leaderboard where player_id=member_id and hero='murloc' and loadout=gear)
+     or not exists(select from private.spire_runs where player_id=member_id and hero='murloc' and score=12325) then
+    raise exception 'Missing Murloc win, loadout or individual ascension';
   end if;
 end;
 $test$;

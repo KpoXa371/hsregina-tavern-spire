@@ -128,7 +128,7 @@ async function run(){
   const only=process.argv.slice(2).find(arg=>arg.endsWith('-only'))
   const v52=['road','journal','squads']
   const classic=['v3','power','travel','relic-belt','event-loot','gestures']
-  const suites=['biomes','end-turn','guestbook','changelog','immersion','trades',...v52,'polish','card-types','dragon',
+  const suites=['biomes','end-turn','guestbook','changelog','immersion','trades',...v52,'polish','card-types','dragon','murloc',
    'intent','forge','defense','build-summary','manual','features','rarity','draft','hand',
    'guide','chapters','foes','crossroads','identity','builds','pack',...classic]
   const subsets={'--v52-only':v52,'--classic-only':classic,'--journey-only':[],'--transfer-only':[]}

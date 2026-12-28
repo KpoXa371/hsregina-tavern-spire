@@ -9,11 +9,11 @@ import {buildSummary,specialization,relicCategory,accessoryMatch,deckBuild} from
 const run=(hero='keeper')=>createRun({hero,seed:'build-424',date:'2026-12-27',runId:'build-424'})
 const paths=['ward','tavern','bastion','rush']
 
-test('У всех 147 реликвий есть категория, в том числе у 53 аксессуаров',()=>{
+test('У всех 158 реликвий есть категория, в том числе у 58 аксессуаров',()=>{
   const all=Object.values(RELICS)
   const accessories=all.filter(r=>r.tier==='small'||r.tier==='large')
-  assert.equal(all.length,147)
-  assert.equal(accessories.length,53)
+  assert.equal(all.length,158)
+  assert.equal(accessories.length,58)
   assert.deepEqual(accessories.filter(r=>!r.build).map(r=>r.id).sort(),['ashTinder','glassSpur','pageTab','spareWheel'])
   const summary=buildSummary(run())
   for(const r of all){
@@ -119,8 +119,8 @@ test('Профильные реликвии сами поддерживают в
   assert.match(deckBuild(summary),/previewBuild:bastion/)
 })
 
-test('Для каждой из 35 веток подсказки события, аксессуара и колоды согласованы с выдачей наград',()=>{
-  assert.equal(Object.values(heroBuilds).flat().length,35)
+test('Для каждой из 40 веток подсказки события, аксессуара и колоды согласованы с выдачей наград',()=>{
+  assert.equal(Object.values(heroBuilds).flat().length,40)
   for(const [hero,keys] of Object.entries(heroBuilds)){
     const initial=buildSummary(run(hero))
     assert.deepEqual(initial.active,[],hero)

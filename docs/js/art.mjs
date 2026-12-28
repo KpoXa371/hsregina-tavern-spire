@@ -1,5 +1,7 @@
+import {statusPaths} from './status-icons.mjs'
 import {treasureArt} from './treasure-art.mjs'
 import {art59} from './art-v59.mjs'
+import {murlocArt} from './murloc-art.mjs'
 import {expansionArt} from './expansion-art.mjs'
 import {biomeCreatures} from './biome-art.mjs'
 import {fifthArt} from './fifth-art.mjs'
@@ -17,7 +19,9 @@ const palettes={
  acid:['#eeff79','#91df48','#21905d'], leaf:['#77de96','#278675','#144458'],
  bone:['#fff6ca','#e8c18d','#996669'], black:['#63546c','#3e304e','#231a30'],
  wisp:['#e7fffb','#59f8d7','#1491a2'], pine:['#49bf8c','#0a695c','#11354c'],
- smoke:['#f6fff7','#b8c2ca','#495171'], dusk:['#83644a','#4e3541','#251a31']
+ smoke:['#f6fff7','#b8c2ca','#495171'], dusk:['#83644a','#4e3541','#251a31'],
+ abyss:['#46d8ae','#078676','#073348'], bronze:['#ffe08a','#c08237','#663323'],
+ shell:['#ff8347','#bc3436','#521634'], trident:['#a6efed','#33556b','#0a1c30']
 }
 let serial=0
 const attrs=' stroke-linecap="round" stroke-linejoin="round"'
@@ -402,7 +406,7 @@ function pack(){
   halo(205,150,33,'#38ffd9',.23)+at(205,150,1.22,soulLamp,6)+
   stars([[30,29,6],[59,42,4],[174,21,6],[226,72,5],[224,186,8],[177,180,4],[22,178,5]],wisps)
 }
-export function heroArt(id){return svg(240,300,({keeper,chrono,alchemist,mech,pack,pirate,dragon:drakeLord}[id]||keeper)())}
+export function heroArt(id){return svg(240,300,({keeper,chrono,alchemist,mech,pack,pirate,dragon:drakeLord,murloc:()=>shore.portrait}[id]||keeper)())}
 
 // Контурные пиктограммы наследуют цвет интерфейса.
 const signs={
@@ -482,7 +486,8 @@ const signs={
  evade:'M2 7H10M2 12H8M2 17H10M12 5 20 12 12 19V15L15 12 12 9Z',
  shield:'M12 2 21 5Q21 17 12 22Q3 17 3 5ZM12 6 13 10 17 11 13 12 12 16 11 12 7 11 11 10Z'
 }
-Object.assign(signs,{
+Object.assign(signs,statusPaths,{
+ tide:'M2 16C8 16 6 4 15 4Q22 4 22 11Q16 6 15 12Q15 16 22 16M2 20Q7 17 12 20T22 20',
  leadAttack:'M3 19 10 5 17 2 15 9 3 19ZM3 12 10 20M5 17 2 21M13 21Q19 19 22 10M13 16Q17 14 18 11',
  reserveTax:'M13 2 4 14H11L9 22 20 9H13ZM4 5 6 7M17 16 21 20M20 2 18 5',
  leadSkill:'M2 5 12 3 22 5 18 10 22 17 12 21 2 17 6 10ZM4 8H20M5 12H19M3 16H21M6 17 17 6',
@@ -490,10 +495,14 @@ Object.assign(signs,{
  diveHunt:'M2 5 10 9 13 3 19 5 15 9 22 7 15 15 10 20 11 15 5 17 8 13Z',
  shardStorm:'M4 3 12 7 7 21ZM16 2 21 9 13 13ZM15 16 21 14 16 21Z'
 })
-const aliases={burn:'fire',breath:'fire',forms:'fire',shift:'shield',mature:'cards',slipstream:'energy',smolder:'fire',brooding:'block',choirDrake:'sound',blackMark:'skull',paradox:'reroll',barrow:'skull',microbots:'settings',corrosion:'poison',inspiration:'star',wager:'gold',pressDie:'reroll',dieHeat:'fire',storedHeat:'sword',bellTone:'sound',bottleTax:'potion',drainCell:'energy',shortFuse:'fire',unguarded:'skull',taunt:'shield',stolen:'gold',timer:'clock',mirror:'reroll',magnetism:'energy',frostShell:'shield',bark:'block',rage:'sword',revive:'hp',heart:'hp',lightning:'energy',str:'sword',dex:'evade',armor:'block',storm:'energy',venom:'poison',echo:'reroll',nextFree:'star',nextEnergy:'energy',acid:'potion',attack:'sword',skill:'block',power:'energy',curse:'skull',status:'info',fight:'sword',elite:'skull',boss:'crown',event:'help',rest:'fire',shop:'gold',victory:'trophy',remove:'trash',calendar:'daily',volume:'sound',gem:'relic'}
-Object.assign(aliases,{packLeader:'pack',packWard:'shield',packFury:'packPower',packHatch:'reborn',spiritBrew:'potion',soulNet:'rattle',leaps:'evade'})
+const aliases={burn:'fire',mature:'cards',revive:'hp',heart:'hp',lightning:'energy',str:'sword',attack:'sword',skill:'block',power:'energy',curse:'skull',status:'info',fight:'sword',elite:'skull',boss:'crown',event:'help',rest:'fire',shop:'gold',victory:'trophy',remove:'trash',calendar:'daily',volume:'sound',gem:'relic',leaps:'evade'}
 // Вышивка занимает всю рубашку, от стопки добора до крупного плана в гардеробе.
 const embroidery={
+ surf:`<path fill="#092450" stroke="#78efea" stroke-width="1.5" d="M30 6Q54 19 54 42T30 78Q6 65 6 42T30 6Z"/>
+  <path fill="#ef5d58" stroke="#ffa987" stroke-width="2" d="M27 67V49Q9 40 14 29L17 30Q17 39 27 41L26 32Q18 31 17 19L21 18Q22 26 27 25L29 14H32L34 34Q42 29 41 21L45 22Q46 34 34 41V49Q43 48 46 39L49 40Q47 52 33 56L32 67Z"/>
+  <path fill="#11a5a9" stroke="#8affef" stroke-width="1.5" d="M6 48Q24 65 46 55L53 49Q41 75 13 61Z"/>
+  <path fill="#fdf2d5" stroke="#ffaa8a" stroke-width="2" d="M30 33 37 42 30 53 23 42Z"/>
+  <circle fill="#ffddbe" cx="12" cy="24" r="2"/><circle fill="#aefff9" cx="49" cy="34" r="3"/>`,
  armada:`<path fill="#053551" d="M3 42 30 9 57 42 30 75Z"/>
   <g stroke="#62e8dd" stroke-width="1.4" fill="none">
    <path d="M5 26Q30 -6 55 26M5 58Q30 90 55 58M5 20Q30 -10 55 20M5 64Q30 94 55 64"/>
@@ -2296,6 +2305,11 @@ art59({
  copperPot,spiritNote,nautical,hunterHorn,drakeWing,drakePup,scales,egg,song,nest,
  sword,vine,lensEye,rootTree,briarTail,roundShield,talons,openBook
 })
+
+const shore=murlocArt({gallery,p,f,l,e,at,pair,repeat,wheel,stars,jewel,ink,ivory,glint,gold,aura,baseShadow})
+Object.assign(trophies,shore.relics)
+Object.assign(potionColors,shore.colors)
+Object.assign(potionSymbols,shore.symbols)
 
 const sceneIds=Object.keys(scene)
 const backdrops=[

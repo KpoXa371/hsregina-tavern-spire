@@ -30,7 +30,7 @@ function sample(b,label,row){
   assert((b.status.str??0)<=999&&(b.status.dex??0)<=999,label)
   assert((b.status.enrich??0)<=999&&(b.pulses??0)<=3,label)
   assert((b.growth??0)<=999,label)
-  for(const name of ['plays','block','energy','pulses','growth','doubloons','kegs','breathMeter']){
+  for(const name of ['plays','block','energy','pulses','growth','doubloons','kegs','breathMeter','tide','wave']){
     assert(Number.isSafeInteger(b[name]??0),label+' · '+name)
     max(row,name,b[name])
   }
@@ -38,8 +38,12 @@ function sample(b,label,row){
     assert(card.age<=3,label+' · '+card.id)
     max(row,'age',card.age)
   }
+  for(const card of b.hand)if(card.handBuff){
+    assert(Number.isSafeInteger(card.handBuff)&&card.handBuff>0&&card.handBuff<=999,label+' · '+card.id)
+    max(row,'handBuff',card.handBuff)
+  }
   // Накопительные счётчики боя отделены от доступных прямо сейчас ресурсов.
-  for(const name of ['merges','circuits','gems','mixtures','rattles','rebirths','salvos','cries','shifts'])max(row,name,b[name])
+  for(const name of ['merges','circuits','gems','mixtures','rattles','rebirths','salvos','cries','shifts','tides','catches'])max(row,name,b[name])
   for(const [name,n] of Object.entries(b.status)){
     assert(n<=999,label+' · '+name)
     max(row,name,n)
@@ -62,7 +66,7 @@ function sample(b,label,row){
 
 export function stressBuilds(){
   const branches=Object.keys(builds)
-  assert.equal(branches.length,35)
+  assert.equal(branches.length,40)
   const trials=['',...Array.from({length:35},(_,i)=>String(i))]
   const normal={battles:0,peak:{},branch:{}},extraEnergy={battles:0,peak:{},branch:{}}
   for(const key of branches){

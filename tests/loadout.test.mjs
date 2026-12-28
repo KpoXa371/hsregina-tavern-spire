@@ -10,7 +10,7 @@ const idPattern=/^[A-Za-z0-9_]{1,40}$/
 const create=(hero='keeper')=>createRun({hero,mode:'normal',seed:'f'.repeat(64),date:'2026-01-03',runId:'4'.repeat(32)})
 const card=(id,gold=false,triplet=false)=>({id,gold,triplet})
 
-test('Все 35 ветки определяются по колоде и реликвиям. Итог не меняет забег',()=>{
+test('Все 40 веток определяются по колоде и реликвиям. Итог не меняет забег',()=>{
  let checked=0
  for(const [hero,builds] of Object.entries(heroBuilds))for(const build of builds){
   const run=create(hero)
@@ -39,7 +39,7 @@ test('Все 35 ветки определяются по колоде и рел�
   assert.deepEqual(run,saved)
   checked++
  }
- assert.equal(checked,35)
+ assert.equal(checked,40)
 })
 
 test('Ранняя и смешанная сборки без ярлыка. Профильная реликвия помогает выделить ветку',()=>{

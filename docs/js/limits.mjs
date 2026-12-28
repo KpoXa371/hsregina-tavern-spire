@@ -1,5 +1,5 @@
 // Порядок общего забега закреплён в server.py и private.spire_daily_hero.
-export const heroIds=Object.freeze(['keeper','chrono','alchemist','mech','pack','pirate','dragon'])
+export const heroIds=Object.freeze(['keeper','chrono','alchemist','mech','pack','pirate','dragon','murloc'])
 export const rank='0 I II III IV V VI VII VIII IX X XI XII XIII XIV XV'.split(' ')
 export const lastFloor=s=>(s.act===4?46:45)+(s.ascension===15?1:0)
 export const trials=[
@@ -22,11 +22,12 @@ export const trials=[
 ]
 export function migrateLadder(profile){
  const legacy=!profile.heroAscension
+ profile.unlocks??=[]
  profile.heroAscension??={}
  profile.selectedAscension??={}
  const clamp=(n,max)=>Number.isInteger(n)?Math.min(max,Math.max(0,n)):0
  for(const hero of heroIds){
-  const old=legacy&&!['pack','pirate','dragon'].includes(hero)&&profile.unlocks?.includes(hero)?Math.max(1,clamp(profile.ascension,5)):0
+  const old=legacy&&!['pack','pirate','dragon','murloc'].includes(hero)&&profile.unlocks?.includes(hero)?Math.max(1,clamp(profile.ascension,5)):0
   profile.heroAscension[hero]=clamp(profile.heroAscension[hero]??old,15)
   profile.selectedAscension[hero]=clamp(profile.selectedAscension[hero]??profile.heroAscension[hero],profile.heroAscension[hero])
  }

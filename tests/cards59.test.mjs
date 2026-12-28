@@ -22,13 +22,17 @@ const value=(id,op,gold)=>CARDS[id].ops.find(([key])=>key===op)[gold?2:1]
 
 test('Второе дыхание · по три роли в 35 ветках, два моста на ветку и 14 общих карт',()=>{
   assert.equal(ids.size,119)
-  assert.deepEqual(cards59.map(([hero,key])=>[hero,key]),Object.entries(heroBuilds).flatMap(([h,keys])=>keys.map(k=>[h,k])))
+  assert.deepEqual(cards59.map(([hero,key])=>[hero,key]),Object.entries(heroBuilds).filter(([hero])=>hero!=='murloc').flatMap(([h,keys])=>keys.map(k=>[h,k])))
   const tiers=['common','rare','epic','legendary']
   assert.deepEqual(tiers.map(tier=>commons59.filter(([id])=>CARDS[id].rarity===tier).length),[4,4,4,2])
   for(const [hero,keys] of Object.entries(heroBuilds)){
     const offers=tiers.flatMap(tier=>pool({hero,mode:'normal',unlocks:[]},tier)).filter(c=>ids.has(c.id))
     assert.equal(offers.filter(c=>c.hero==='all').length,14)
     const own=offers.filter(c=>c.hero===hero)
+    if(hero==='murloc'){
+      assert.equal(own.length,0) // Вождь появился после набора v5.9.
+      continue
+    }
     assert.equal(own.length,15)
     assert.deepEqual(new Set(own.map(c=>c.cost)),new Set([0,1,2,3]),hero)
     assert.deepEqual(new Set(own.map(c=>c.type)),new Set(['attack','skill','power']),hero)

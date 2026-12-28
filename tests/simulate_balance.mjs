@@ -10,12 +10,13 @@ import {potionSlots,removable,shardPrice,cardOptions,areaStrike,canReroll,reroll
 import {echoFactor,huntPower,leaps,spiritPower} from '../docs/js/pack.mjs'
 import {goldBeasts,levelOf} from '../docs/js/builds.mjs'
 import {retained,ageBonus} from '../docs/js/dragon.mjs'
-import {cardBranches,relicBranches} from '../docs/js/synergy.mjs'
+import {cardBranches,relicBranches,heroBuilds} from '../docs/js/synergy.mjs'
 import {expansionCards,expansionCommons} from '../docs/js/expansion.mjs'
 import {cards59,commons59} from '../docs/js/cards-v59.mjs'
 import {fifthBonus,poisonTick} from '../docs/js/fifth.mjs'
 import {facets,facetFor} from '../docs/js/archon.mjs'
 import {builds} from '../docs/js/arsenal.mjs'
+import {murlocPartners,murlocDraft,murlocPotion,murlocRating} from './murloc-bot.mjs'
 import {piratePartners,pirateDraft,pirateRating} from './pirate-bot.mjs'
 import assert from 'node:assert/strict'
 
@@ -23,7 +24,7 @@ import assert from 'node:assert/strict'
 const tier={common:2,rare:4,epic:6,legendary:8}
 // Соседние ветки ценны, если в колоде уже есть источник нужного ресурса.
 const partners={
-  ...piratePartners,
+  ...piratePartners,...murlocPartners,
   regulars:['oath','ward','bubble','stamp','barricade'],paradox:['replay','pulse','rift','rewind'],
   mutagen:['briar','mist','distill','catalyst'],micros:['airship','hotLaunch','boiler','kilnDrone'],
   barrow:['ashBird','ghostWolf','toll','leapSpirit'],blackMark:['twinHooks','pirateStrike','grapeshot'],
@@ -76,7 +77,7 @@ export function value(c,s){
   const support=build&&s?Math.min(1.7,s.deck.filter(x=>CARDS[x.id].build===build).length+s.relics.filter(id=>RELICS[id].build===build).length):0
   const links=build&&s?Math.min(1.5,s.deck.filter(x=>x.id!==c.id&&partners[build].includes(x.id)).length*.75):0
   const costOfDuplicate=s&&build?s.deck.filter(x=>x.id===c.id).length*2:0
-  let setup=0
+  let setup=s?.hero==='murloc'?murlocDraft(s,card):0
   if(s&&expansion.has(c.id)){
     const secondary=cardBranches(c.id,s.hero).find(k=>k!==build)
     if(secondary&&s.deck.some(d=>CARDS[d.id].build===secondary))setup+=1
@@ -191,6 +192,7 @@ function pickAction(s){
     if(id==='discover'&&b.hand.length===10||id==='reforge'&&!b.hand.length)return false
     const pressure=b.type!=='fight'||critical||s.potions.length===potionSlots(s)
     const crowded=living.length>1
+    if(POTIONS[id].hero==='murloc')return murlocPotion(id,b,danger,pressure,crowded)
     if(id==='fireTea')return critical||pressure&&(danger>=6||b.breathMeter===2)
     if(id==='nestMilk')return danger>=10||pressure&&b.hand.some(c=>c.id==='vaultFlight')
     if(id==='echoWine')return critical||pressure&&b.breathMeter>0
@@ -466,7 +468,7 @@ function pickAction(s){
         case 'balm':v+=s.hp<s.maxHp?8:4;break
         case 'enrich':case 'prism':case 'crystal':v+=8;break
         case 'sift':case 'flux':case 'wisp':case 'ashWard':v+=b.exhaust.length?7:4;break
-        default:v+=info.type==='power'?7:4
+        default:if(info.hero!=='murloc')v+=info.type==='power'?7:4
       }
     }
     // При полной руке с запасом бесплатных навыков выгоднее сначала
@@ -481,6 +483,10 @@ function pickAction(s){
       else if(b.hand.some((d,j)=>CARDS[d.id].type===other&&canPlay(s,j)&&playCost(d,s)<=b.energy-cost))v+=6
     }
     if(clock&&b.spent<3&&cost)v+=Math.min(cost,3-b.spent)*6
+    if(s.hero==='murloc'){
+      const sea=murlocRating(s,c,e,cost,danger,living.length)
+      a+=sea.a;def+=sea.def;v+=sea.v
+    }
     if(s.hero==='pirate')v+=pirateRating(s,c,e,danger)
     if(s.hero==='mech'){
       if(c.id==='reserveCell'&&!p.nextEnergy&&firepower('energy')&&b.hand.some(d=>d.id==='sortie'))v-=8
@@ -561,6 +567,10 @@ function treasureValue(s,id){
   const count=fn=>s.deck.filter(c=>fn(CARDS[c.id])).length
   const support=()=>count(c=>relicBranches(id,s.hero).includes(c.build))
   switch(id){
+    case 'brassHook':case 'glassFloat':return 1+count(c=>c.ops.some(([k])=>k==='fishing'||k==='fishCopy'))
+    case 'reefMask':case 'toxicComb':return 3+count(c=>c.ops.some(([k])=>k==='feedAll'))
+    case 'coralIdol':case 'tideStone':return 4+support()
+    case 'baitBox':case 'schoolWhistle':case 'shrimpPin':case 'gillBand':return 3+support()
     case 'quenchCup':return 2+s.potions.length
     case 'trailRibbon':return count(c=>c.type==='attack')>=6?2:1
     case 'trailTent':case 'cashTag':return s.act===1&&s.gold>185?1:0
@@ -820,6 +830,10 @@ function verify(s){
       for(const d of b.drones)assert(Number.isSafeInteger(d.power)&&d.power>0)
     }
     for(const n of Object.values(b.triplets))assert(Number.isInteger(n)&&n>=0&&n<3)
+    if(s.hero==='murloc'){
+      assert.ok([0,1,2].includes(b.tide))
+      for(const c of b.hand)if(c.handBuff)assert(Number.isInteger(c.handBuff)&&c.handBuff>0&&c.handBuff<=999)
+    }
     if(s.hero==='dragon'){
       assert.ok(['fire','scale'].includes(b.form))
       assert.ok([0,1,2].includes(b.breathMeter))
@@ -989,7 +1003,7 @@ assert(scoreBound<=32500)
 delete process.env.SIM_HERO
 const [all]=await Promise.all([series(),checks])
 const report={
-  version:'5.10',tuning:enemyTuning,draft:'Smart Synergy Draft',
+  version:'6.0',tuning:enemyTuning,draft:'Smart Synergy Draft',
   pace:Object.fromEntries(Object.keys(HEROES).map(hero=>[hero,[0,5,10,15].map(ascension=>encounterPace({hero,ascension,act:2,version:4}))])),
   mode:'normal',ascension:0,seed:'SHA256(tavern-test-<integer index>)',
   policy:'Scripted heuristic. No hidden information or search of future outcomes.',
@@ -1040,14 +1054,22 @@ const report={
   const {measurements}=await import('./measure_balance.mjs')
   report.telemetry=await measurements()
   if(process.env.SPIRE_REPORT_DIAGNOSTIC)writeFileSync(process.env.SPIRE_REPORT_DIAGNOSTIC,JSON.stringify(report))
-  for(const [id,b] of Object.entries(report.telemetry.after.audit.branch)){
+  const {branch,summit}=report.telemetry.after.audit
+  assert.equal(Object.keys(branch).length,40)
+  const seaRates=[]
+  for(const [id,b] of Object.entries(branch)){
     assert(b.runs===350&&b.twoPlus>0&&b.wins>0,'0 · '+id)
     for(const kind of ['fifth','tenth','summit','shards']){
       const row=report.telemetry.after.audit[kind][id]
       assert(row.runs===350&&row.twoPlus>0&&(kind==='shards'?row.trueWins:row.wins)>0,kind+' · '+id)
     }
-    if(b.wins/b.runs<.36||b.wins/b.runs>=.52)console.warn('Ветка для проверки',id,b.wins,b.runs)
+    const base=b.wins/b.runs,top=summit[id].wins/summit[id].runs
+    assert(base>=.36&&base<=.52,'0 · '+id+' · '+base)
+    assert(top>=.13&&top<=.24,'XV · '+id+' · '+top)
+    if(heroBuilds.murloc.includes(id))seaRates.push(base)
   }
+  assert.equal(seaRates.length,5)
+  assert(Math.max(...seaRates)-Math.min(...seaRates)<=.11,'Разрыв между ветками Вождя')
   for(const [id,t] of Object.entries(report.secret.heroes)){
     assert(report.telemetry.after.audit.daily[id].wins>0,'Аномалии · '+id)
     const rate=t.trueWins/t.runs

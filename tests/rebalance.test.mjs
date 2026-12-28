@@ -73,3 +73,16 @@ test('У Звонаря звучащий колокол возвращает щ�
  delete e.status.shield
  assert.equal(intent(s,e).bellShield,1)
 })
+
+test('На текущей карте коэффициенты ХП и урона сохраняют направление от 0 до XV',()=>{
+ for(const hero in HEROES)for(const act of [2,3]){
+  const rows=Array.from({length:16},(_,ascension)=>encounterPace({hero,ascension,act,version:4}))
+  for(const k of [0,1]){
+   const sign=Math.sign(rows.at(-1)[k]-rows[0][k])
+   for(let i=1;i<rows.length;i++){
+    const change=rows[i][k]-rows[i-1][k]
+    assert.ok(sign?change*sign>=-1e-12:change===0,hero+' · '+i)
+   }
+  }
+ }
+})

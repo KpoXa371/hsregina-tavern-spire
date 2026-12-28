@@ -1,3 +1,4 @@
+import {murlocDuels} from './flavor.mjs'
 // Номера старых глав сохраняются и в автопропуске, и в Летописи.
 // У каждой сцены три кадра. Заметка Леди HSRegina во втором кадре отвечает на вопрос «как бить?».
 function lines(keeper,chrono,alchemist,mech,pack,pirate,dragon){
@@ -8,6 +9,10 @@ function duel(part,id,opening,aftermath,first=false){
  const suffix=part+(first?'':'_'+id)
  const [title,sfx,threat,retort,plan,tip,boast,call,challenge,cheer]=opening
  const [result,defeat,answer,lead,question,confession,payoff,detail,last,destination]=aftermath
+ const [greeting,callout,victory]=murlocDuels[id]
+ retort.murloc=greeting
+ challenge.murloc=callout
+ answer.murloc=victory
  conversations['before'+suffix]={part,id,title,sfx,threat,retort,plan,tip,boast,call,challenge,cheer}
  conversations['after'+suffix]={part,id,title:result,defeat,answer,lead,question,confession,payoff,detail,last,destination}
 }
@@ -168,6 +173,11 @@ duel(3,'bellringer',[
  'Сдача Короны','Лич возвращает Корону и снимает заклятие. Ваша взяла!','Слышишь смех внизу? Этого мне так не хватало!'
 ])
 
+export const murlocWagers={
+ mirror:'Зеркало в ставку. Проиграешь, выпустишь всех, кого оно держит.',
+ clock:'Последний бой до рассвета. Ставлю свой венец против твоих часов.',
+ prisms:'Ставлю трезубец против Призм. Победим, и ты разобьёшь их сам.'
+}
 export const archonGreetings={
  chaos:'Кости сулят вашей компании ровно 1,6% на победу!',
  mirror:'Зеркало, покажи им эти жалкие 1,6% на победу!',

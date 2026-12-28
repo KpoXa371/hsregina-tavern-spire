@@ -319,7 +319,7 @@ module.exports=async function checkGuide(open,snap){
   await ready('.battle')
   await repeatHero('keeper')
 
-  // Один профиль меняет всех шестерых героев через меню игры. После
+  // Один профиль меняет всех восьмерых героев через меню игры. После
   // пропуска общих подсказок знакомство с новым героем остаётся доступным.
   await load({...saved,run:lessonRun,profile:{...saved.profile,runs:1,tutorial:{seen:['hero'],skipped:true}}})
   const newBattle=async hero=>{
@@ -360,7 +360,7 @@ module.exports=async function checkGuide(open,snap){
    assert.equal(await p.locator('.coach').count(),0)
    await repeatHero(hero)
   }
-  assert.equal(watched.length,21)
+  assert.equal(watched.length,3*heroIds.length)
   await newBattle('keeper')
   await ready('.battle')
   assert.equal(await p.locator('.coach').count(),0)

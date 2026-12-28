@@ -860,10 +860,42 @@ audit('borrowedBell siegeRam','Колокол добавляет Долг и у�
  assert.equal(b.status.duplicate,1)
 })
 
-test('В расширении у каждого героя две гибридные реликвии для четвёртой и пятой веток',()=>{
+audit('conch baitBox schoolWhistle tideStone gillBand','Первый Прилив за ход даёт Блок, карту и Волну. Ящик усиливает каждый Прилив',({battle,cast})=>{
+ const s=battle('murloc'),b=s.battle
+ assert.equal(b.tide,2)
+ assert.equal(b.block,5)
+ assert.deepEqual(b.hand.map(c=>c.handBuff||0),[2,2,0,0,0])
+ cast(s,'murlocGuard')
+ assert.deepEqual([b.tides,b.tide,b.block,b.hand.length,b.wave,b.hand[0].handBuff],[1,0,14,6,6,6])
+ for(let i=0;i<3;i++)cast(s,'murlocGuard')
+ assert.deepEqual([b.tides,b.tide,b.block,b.hand.length,b.wave,b.hand[0].handBuff],[2,0,29,6,6,10])
+})
+
+audit('toxicComb brassHook glassFloat shrimpPin reefMask','Усиленная временная карта даёт Блок и травит цель. Крючок и Гребень срабатывают раз за ход',({battle,step})=>{
+ const s=battle('murloc'),b=s.battle,energy=b.energy
+ assert.ok(b.hand.every(c=>c.handBuff===2))
+ assert.equal(b.status.adaptation,4)
+ for(let i=0;i<2;i++){
+  b.hand.unshift({id:'murlocGuard',uid:b.nextUid++,handBuff:2,temp:true})
+  step(s,{type:'play',index:0,target:0})
+  assert.equal(b.energy,energy-i)
+  assert.equal(b.block,14*(i+1))
+  assert.equal(b.enemies[0].status.poison,7+4*i)
+ }
+})
+
+audit('coralIdol','Идол заряжает Волну и даёт Блок в начале каждого хода',({battle,end})=>{
+ const s=battle('murloc'),b=s.battle
+ assert.deepEqual([b.block,b.wave],[6,8])
+ end(s)
+ assert.deepEqual([b.block,b.wave,b.enemies[0].hp],[6,8,992])
+})
+
+test('У семи героев из расширения сокровищ две гибридные реликвии для четвёртой и пятой веток',()=>{
  const items=Object.values(treasures).flat().map(([id])=>RELICS[id])
  assert.equal(new Set(items).size,28)
  for(const [hero,builds] of Object.entries(heroBuilds)){
+  if(hero==='murloc')continue
   const own=items.filter(r=>r.set===hero)
   assert.deepEqual(own.map(r=>r.build).sort(),builds.slice(3).sort(),hero)
   assert.equal(own.filter(r=>r.tier==='normal').length,1)
@@ -875,7 +907,7 @@ test('В расширении у каждого героя две гибридн
  }
 })
 
-test('У всех 147 реликвий есть проверяемый игровой сценарий',()=>{
-  assert.equal(checked.size,147)
+test('У всех 158 реликвий есть проверяемый игровой сценарий',()=>{
+  assert.equal(checked.size,158)
   assert.deepEqual([...checked].sort(),Object.keys(RELICS).sort())
 })

@@ -37,13 +37,13 @@ test('Каждый день один подарок и одно испытани
   }
   heroes.add(a.hero)
  }
- assert.equal(seen.size,32);assert.deepEqual(seen,new Set(Object.keys(rules)));assert.deepEqual(heroes,new Set(['keeper','chrono','alchemist','mech','pack','pirate','dragon']))
+ assert.equal(seen.size,32);assert.deepEqual(seen,new Set(Object.keys(rules)));assert.deepEqual(heroes,new Set(['keeper','chrono','alchemist','mech','pack','pirate','dragon','murloc']))
 })
-test('Семь стартовых пар с собственными иллюстрациями, эффектами ★ и записями в Кодексе',()=>{
+test('Восемь стартовых пар с собственными иллюстрациями, эффектами ★ и записями в Кодексе',()=>{
  const basics=Object.values(CARDS).filter(c=>c.basic===true)
- assert.equal(basics.length,14)
- assert.equal(new Set(basics.map(c=>c.name)).size,14)
- assert.equal(new Set(basics.map(c=>cardArt(c.id).replaceAll(/av\d+-/g,'av-'))).size,14)
+ assert.equal(basics.length,16)
+ assert.equal(new Set(basics.map(c=>c.name)).size,16)
+ assert.equal(new Set(basics.map(c=>cardArt(c.id).replaceAll(/av\d+-/g,'av-'))).size,16)
  for(const hero in HEROES){
   const pair=basics.filter(c=>c.hero===hero)
   assert.equal(pair.length,2)
@@ -65,7 +65,7 @@ test('Семь стартовых пар с собственными иллюс�
  assert.equal(CARDS.guard.hero,'keeper')
 })
 
-test('Золотой час оставляет базовые карты обычными у всех семи героев',()=>{
+test('Золотой час оставляет базовые карты обычными у всех восьми героев',()=>{
  const seed=Array.from({length:256},(_,i)=>'engrave-'+i).find(x=>rulesFor(x).includes('engrave'))
  assert(seed)
  for(const hero in HEROES){
@@ -142,7 +142,7 @@ test('Выбор из четырёх аксессуаров сохраняетс
 test('Миграция профиля v2, раздельные ступени и награда за Вершину',()=>{
  const p={wins:3,runs:12,ascension:4,achievements:[],cards:[],unlocks:['keeper','chrono'],best:0}
  migrateLadder(p)
- assert.deepEqual(p.heroAscension,{keeper:4,chrono:4,alchemist:0,mech:0,pack:0,pirate:0,dragon:0})
+ assert.deepEqual(p.heroAscension,{keeper:4,chrono:4,alchemist:0,mech:0,pack:0,pirate:0,dragon:0,murloc:0})
  assert.equal(rank.length,16);assert.equal(trials.length,16)
  assert.equal(look(p,'back'),'classic')
  assert.equal(owned(p,'peak'),false)

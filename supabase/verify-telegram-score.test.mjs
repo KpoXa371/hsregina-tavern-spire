@@ -110,6 +110,13 @@ test('Сборка забега доходит до SQL и возвращает�
   assert.equal((await bad.json()).code,'PT400')
 })
 
+test('Результат Вождя сохраняет героя, титул, ветку и Ракушку при передаче в RPC', async () => {
+  const p_run = {hero:'murloc',score:420,loadout:{title:'surf',build:'handbuff',deckSize:10,cards:[],relics:['conch']}}
+  assert.equal((await post({initData:signed(),p_run})).status,200)
+  assert.equal(calls[0].url,'/rest/v1/rpc/submit_telegram_score')
+  assert.deepEqual(calls[0].params.p_run,p_run)
+})
+
 test('Новый серверный ключ не передаётся в Bearer или в ответе клиенту', async () => {
   const secret = 'sb_secret_' + randomBytes(32).toString('hex')
   config.SUPABASE_SECRET_KEYS = JSON.stringify({default:secret})

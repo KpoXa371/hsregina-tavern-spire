@@ -6,7 +6,7 @@ const gifts={
 }
 const tiers={starter:'Стартовая',normal:'Обычная',boss:'Обмен',small:'Малый аксессуар',large:'Большой аксессуар'}
 const rarity={common:'Обычное',rare:'Редкое',epic:'Эпическое'}
-const classes={keeper:'Хранительница',chrono:'Хрономант',alchemist:'Алхимик',mech:'Инженер',pack:'Стая',pirate:'Капитан',dragon:'Владыка'}
+const classes={keeper:'Хранительница',chrono:'Хрономант',alchemist:'Алхимик',mech:'Инженер',pack:'Стая',pirate:'Капитан',dragon:'Владыка',murloc:'Вождь'}
 const starters=Object.fromEntries(Object.values(HEROES).map(h=>[h.relic,h.id]))
 const startingBrew=new Set(Object.values(HEROES).map(h=>h.potion))
 const low=30
@@ -40,11 +40,11 @@ const choiceColumns=['Выбрано / доступно до','Победы до
 export function itemReport(before,after){
  const a=aggregate(before),b=aggregate(after)
  const compare=key=>[a.get(key),b.get(key)]
- const choices=key=>compare(key).flatMap(t=>[pick(t),rate(t)])
+ const choices=rows=>rows.flatMap(t=>[pick(t),rate(t)])
  const relics=[],accessories=[],potions=[],parcels=[]
  for(const [tier,title] of Object.entries(tiers)){
   for(const r of Object.values(RELICS)){
-   if(r.tier!==tier)continue
+   if(r.tier!==tier||r.set&&!after.plain[r.set])continue
    const label=named(title,r.set||starters[r.id])
    const counts=compare('relic/'+r.id).flatMap(t=>[t?.runs??'—',rate(t)])
    if(tier==='small'||tier==='large'){
@@ -56,22 +56,25 @@ export function itemReport(before,after){
  }
  for(const [tier,title] of Object.entries(rarity)){
   for(const p of Object.values(POTIONS)){
-   if(p.rarity!==tier)continue
+   if(p.rarity!==tier||p.hero!=='all'&&!after.plain[p.hero])continue
    const label=named(title,p.hero)+(startingBrew.has(p.id)?' · старт':'')
    potions.push([p.name,label,...compare('potion/'+p.id).flatMap(t=>[t?.uses??'—',t?.runs??'—',rate(t)])])
   }
  }
  for(const [id,title] of Object.entries(gifts)){
   const slot=['health','gold','potion'].includes(id)?'В дорогу':['trade','polish'].includes(id)?'Для колоды':'Сделка'
-  parcels.push([title,slot,...choices('gift/'+id)])
+  parcels.push([title,slot,...choices(compare('gift/'+id))])
  }
 
  const events=new Map()
  let seen=0,untried=0,rare=0
  for(const event of Object.values(EVENTS)){
-  for(const [i,opt] of event.options.entries()){
-   const key='event/'+event.id+'/'+i
-   const [old,now]=compare(key)
+  // Классовый ответ Вождя сдвинул «Пройти мимо» на одну позицию.
+  const key='event/'+event.id+'/'
+  let prev=0,next=0
+  for(const opt of event.options){
+   const old=opt.hero&&!before.plain[opt.hero]?null:a.get(key+prev++)
+   const now=opt.hero&&!after.plain[opt.hero]?null:b.get(key+next++)
    if(!old?.offers&&!now?.offers)continue
    if(now?.offers){
     seen++
@@ -80,14 +83,14 @@ export function itemReport(before,after){
    }
    if(!events.has(event.act))events.set(event.act,[])
    const label=(event.rare?'◇ ':'')+event.name
-   events.get(event.act).push([label,named(opt.label,opt.hero),...choices(key)])
+   events.get(event.act).push([label,named(opt.label,opt.hero),...choices([old,now])])
   }
  }
  const swaps=Object.values(RELICS).filter(r=>r.tier==='boss')
  const unused=swaps.filter(r=>!b.get('relic/'+r.id)?.runs).length
  const section=[
   '## Предметы и развилки в обычных походах',
-  'Возвышение 0, все семь героев. До правок — '+a.starts+' стартов, после — '+b.starts+'. «Победы» — доля выигранных походов среди тех, где бот получил предмет, выпил зелье или выбрал ответ. Один поход попадает в каждую подходящую строку по одному разу. До поздних наград чаще доходят сильные колоды, поэтому высокая доля побед сама по себе не доказывает пользу предмета.',
+  'На Возвышении 0 в контрольной серии участвовали '+Object.keys(before.plain).length+' героев ('+a.starts+' стартов), в новой — '+Object.keys(after.plain).length+' ('+b.starts+' стартов). «Победы» — доля выигранных походов среди тех, где бот получил предмет, выпил зелье или выбрал ответ. Один поход попадает в каждую подходящую строку по одному разу. До поздних наград чаще доходят сильные колоды, поэтому высокая доля побед сама по себе не доказывает пользу предмета.',
   '† — меньше '+low+' походов с выбором. Прочерк означает отсутствие наблюдений в этой серии. Если решение было доступно, но бот не выбрал его, в колонке выбора стоит 0 перед дробной чертой.',
   fold('Гостинцы на дорожку · '+parcels.length,table(['Гостинец','Место',...choiceColumns],parcels)),
   fold('Реликвии без аксессуаров · '+relics.length,

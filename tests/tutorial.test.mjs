@@ -9,7 +9,7 @@ import {act,available,createRun} from '../docs/js/engine.mjs'
 
 const ids=items=>items.map(step=>step.id)
 const classSteps=hero=>[1,2,3].map(n=>'hero:'+hero+':'+n)
-const tip={keeper:/Триплет/i,chrono:/молни/i,alchemist:/Кровавый самоцвет/i,mech:/Магнетизм/i,pack:/Хрип/i,pirate:/Дублон/i,dragon:/Дыхани/i}
+const tip={keeper:/Триплет/i,chrono:/молни/i,alchemist:/Кровавый самоцвет/i,mech:/Магнетизм/i,pack:/Хрип/i,pirate:/Дублон/i,dragon:/Дыхани/i,murloc:/Прилив/i}
 const basic=['intent','energy','finish']
 test('Первые шаги объясняют цель похода и три действия в бою. Развилка появляется после победы',()=>{
  for(const [page,list] of Object.entries({
@@ -137,7 +137,7 @@ test('У каждого героя три собственных шага и п�
  }
  assert.equal(texts.size,heroIds.length*3)
 })
-test('Памятки семи героев объясняют защиту, ресурс, тактику и все 35 ветки',()=>{
+test('Памятки восьми героев объясняют защиту, ресурс, тактику и все 40 веток',()=>{
  assert.deepEqual(Object.keys(heroGuides).sort(),[...heroIds].sort())
  const covered=new Set()
  for(const hero of heroIds){
@@ -152,7 +152,7 @@ test('Памятки семи героев объясняют защиту, ре
    covered.add(key)
   }
  }
- assert.equal(covered.size,35)
+ assert.equal(covered.size,40)
  assert.deepEqual([...covered].sort(),Object.keys(heroBuildTips).sort())
 })
 test('У новичка только три шага даже при дебаффах и помехах. После первого боя по одному уроку героя за бой',()=>{

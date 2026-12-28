@@ -16,10 +16,10 @@ module.exports=async function checkScenes(open,snap){
   await p.evaluate(()=>document.fonts.ready)
  }
  await tap('codex');await tap('codextab:builds')
- assert.equal(await p.locator('.build-link').count(),35)
+ assert.equal(await p.locator('.build-link').count(),Object.keys(builds).length)
  await shot('builds')
  await tap('build:foundry')
- assert.equal(await p.locator('#branch option').count(),36)
+ assert.equal(await p.locator('#branch option').count(),Object.keys(builds).length+1)
  await shot('foundry')
  for(const build in builds){
    await p.selectOption('#branch',build)
@@ -46,16 +46,18 @@ module.exports=async function checkScenes(open,snap){
  // У новых веток имена карт и их эффектов различаются. Проверяем и Словарь, и сами карты.
  const direct=Object.keys(buildEffects).filter(id=>CARDS[id])
  const fifth=fifthCards.flatMap(([, ,branch])=>branch.map(([id])=>id))
+ const murlocs=Object.keys(CARDS).filter(id=>CARDS[id].hero==='murloc')
  const dragons=Object.keys(CARDS).filter(id=>CARDS[id].hero==='dragon')
  const added=[...expansionCards,...cards59].flatMap(([,,branch])=>branch.map(([id])=>id))
  added.push(...[...expansionCommons,...commons59].map(([id])=>id))
  assert.equal(direct.length,54)
  assert.equal(fifth.length,36)
  assert.equal(dragons.length,66)
+ assert.equal(murlocs.length,72)
  assert.equal(new Set(added).size,231)
  assert.deepEqual(Object.keys(buildEffects).filter(id=>!CARDS[id]).sort(),
    ['mixture','overheat','tavernLevel',...fifthTerms.map(([id])=>id)].sort())
- const cards=[...new Set([...direct,...fifth,...dragons,...added])]
+ const cards=[...new Set([...direct,...fifth,...dragons,...murlocs,...added])]
  const owner=id=>CARDS[id].hero==='all'?'keeper':CARDS[id].hero
  function fight(hero,ids){
    const s=start(hero)

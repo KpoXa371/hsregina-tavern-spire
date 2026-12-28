@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {BIOMES,biomeKeys,biomeFor,biomeId,biomeScale} from '../docs/js/biomes.mjs'
-import {ENEMIES,HEROES,MAP_LAYOUT,act,available,bossFor,createRun,encounterPace,enemyTuning,intent,makeMap} from '../docs/js/engine.mjs'
+import {ENEMIES,MAP_LAYOUT,act,available,bossFor,createRun,encounterPace,enemyTuning,intent,makeMap} from '../docs/js/engine.mjs'
 import {daily} from '../docs/js/records.mjs'
 
 const regions=['cellar','forge','citadel','harbor','greenhouse','hearth','library']
@@ -105,7 +105,7 @@ test('У старого похода остаются коэффициенты v
   pirate:[[1.093,1.055],[1.1,1.1],[.975,.937],[.997,.961]],
   dragon:[[1.066,1.041],[1.093,1.047],[1.07,1.015],[1.092,1.038]]
  }
- for(const hero of Object.keys(HEROES))for(const act of [1,2,3,4])for(const ascension of [0,5,10,15]){
+ for(const hero of Object.keys(original))for(const act of [1,2,3,4])for(const ascension of [0,5,10,15]){
   const old={version:3,layout:5,hero,act,ascension}
   assert.deepEqual(encounterPace(old),act===1||act===4?[1,1]:original[hero][ascension/5])
  }

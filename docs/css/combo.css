@@ -13,3 +13,4 @@
  box-shadow:0 0 0 1px #ffdc65,0 0 7px 2px #ffa322c9,0 1px 3px #371a0c;
 }
 .fan .handcard.combo-ready:not(.tired)::after {top:18px;width:11px;height:14px}
+.hand .handcard.combo-ready:has(.hand-buff)::after {top:-8px;left:13px;width:10px;height:12px}

@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict')
 
 // Реальная стартовая колода и пояс. Меняем порядок добора и соперников,
-// чтобы на каждом кадре были видны обе карты и все семь героев прошли одну сцену.
+// чтобы на каждом кадре были видны обе карты и все восемь героев прошли одну сцену.
 module.exports=async function checkIdentity(open,snap){
  const {createRun,act,available,HEROES,POTIONS}=await import('../docs/js/engine.mjs')
  const {basics}=await import('../docs/js/arsenal.mjs')

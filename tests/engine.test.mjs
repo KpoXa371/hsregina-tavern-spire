@@ -120,7 +120,7 @@ test('Срабатывают все реликвии, включая магаз�
   }
   const go=(s)=>check(s,{type:'node',id:available(s)[0].id})
   const ids=Object.keys(RELICS)
-  assert.ok(ids.length>=147)
+  assert.ok(ids.length>=158)
   // Щитовой дрон в полной коллекции всегда выдаёт блок раньше Колокольчика.
   const bells=battle('keeper',{relics:['bell','glassBell']})
   const rat=bells.battle.enemies[0]
@@ -147,6 +147,16 @@ test('Срабатывают все реликвии, включая магаз�
   pack.battle.energy=3
   check(pack,{type:'play',index:0,target:0})
   check(pack,{type:'end'})
+  const murloc=run('murloc')
+  murloc.relics=ids.filter(id=>RELICS[id].set==='murloc')
+  go(murloc)
+  const reef=murloc.battle
+  Object.assign(reef.enemies[0],{hp:1200,maxHp:1200,status:{}})
+  reef.hand.unshift(card('reedRod',false,reef.nextUid++))
+  check(murloc,{type:'play',index:0,choice:0})
+  check(murloc,{type:'play',index:reef.hand.findIndex(c=>c.temp&&c.handBuff),target:0})
+  check(murloc,{type:'play',index:0,target:0})
+  check(murloc,{type:'end'})
   const dragon=run('dragon')
   dragon.relics=ids.filter(id=>RELICS[id].set==='dragon')
   go(dragon)
@@ -293,7 +303,7 @@ test('Матрица карты, детерминизм суточных наг�
   }
 })
 
-test('Триплет, разряд, самоцветы, магнетизм, Облики, перемотка и предел хода',()=>{
+test('Триплет, разряд, самоцветы, магнетизм, Облики, Прилив, перемотка и предел хода',()=>{
   for(const hero of Object.keys(HEROES)){
     const s=battle(hero),b=s.battle
     for(let i=0;i<3;i++)withCard(s,card('guard',false,120+i))
@@ -322,6 +332,10 @@ test('Триплет, разряд, самоцветы, магнетизм, Об
       assert.equal(b.doubloons,2)
       withCard(s,card('prizeRaid'))
       assert.equal(b.doubloons,5)
+    }else if(hero==='murloc'){
+      assert.equal(b.tide,0)
+      assert.equal(b.tides,1)
+      assert.equal(b.hand[0].handBuff,4)
     }else if(hero==='dragon'){
       assert.equal(b.form,'fire')
       withCard(s,card('auroraWing'))
@@ -653,7 +667,7 @@ test('Слои Архонта, молния, смена фазы и помеха
   assert.deepEqual(saved,s)
 })
 
-test('Все семь героев добираются до истинной победы без правок забега',()=>{
+test('Все восемь героев добираются до истинной победы без правок забега',()=>{
   assert.deepEqual(Object.keys(secretSeeds).sort(),Object.keys(HEROES).sort())
   for(const [hero,id] of Object.entries(secretSeeds)){
     const seed=createHash('sha256').update('tavern-test-'+id).digest('hex')

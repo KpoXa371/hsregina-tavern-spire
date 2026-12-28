@@ -26,7 +26,7 @@ const foe=s=>s.battle.enemies[0]
 const end=s=>act(s,{type:'end'})
 
 test('У каждого архетипа есть свои карты. Все новые версии ★ меняют эффект или цену и разыгрываются',()=>{
-  assert.equal(Object.keys(builds).length,35)
+  assert.equal(Object.keys(builds).length,40)
   assert(Object.keys(CARDS).length>=336)
   assert(Object.values(arsenal).filter(c=>c.hero==='mech').length>=24)
   for(const key of Object.keys(builds))assert(Object.values(arsenal).filter(c=>c.build===key).length>=4,key)
@@ -216,7 +216,7 @@ test('Все типы дронов усиливаются Магнетизмом
 })
 
 test('Все новые пассивные предметы действительно срабатывают, отражаются в ленте боя и доступны подходящим героям',()=>{
-  assert(Object.keys(RELICS).length>=147)
+  assert(Object.keys(RELICS).length>=158)
   const ids=Object.keys(equipment),seen=new Set()
   for(const id of ids){
     const relic=RELICS[id]
@@ -244,6 +244,10 @@ test('Все новые пассивные предметы действител
     }
     if(id==='trailTent'){s.phase='rest';observe(act(s,{type:'rest'}));continue}
     if(id==='laurel'){b.type='elite';foe(s).hp=1;observe(drink(s,'fire'));continue}
+    if(s.hero==='murloc'){
+      observe(cast(s,'reedRod'))
+      observe(act(s,{type:'play',index:b.hand.findIndex(c=>c.temp),target:0}))
+    }
     if(s.hero==='dragon'){
       observe(cast(s,'drakeCall'))
       observe(cast(s,'auroraWing'))
@@ -336,20 +340,22 @@ const deal=(s,...ids)=>{
  return b
 }
 const use=(s,index=0,choice)=>act(s,{type:'play',index,target:0,choice})
-test('Все 35 веток · 371 карта с артом, словарём и прогнозом обеих версий',()=>{
+test('Все 40 веток · 441 карта с артом, словарём и прогнозом обеих версий',()=>{
  const original=Object.keys(buildEffects).filter(id=>CARDS[id])
  const added=new Set([...expansionCards,...cards59].flatMap(([,,rows])=>rows.map(([id])=>id)))
  const cards=Object.values(arsenal).filter(c=>!added.has(c.id))
  const fleet=cards.filter(c=>c.hero==='pirate'&&!fifthBuilds[c.build]).map(c=>c.id)
  const extra=cards.filter(c=>fifthBuilds[c.build]).map(c=>c.id)
+ const murloc=cards.filter(c=>c.hero==='murloc').map(c=>c.id)
  const dragon=cards.filter(c=>c.hero==='dragon').map(c=>c.id)
  assert.equal(original.length,54)
  assert.equal(fleet.length,37)
  assert.equal(extra.length,36)
  assert.equal(dragon.length,31)
+ assert.equal(murloc.length,70)
  assert.equal(added.size,213)
- const ids=[...original,...fleet,...extra,...dragon,...added]
- assert.equal(new Set(ids).size,371)
+ const ids=[...original,...fleet,...extra,...dragon,...murloc,...added]
+ assert.equal(new Set(ids).size,441)
  assert.deepEqual(new Set(ids.map(id=>CARDS[id].build)),new Set(Object.keys(builds)))
  const art=new Set()
  for(const hero in HEROES){
@@ -519,6 +525,7 @@ const personal={
  alchemist:['copperStill','viperFang','thornHeart','etchedSpoon'],
  mech:['slagTongs','weldMask','flywheel','ingotMould'],
  pack:['boneWhistle','greenCollar','sunFur','memoryKnot'], pirate:['silverScale','brassFuse','pirateHook','signalRocket'],
+ murloc:['baitBox','schoolWhistle','toxicComb','brassHook','tideStone'],
  dragon:['roarPipe','coalTong','goldStraw','eggPouch']
 }
 const flashes=(events,id)=>events.filter(e=>e.type==='relic'&&e.id===id).length
@@ -526,7 +533,7 @@ const flashed=(s,events,id)=>{
  assert.equal(flashes(events,id),1,id)
  assert(s.log.includes('Реликвия · '+RELICS[id].name),id)
 }
-test('У каждого героя ровно четыре своих обычных реликвии. Чужих предметов, аксессуаров и босс-наград в пуле нет',()=>{
+test('У Вождя пять обычных реликвий, у остальных по четыре. Чужих предметов, аксессуаров и босс-наград в пуле нет',()=>{
  assert.deepEqual(Object.keys(personal).sort(),Object.keys(HEROES).sort())
  for(const [hero,ids] of Object.entries(personal)){
   const pool=classLoot({hero})

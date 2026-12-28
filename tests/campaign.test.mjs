@@ -247,7 +247,7 @@ test('В забеге дня обе ветви каждой главы равн�
   assert(!tale.current.prize)
  }
 })
-test('Шестьдесят три разные беседы у огня и защита финала до победы над вторым боссом на XV',()=>{
+test('Семьдесят две разные беседы у огня и защита финала до победы над вторым боссом на XV',()=>{
  const talks=new Set()
  for(const hero of Object.keys(HEROES))for(const part of [1,2,3]){
   for(const floor of [3,4,5]){
@@ -256,7 +256,7 @@ test('Шестьдесят три разные беседы у огня и за�
    talks.add(h)
   }
  }
- assert.equal(talks.size,63)
+ assert.equal(talks.size,72)
  const {tale,run}=dialogue('normal',3)
  tale.current=null;tale.encounteredBoss='oracle'
  run.floor=15;run.stats.bosses=3;run.ascension=15
@@ -276,7 +276,7 @@ test('Шестьдесят три разные беседы у огня и за�
 
 test('Стая · все реплики, развилки, Летопись и личные заметки егеря',async()=>{
  const {spiritLore,cardLore,relicLore}=await import('../docs/js/lore.mjs')
- assert.equal(script('prologue','pack')[3].title,'Семь карт на столе')
+ assert.equal(script('prologue','pack')[3].title,'Восемь карт на столе')
  const lines=new Set()
  for(const key of Object.keys(chapters)){
   if(key==='prologue')continue

@@ -27,16 +27,18 @@ create table if not exists public.players (
 -- Старые рекорды остаются в таблице даже после обновления клиента.
 alter table public.players add column if not exists peak boolean not null default false;
 alter table public.players add column if not exists hero_ascension jsonb not null
-  default '{"keeper":0,"chrono":0,"alchemist":0,"mech":0,"pirate":0,"dragon":0,"pack":0}'::jsonb;
+  default '{"keeper":0,"chrono":0,"alchemist":0,"mech":0,"pirate":0,"dragon":0,"pack":0,"murloc":0}'::jsonb;
 -- В v3 колонка уже есть. Меняем её default и дополняем только старые профили.
 alter table public.players alter column hero_ascension set default
-  '{"keeper":0,"chrono":0,"alchemist":0,"mech":0,"pirate":0,"dragon":0,"pack":0}'::jsonb;
+  '{"keeper":0,"chrono":0,"alchemist":0,"mech":0,"pirate":0,"dragon":0,"pack":0,"murloc":0}'::jsonb;
 update public.players set hero_ascension=hero_ascension || '{"pack":0}'::jsonb
   where not (hero_ascension ? 'pack');
 update public.players set hero_ascension=hero_ascension || '{"pirate":0}'::jsonb
   where not (hero_ascension ? 'pirate');
 update public.players set hero_ascension = hero_ascension || '{"dragon":0}'::jsonb
   where not (hero_ascension ? 'dragon');
+update public.players set hero_ascension = hero_ascension || '{"murloc":0}'::jsonb
+  where not (hero_ascension ? 'murloc');
 
 -- Итоговые счётчики и короткая сводка колоды. Ключ установки, исходный Telegram ID, initData и состояние боя не хранятся.
 create table if not exists private.spire_runs (
@@ -45,7 +47,7 @@ create table if not exists private.spire_runs (
   payload_hash bytea not null,
   finished_at timestamptz not null,
   mode text not null check (mode in ('normal','daily')),
-  hero text not null check (hero in ('keeper','chrono','alchemist','mech','pack','pirate','dragon')),
+  hero text not null check (hero in ('keeper','chrono','alchemist','mech','pack','pirate','dragon','murloc')),
   floor smallint not null check (floor between 0 and 47),
   win boolean not null,
   score integer not null check (score between 0 and 32500),
@@ -53,7 +55,7 @@ create table if not exists private.spire_runs (
 );
 -- Расширяем ограничение и при повторной установке поверх v2.
 alter table private.spire_runs drop constraint if exists spire_runs_hero_check;
-alter table private.spire_runs add constraint spire_runs_hero_check check (hero in ('keeper','chrono','alchemist','mech','pack','pirate','dragon'));
+alter table private.spire_runs add constraint spire_runs_hero_check check (hero in ('keeper','chrono','alchemist','mech','pack','pirate','dragon','murloc'));
 alter table private.spire_runs drop constraint if exists spire_runs_floor_check;
 alter table private.spire_runs add constraint spire_runs_floor_check check (floor between 0 and 47);
 alter table private.spire_runs drop constraint if exists spire_runs_score_check;
@@ -77,7 +79,7 @@ alter table public.daily_leaderboard add column if not exists ascension smallint
   check (ascension = 0);
 alter table public.daily_leaderboard drop constraint if exists daily_leaderboard_hero_check;
 alter table public.daily_leaderboard add constraint daily_leaderboard_hero_check
-  check (hero in ('keeper','chrono','alchemist','mech','pack','pirate','dragon'));
+  check (hero in ('keeper','chrono','alchemist','mech','pack','pirate','dragon','murloc'));
 create index if not exists daily_spire_top on public.daily_leaderboard(run_date,score desc,finished_at,player_id);
 create index if not exists daily_spire_player on public.daily_leaderboard(player_id,run_date desc);
 
@@ -93,7 +95,7 @@ alter table public.alltime_leaderboard add column if not exists ascension smalli
   check (ascension between 0 and 15);
 alter table public.alltime_leaderboard drop constraint if exists alltime_leaderboard_hero_check;
 alter table public.alltime_leaderboard add constraint alltime_leaderboard_hero_check
-  check (hero in ('keeper','chrono','alchemist','mech','pack','pirate','dragon'));
+  check (hero in ('keeper','chrono','alchemist','mech','pack','pirate','dragon','murloc'));
 create index if not exists hall_spire_top on public.alltime_leaderboard(score desc,finished_at,player_id);
 
 -- Старые результаты сохраняют NULL. У каждой записи своя сборка, включая лучший итог недели.
@@ -154,7 +156,7 @@ begin
      or (snapshot ? 'title' and (jsonb_typeof(snapshot->'title') is distinct from 'string' or
           (snapshot->>'title') collate "C" not in (
             'classic','first','elite','clean','boss','gold','collector','daily','win','trio',
-            'squad','seven','fellowship','summit','peak','trueEnd','armada','drake','hotStreak')))
+            'squad','seven','fellowship','summit','peak','trueEnd','armada','drake','surf','hotStreak')))
      or jsonb_typeof(snapshot->'cards') is distinct from 'array'
      or jsonb_typeof(snapshot->'relics') is distinct from 'array'
      or (snapshot->'build'<>'null'::jsonb and
@@ -202,9 +204,9 @@ $$;
 -- Первые 4 байта SHA-256 даты как беззнаковое 32-битное число, старший байт первым.
 create or replace function private.spire_daily_hero(digest_bytes bytea)
 returns text language sql immutable strict set search_path = '' as $$
-  select (array['keeper','chrono','alchemist','mech','pack','pirate','dragon'])[
+  select (array['keeper','chrono','alchemist','mech','pack','pirate','dragon','murloc'])[
     1 + ((get_byte(digest_bytes,0)::bigint*16777216 + get_byte(digest_bytes,1)*65536
-       + get_byte(digest_bytes,2)*256 + get_byte(digest_bytes,3)) % 7)::int
+       + get_byte(digest_bytes,2)*256 + get_byte(digest_bytes,3)) % 8)::int
   ];
 $$;
 
@@ -279,7 +281,7 @@ begin
     or jsonb_typeof(p_run->'runId') is distinct from 'string'
     or (p_run->>'runId') !~ '^[0-9a-fA-F]{8}([0-9a-fA-F]{24}|-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$'
     or v_mode is null or v_mode not in ('daily','normal')
-    or v_hero is null or v_hero not in ('keeper','chrono','alchemist','mech','pack','pirate','dragon')
+    or v_hero is null or v_hero not in ('keeper','chrono','alchemist','mech','pack','pirate','dragon','murloc')
     or jsonb_typeof(p_run->'seed') is distinct from 'string' or v_seed !~ '^[0-9a-f]{64}$' then
     raise sqlstate 'PT400' using message='Некорректные данные забега.';
   end if;
