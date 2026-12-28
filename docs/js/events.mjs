@@ -1,4 +1,5 @@
 import {BIOMES,biomeId} from './biomes.mjs'
+import {newEncounters,newVoyages} from './expansion-events.mjs'
 // У редких встреч отдельная колода без повторов.
 // Параметры строки — акт, частота, ключ, название, описание, реплика, эмоция, запись Кодекса и варианты.
 const encounters=[
@@ -420,9 +421,9 @@ export function eventBook(original){
   const [act,rare,lore]=legacy[id]
   return [act,rare,id,name,desc,null,null,lore,...options]
  })
- const book=Object.fromEntries([...retained,...encounters,...crossroads].map(normalize).sort((a,b)=>a.act-b.act).map(e=>[e.id,e]))
+ const book=Object.fromEntries([...retained,...encounters,...crossroads,...newEncounters].map(normalize).sort((a,b)=>a.act-b.act).map(e=>[e.id,e]))
  for(const [biome,ids] of Object.entries(localRooms))for(const id of ids)book[id].biome=biome
- for(const [biome,rows] of Object.entries(voyages))for(const row of rows){
+ for(const [biome,rows] of Object.entries(voyages))for(const row of [...rows,...newVoyages[biome]]){
   const event=normalize([BIOMES[biome].homeAct,...row])
   book[event.id]={...event,biome}
  }
@@ -430,9 +431,10 @@ export function eventBook(original){
 }
 
 // События конкретного биома следуют за ним, общие — за номером акта.
-// Набор и порядок для старого сохранения совпадают с исходными, включая его сид.
+// До раскладки 6 биомов не было. Сохраняем прежний состав и порядок для старого сида.
+const extraRooms=new Set(newEncounters.map(row=>row[2]))
 export function eventPool(book,s){
- const biome=biomeId(s)
- return Object.values(book).filter(e=>e.biome?e.biome===biome:e.act===s.act)
+ const biome=biomeId(s),classic=!s.biomes&&s.layout<=5
+ return Object.values(book).filter(e=>e.biome?e.biome===biome:e.act===s.act&&(!classic||!extraRooms.has(e.id)))
 }
 

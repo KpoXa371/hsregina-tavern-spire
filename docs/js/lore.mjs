@@ -2,6 +2,7 @@ import {CARDS,RELICS,HEROES} from './content.mjs'
 import {cardLore as entries,relicLore as legends} from './flavor.mjs'
 import {bossLore as classicBossLore} from './flavor.mjs'
 export {spiritLore} from './flavor.mjs'
+export const prismLore='В одной грани Уголёк разглядел Архонта с губкой у раковины. Эту он разбивать не стал.'
 export const bossLore=Object.freeze({
  ...classicBossLore,
  tideQueen:'В детстве утопила в бухте счастливую монету. Каждую ночь отводит воду от причала на три шага и продолжает искать.',

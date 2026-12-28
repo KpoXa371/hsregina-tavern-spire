@@ -1,3 +1,6 @@
+import {treasureArt} from './treasure-art.mjs'
+import {art59} from './art-v59.mjs'
+import {expansionArt} from './expansion-art.mjs'
 import {biomeCreatures} from './biome-art.mjs'
 import {fifthArt} from './fifth-art.mjs'
 // Пространство имён каждой миниатюры изолировано.
@@ -565,6 +568,7 @@ const bell=p('M-6 -17V-24Q0 -32 6 -24V-17Z','brass',2.5)+e(0,19,7,'sun',2.6)+p('
 const mirror=p('M-4 4H4V24L0 28 -4 24Z','brass',2.5)+e(0,-7,19,'sun',2.7,ink,20)+e(0,-7,14,'ice',2.4,ink,15)+l('M-10 -7 -1 -18 M-8 0 6 -16',glint,2.8)+jewel(0,11,5)
 const drum=p('M-22 -13 22 -13V14Q0 24 -22 14Z','red',2.7)+l('M-20 -11 -12 14 -4 -6 4 15 12 -6 20 12',gold,2.5)+e(0,-13,22,'bone',2.7,ink,8)+l('M-21 11Q0 21 21 11',gold,3)
 const trophies={
+ ...treasureArt({p,f,l,e,at,wheel,jewel,stars,ivory,glint,gold,ink}),
  goblet:p('M-20 -23H20Q21 -1 5 5L4 17 17 20V25H-17V20L-4 17 -5 5Q-21 -1 -20 -23Z','sun',2.6)+p('M-23 -26H23V-18H-23Z','brass',2.4)+jewel(0,-7,10)+l('M-14 -14 -10 -6',ivory,2.5),
  hourglass,mortar:p('M-5 0 12 -25Q24 -29 22 -19L4 4Z','bone',2.6)+p('M-26 -7H26Q25 12 11 17L15 23H-15L-11 17Q-25 12 -26 -7Z','metal',2.6)+p('M-27 -9H27V-2H-27Z','sun',2)+jewel(0,7,7,'mint'),
  purse:p('M-10 -12 -19 -24 0 -20 18 -25 10 -12Q35 17 14 23H-13Q-36 19 -10 -12Z','wood',2.8)+p('M-15 -15H15V-9H-15Z','sun',2.4)+at(0,7,.56,coin()),
@@ -1241,7 +1245,10 @@ Object.assign(creatures,enemiesV3)
 }
 
 
-export function enemyArt(id){return svg(200,200,e(100,179,73,'#130e2299',0,ink,10)+at(100,102,.986,(creatures[id]||creatures.slime)()))}
+export function enemyArt(id,facet){
+ const body=id==='archon'?watcher(facet):(creatures[id]||creatures.slime)()
+ return svg(200,200,e(100,179,73,'#130e2299',0,ink,10)+at(100,102,.986,body))
+}
 
 // Сюжетные виньетки. Координаты предметов отсчитываются от центра рамки.
 const kitchen=p('M-34 -3H34Q30 25 0 25Q-30 25 -34 -3Z','wood',2.8)+e(0,-3,34,'sun',2.7,ink,10)+
@@ -2038,7 +2045,7 @@ const nautical=(()=>{
   scene[id]=()=>cargo[id]
   deckPalette[id]=[['pine','#b9ffff','#0d3854'],['wine','#ffc64b','#561e3b'],['blue','#ffe8a5','#272044'],['brass','#fff4ad','#653055']][Math.max(0,Math.floor((i-2)/9))]
  })
- return {sabre,compass,coin,scope,anchor}
+ return {sabre,compass,coin,scope,anchor,planks,gun,keg,hook,ball,sea,links,chart,chest,wick}
 })()
 function pirate(){
  const {sabre,compass,coin,scope}=nautical
@@ -2275,6 +2282,21 @@ gallery(['ruby','#ffdf94','#4d1641'],{
  firstDragon:()=>clawWing+at(0,3,1.1,drakePup('mint'))+nest
 })
 
+expansionArt({
+ gallery,p,l,e,at,pair,repeat,wheel,stars,jewel,gearRing,bolt,ink,ivory,gold,
+ crown,fire,coin,feather,heart,moon,sun,crystal,bell,mirror,skull,clockFace,tornado,fan,ticket,fog,
+ cap,droneBadge,seal,looseFlame,cardStock,wings,cometBits,orbitArrow,glassTube,poisonDrop,cauldron,
+ copperPot,spiritNote,hunterKnife,nautical,hunterHorn,huntAntlers,drakeWing,drakePup,scales,egg,song,nest
+})
+
+art59({
+ gallery,p,l,e,at,pair,repeat,wheel,stars,jewel,gearRing,bolt,ink,ivory,gold,
+ crown,fire,coin,feather,heart,moon,sun,crystal,bell,mirror,skull,clockFace,tornado,fan,
+ droneBadge,seal,looseFlame,cardStock,wings,cometBits,orbitArrow,glassTube,poisonDrop,
+ copperPot,spiritNote,nautical,hunterHorn,drakeWing,drakePup,scales,egg,song,nest,
+ sword,vine,lensEye,rootTree,briarTail,roundShield,talons,openBook
+})
+
 const sceneIds=Object.keys(scene)
 const backdrops=[
  ['wine','#ffbd62','#6d2640'],['wood','#ffe98b','#b13d30'],['blue','#7bf9ff','#231856'],['leaf','#b8ff6d','#29253c']
@@ -2293,31 +2315,41 @@ export function cardArt(id){
 
 
 // Три венца показывают независимые слои броска. В центре парит око Архонта.
-function watcher(){
+function watcher(facet){
+ const [hue,wing,gem]=facet==='mirror'?['#5ceaff','blue','ice']:
+  facet==='clock'?['#ffb13e','wine','sun']:facet==='prisms'?['#59ffa9','leaf','wisp']:['#c147ff','violet','ruby']
  const mirror=part=>part+g('scale(-1 1)',part)
  const face=p('M-35-32Q0-60 35-32Q0 0-35-32Z','ivory',3)+
-  e(0,-32,13,'ruby',2)+p('M0-44 4-31 0-20-4-31Z','#160921',1)+e(-4,-38,3,'#fff',0)
- const arm=p('M-33-8-62-23-54-4-79-11-60 15-89 27-44 44-17 19Z','violet',3)+
+  e(0,-32,13,gem,2)+p('M0-44 4-31 0-20-4-31Z','#160921',1)+e(-4,-38,3,'#fff',0)
+ const arm=p('M-33-8-62-23-54-4-79-11-60 15-89 27-44 44-17 19Z',wing,3)+
   p('M-21-9-56-26-44 6-68 1-49 27-18 17Z','night',3)+
   p('M-44 12-64 26-86 10-78 39-48 54-22 40Z','sun',3)+
   p('M-66 26-82 20-96 7-96-3-88 8-89-6-82-9-78 6-71-7-65-5-68 7-58 6Z','cloth',2.4)+
-  jewel(-57,38,7,'ruby')+at(-78,-25,.92,
+  jewel(-57,38,7,gem)+at(-78,-25,.92,
     p('M-14-10 2-17 16-9 13 10-2 17-17 8Z','mist',2.5)+
     l('M-14-10-1-2 16-9M-1-2-2 17',ink,2)+e(1,-10,2.4,ink,0)+e(-9,2,2,ink,0)+e(6,1,1.9,ink,0)+e(9,7,1.9,ink,0),-14)
- return halo(0,-10,79,'#c147ff',.31)+e(0,-10,70,'none',2,'#ffc252')+
-  wheel(16,0,-10,jewel(0,-89,7,'sun'))+wheel(8,0,-10,l('M-6-79 0-69 6-79','#ffe799',1.8))+
+ return halo(0,-10,79,hue,.4)+e(0,-10,70,'none',2,hue)+
+  wheel(16,0,-10,jewel(0,-89,7,gem))+wheel(8,0,-10,l('M-6-79 0-69 6-79','#ffe799',1.8))+
   mirror(p('M-15-8-55 16-39 49-72 66-29 66-42 85-1 67Z','cloth',3)+
-  p('M-6 52-59 80-30 79-52 90-14 83 0 74Z','violet',2)+arm)+
+  p('M-6 52-59 80-30 79-52 90-14 83 0 74Z',wing,2)+arm)+
   p('M0-29 41-4 24 30 0 82-24 30-41-4Z','night',3)+
   p('M-40-7 0 9 40-7 24 15 0 29-24 15Z','sun',3)+
-  mirror(l('M-18 25-6 55M-23 32-13 57','#d58dff',2))+
-  jewel(0,27,15,'sun')+jewel(0,27,10,'ice')+
+  mirror(l('M-18 25-6 55M-23 32-13 57',hue,2))+
+  jewel(0,27,15,'sun')+jewel(0,27,10,gem)+
   p('M0-75 38-48 38-25 0 6-38-25-38-48Z','black',3)+
   mirror(p('M-4-59-38-37-56-57-52-28-28-13-6-20Z','sun',3))+
   p('M-40-44-57-77-23-59 0-94 23-59 57-77 40-44 0-53Z','sun',3)+
-  jewel(0,-66,10,'ruby')+face+stars([[-49,-62,5],[54,-3,7],[-34,41,4],[25,61,6],[78,-48,5]])
+  jewel(0,-66,10,gem)+face+stars([[-49,-62,5],[54,-3,7],[-34,41,4],[25,61,6],[78,-48,5]])
 }
-creatures.archon=watcher
+creatures.prism=()=>halo(0,0,66,'#39f4e3',.21)+
+ pair(p('M46 11 72-29 88-26 77-3 72 24 59 32Z','blue',3)+f('M63 5 72-29 88-26Z','ice')+
+  p('M50-30 55-57 64-48 59-33Z','wisp',2)+jewel(61,40,7,'mint'))+
+ p('M0-86 49-20 38 29 0 76-38 29-49-20Z','wisp',4)+
+ f('M0-83-24 0 0 72-36 28-47-19Z','blue')+f('M0-83 47-19 24 1Z','ice')+
+ f('M24 1 47-19 36 28 0 73Z','violet')+f('M0-83 0-17-24 0Z',glint)+
+ p('M-49-20-24 0 0-18 24 0 49-20 38 14 0 32-38 14Z','sun',3)+
+ p('M-27 4Q0-22 27 4Q0 31-27 4Z','ivory',3)+e(0,4,11,'blue',2)+f('M0-6 4 4 0 14-4 4Z',ink)+
+ e(-4,-1,3,glint,0)+jewel(0,38,8,'wisp')+stars([[-35,-46,10],[23,-65,7],[-48,48,6],[71,-26,9]],glint)
 
 // Кадры оригинальных спрайтов HSRegina. Координаты в пикселях оптимизированного PNG.
 // Ни лицо, ни части тела по отдельности не рисуются и не анимируются.

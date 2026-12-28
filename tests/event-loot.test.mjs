@@ -39,7 +39,10 @@ function choose(s,index){
     }
     assert.equal(s.phase,'event')
     assert.equal(s.stats.fights,1)
-    assert.equal(s.event.loot.filter(item=>item.change==='added').length,2)
+    const added=s.event.loot.filter(item=>item.change==='added')
+    const expected=challenge?['card','relic']:['card','card']
+    if(added[1]?.id==='potionBag')expected.push('potion')
+    assert.deepEqual(added.map(item=>item.type),expected,context)
   }
   const {loot,outcome}=s.event
   assert(Array.isArray(loot),context)

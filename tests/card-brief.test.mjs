@@ -27,9 +27,9 @@ const effects=[
   [/Снижает её Силу/,/−\d+ Силы/]
 ]
 
-test('Веер сохраняет основные эффекты всех 336 карт и их версий ★',()=>{
+test('Веер сохраняет основные эффекты всех 567 карт и их версий ★',()=>{
   const defs=Object.values(CARDS),missing=[]
-  assert.equal(defs.length,336)
+  assert.equal(defs.length,567)
   for(const ready of [false,true]){
     const runs=new Map()
     for(const {id,hero} of defs){

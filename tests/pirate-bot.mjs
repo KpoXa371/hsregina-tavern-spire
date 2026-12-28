@@ -1,4 +1,5 @@
 import {CARDS} from '../docs/js/content.mjs'
+import {cards59} from '../docs/js/cards-v59.mjs'
 import {pirateBonus,quote,powderDamage} from '../docs/js/pirate.mjs'
 
 export const piratePartners={
@@ -8,17 +9,26 @@ export const piratePartners={
  flagship:['powderKeg','fireTrail','goldenFleet','admiralOrder']
 }
 const ranks={
+ falseBottom:4,portKnife:5,silkCargo:6,shotChain:4,pocketCannon:5,tidalGun:6,
+ gripRope:4,sailCloak:5,hookSquall:6,barrelRaft:4,pitchTorch:5,powderKing:8,inkSplash:4,oilSeal:5,gallowsBell:6,
  prizeRaid:4,pocketMarket:5,bribe:6,rumTrade:6,treasureChart:5,quartermaster:6,luckyPurse:4,smugglersCove:8,royalCache:8,
  roundShot:6,chainShot:5,grapeshot:6,powderCharge:6,guncrew:6,mortarVolley:6,ironclad:6,seaStorm:8,
  hookSwipe:5,cutlassDance:6,ropeSwing:6,deckDuel:7,redFlag:6,plankWalk:6,boardingParty:8,captainsMark:6,
  powderKeg:6,fireTrail:5,signalFlags:6,deckArmor:6,repairCrew:7,goldenFleet:8,barrelRoll:6,admiralOrder:6
 }
+for(const [hero,,cards] of cards59)if(hero==='pirate'){
+ for(const [id,,,rarity] of cards)ranks[id]=({common:4,rare:5,epic:6,legendary:8})[rarity]
+}
 export function pirateDraft(s,id){
  const rank=ranks[id]
  if(!s||!rank)return rank
  const has=(...keys)=>s.deck.some(card=>keys.includes(card.id))
+ if(id==='squidKnife'&&has('coinSkull','darkPennant','inkSplash'))return rank+2
+ if(id==='thunderDeck'&&has('coinSkull','gunPurse','spiceRoute'))return rank+2
+ if(id==='kegShield'&&has('ropeBridge','barrelHook','darkPennant'))return rank+1
+ if(id==='pitchTorch'&&s.deck.some(d=>CARDS[d.id].build==='flagship'))return rank+1
  if(id==='fireTrail'&&!has('barrelRoll','powderKeg','signalFlags','goldenFleet'))return rank-2
- if(id==='plankWalk'&&has('captainsMark','shout'))return rank+2
+ if((id==='plankWalk'||id==='boardingStep')&&has('captainsMark','shout','squidKnife'))return rank+2
  if(id==='quartermaster'&&has('smugglersCove'))return rank+2
  if(id==='redFlag'&&has('ropeSwing','dagger','cutlassDance'))return rank+1
  if(id==='admiralOrder'&&has('powderCharge','grapeshot','ironclad','roundShot'))return rank+2
@@ -33,7 +43,13 @@ export function pirateRating(s,c,e,danger=0){
  const b=s.battle,p=b.status,d=CARDS[c.id],attack=d.type==='attack'
  const steps=d.ops.map(([k,a,g])=>[k,c.gold?g:a])
  const repeat=(p.duplicate?2:1)*(attack&&p.echo?2:1)
- const invoice=quote(s,c,steps,repeat)
+ // Палуба усиливает залп до оплаты выстрелов.
+ let state=s
+ if(c.id==='thunderDeck'){
+   const status={...p,bulwark:(p.bulwark||0)+steps[0][1],salvo:(p.salvo||0)+steps[1][1]}
+   state={...s,battle:{...b,status}}
+ }
+ const invoice=quote(state,c,steps,repeat)
  const foes=b.enemies.filter(foe=>foe.hp>0).length
  const plan=b.turn<=2?1:.6
  const guard=n=>Math.min(n,danger)*1.6

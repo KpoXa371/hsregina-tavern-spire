@@ -2,6 +2,7 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import {dirname,relative,resolve,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {BIOMES} from '../docs/js/biomes.mjs'
+import {facets} from '../docs/js/archon.mjs'
 import {HEROES,CARDS,ENEMIES,builds} from '../docs/js/content.mjs'
 import {heroBuilds,cardBranches} from '../docs/js/synergy.mjs'
 import {rules} from '../docs/js/season.mjs'
@@ -45,7 +46,7 @@ const total=results(groups.map(g=>g.total))
 const base=id=>groups.map(g=>g.heroes[id])
 const keys=ids.flatMap(id=>heroBuilds[id])
 const branchBase=key=>results(groups.map(g=>g.branches[key]))
-const v54=data.version==='5.4'
+const v54=['5.4','5.8','5.9'].includes(data.version)
 const v531=data.version==='5.3.1'||v54
 const v53=data.version==='5.3'||v531
 if(v53||['5.0','5.2'].includes(data.version)){
@@ -84,6 +85,18 @@ function targets(){
   })
   return [label,lo+'–'+hi+'%',number(rows[0].runs),heroRange(rows),rate(results(rows)),(ids.length-misses.length)+' / '+ids.length,misses.map(id=>short[id]+' '+rate(read(id))).join(', ')||'—']
  }))
+ if(secret.branches){
+  paragraph('### Разброс по 35 веткам')
+  paragraph('Поход попадает в строку ветки, когда бот разыграл две разные карты этой ветки. У гибрида может быть несколько строк. Ранние поражения до второго розыгрыша не входят в эти доли. Для сравнения силы сборок ниже есть отдельная серия с выбором ветки до старта.')
+  const routes=[branchBase,...[5,10,15].map(level=>key=>data.ladder[level].branches[key]),key=>secret.branches[key]]
+  table(['Маршрут и ступень','Диапазон','Веток с победой','Походов на ветку'],routes.map((read,i)=>{
+   const rows=keys.map(read),counts=rows.map(t=>t.runs)
+   return [control[i][0],heroRange(rows),rows.filter(t=>t.wins).length+' / '+keys.length,Math.min(...counts)+'–'+Math.max(...counts)]
+  }))
+  paragraph('<details><summary>Доля побед по каждой ветке</summary>')
+  table(['Герой','Ветка','0','V','X','XV','Три Осколка'],ids.flatMap(id=>heroBuilds[id].map(key=>[short[id],builds[key],...routes.map(read=>rate(read(key)))])),2)
+  paragraph('</details>')
+ }
  paragraph('К основному замеру не прибавлены повторные прогоны с приоритетом ветки, Забеги дня, бои с манекеном и опыты с заменой одной карты или предмета. В таблицах без явного номера версии «до» означает контрольную версию 5.2, «после» — '+data.version+'. Одни и те же начальные значения используются для разных проверок. Разброс на других наборах может отличаться.')
 }
 function draftReport(rows){
@@ -94,7 +107,7 @@ function draftReport(rows){
   t.cards.map(id=>CARDS[id].name).join(' · ')||'Только стартовые',...sources.map(k=>percent(t[k],t.n))
  ]))
  const [initial,,full,heldLegend,heldTwo,hybrid]=rows
- paragraph('В этих условиях у босса есть одна легендарная карта ветки — «Кристаллизация». Когда она уже в колоде, её шанс в выборе падает с '+percent(full.crystal,full.n)+' до '+percent(heldLegend.crystal,heldLegend.n)+'. В обычном бою шанс увидеть «Огранку» с одной копией в колоде — '+percent(full.cut,full.n)+', с двумя — '+percent(heldTwo.cut,heldTwo.n)+'.')
+ paragraph('Когда в колоде уже есть «Кристаллизация», шанс увидеть её у босса падает с '+percent(full.crystal,full.n)+' до '+percent(heldLegend.crystal,heldLegend.n)+'. В обычном бою шанс увидеть «Огранку» с одной копией в колоде — '+percent(full.cut,full.n)+', с двумя — '+percent(heldTwo.cut,heldTwo.n)+'.')
  paragraph('В последней строке активны две ветки. В бою шанс найти карту ветки «'+builds.plague+'» вырос с '+percent(initial.plague,initial.n)+' до '+percent(hybrid.plague,hybrid.n)+'. Обе ветки могут появиться в одном наборе. Проценты зависят от состава пула и числа мест, поэтому множитель веса не равен изменению шанса в целом наборе.')
 }
 
@@ -270,6 +283,17 @@ if(v53){
  paragraph((v531?'[Выдача карт](#как-часто-приходит-карта-нужной-ветки) · [Алхимик](#алхимик--сравнение-с-v53) · ':'')+'[Лестница](#возвышения) · [35 сборок](#35-веток-с-выбором-направления-на-старте) · [Тайный маршрут](#маршрут-печати) · [Сюжетные награды](#сюжетные-развилки-и-цены-обмена) · [События](#проверка-всех-вариантов-событий) · [Карты и ковка](#карты-в-наградах-и-ценность-ковки)')
  targets()
 }
+if(data.version==='5.9'){
+ paragraph('## Состав каталога')
+ paragraph('Всего '+coverage.cards+' карт, '+coverage.relics+' реликвий, '+coverage.potions+' зелий, '+coverage.events+' событий и '+coverage.enemies+' противника с учётом Призмы. Золотые версии не считаются отдельными картами.')
+ paragraph('В каждой ветке появилось по три карты. Первая связывает две сборки, вторая зависит от ситуации в бою, третья даёт новый способ разыграть основную комбинацию. В таблице каждая карта учтена только по своей основной ветке.')
+ const cards=Object.values(CARDS),shared=cards.filter(c=>c.hero==='all')
+ table(['Герой','Всего','Без основной ветки','Карты по веткам'],ids.map(id=>{
+  const own=cards.filter(c=>c.hero===id)
+  return [short[id],own.length,own.filter(c=>!c.build).length,heroBuilds[id].map(key=>builds[key]+' — '+own.filter(c=>c.build===key).length).join(' · ')]
+ }))
+ paragraph('Общих карт — '+shared.length+'. Из них '+shared.filter(c=>!c.token).length+' можно получить в наградах. Остальные — Самоцвет, статусы и проклятия. В число общих карт вошли 14 новых — по четыре обычных, редких и эпических, две легендарные.')
+}
 paragraph('## Обычный поход')
 paragraph('На Возвышении 0 бот выиграл **'+number(total.wins)+' из '+number(total.runs)+'** походов (**'+rate(total)+'**). Ориентир для каждого героя — 44–47%. Каждая строка объединяет две серии с разными наборами начальных значений генератора.')
 table(['Герой','Победы в серии 1','Победы в серии 2','Доля побед','Средний этаж'],ids.map(id=>{
@@ -322,8 +346,7 @@ if(v53||['4.2','5.0','5.2'].includes(data.version)){
   return [short[id],cards.filter(c=>!c.unlock).map(c=>c.name).join(' · '),cards.find(c=>c.unlock).name]
  }),3)
  const shared=Object.values(CARDS).filter(c=>c.hero==='all'&&c.rarity==='legendary'&&!c.unlock&&!c.token)
- const initial=id=>shared.length+Object.values(CARDS).filter(c=>c.hero===id&&c.rarity==='legendary'&&!c.unlock&&!c.token).length
- paragraph('Общие легендарные карты — '+shared.map(c=>'«'+c.name+'»').join(' и ')+'. До первой победы Инженеру доступны '+initial('mech')+' легендарных карт, остальным героям — по '+initial('keeper')+'. В Забеге дня все герои получают доступ и к своей открываемой карте.')
+ paragraph('Общие легендарные карты — '+shared.map(c=>'«'+c.name+'»').join(', ')+'. Они доступны всем с первого похода. В Забеге дня каждый герой также получает доступ к своей карте за победу.')
  paragraph('### Шансы на одну карту')
  paragraph('В обычных боях редкость каждого предложения определяется отдельно. У элиты один случайный слот обязательно эпический или легендарный. Для остальных слотов шанс старших редкостей уменьшен так, чтобы весь веер сохранял доли из таблицы. Вероятности одинаковы для каждого места, но результаты внутри веера связаны.')
  table(['Источник','Акт','Обычная','Редкая','Эпическая','Легендарная'],[
@@ -417,9 +440,22 @@ table(['Герой','Походы','Встречи с Архонтом','Ист�
  return [HEROES[id].name,t.runs,t.reached,t.trueWins,percent(t.trueWins,t.reached),percent(t.trueWins,t.runs),t.firstTrueSeed??'—']
 }))
 
+if(secret.facets){
+ paragraph('### Четыре Грани Архонта')
+ paragraph('Сид похода определяет Грань ещё до первого хода. В столбце «Среди всех» учтены ранние поражения. В столбце «В бою» учтены только герои, которые собрали Печать и дошли до Архонта.')
+ paragraph('В каждом бою Архонт получает 1,6% максимального здоровья в виде Блока за каждую четвёртую карту, а во второй фазе — за каждую третью. Молния сжигает Блок перед ударом. На половине здоровья Архонт получает щит и два Ритуала.')
+ table(['Грань','Особенность боя'],Object.values(facets).map(f=>[f.name,f.rule]),2)
+ table(['Ступень','Грань','Походы','Дошли','Доля дошедших','Победы','Среди всех','В бою'],[secret,secretXV].flatMap(route=>
+  Object.entries(route.facets).map(([id,t])=>[steps[route.ascension],facets[id].name,number(t.runs),number(t.reached),percent(t.reached,t.runs),number(t.wins),rate(t),percent(t.wins,t.reached)])
+ ),2)
+ paragraph('**Сравнение при равном старте.** Перед боем в IV акте бот сохранял состояние героя и проходил каждую Грань с одной и той же колодой, здоровьем, реликвиями и зельями. В последнем столбце к каждой серии добавлены одни и те же поражения до IV акта. Так можно оценить долю побед за весь маршрут, если бы всем выпала одна Грань. Дополнительные бои не входят в основной итог.')
+ table(['Ступень','Грань','Боёв','Победы','В бою','За весь маршрут'],[secret,secretXV].flatMap(route=>
+  Object.entries(route.facets).map(([id,t])=>[steps[route.ascension],facets[id].name,number(route.reached),number(t.pairedWins),percent(t.pairedWins,route.reached),percent(t.pairedWins,route.runs)])
+ ),2)
+}
 if(secretXV){
  paragraph('### Осколки на Возвышении XV')
- paragraph('Целевые диапазоны 44–47% и 18–22% относятся к обычному маршруту. Для Истинного финала на 0 ориентир составляет 24–30% от всех попыток. Для тайного пути на XV отдельно проверяется наличие побед у каждого героя. На ступени 0 он идёт без открываемой карты, на XV с открытой картой и двумя боссами Цитадели подряд.')
+ paragraph('Целевые диапазоны 44–47% и 18–22% относятся к обычному маршруту. Для Истинного финала на 0 ориентир составляет 24–30% от всех попыток. Для тайного пути на XV отдельно проверяется наличие побед у каждого героя. На ступени 0 он идёт без открываемой карты, на XV с открытой картой и двумя боссами III акта подряд.')
  paragraph('На XV из '+number(secretXV.runs)+' попыток до Архонта дошли '+secretXV.reached+', победили его '+secretXV.trueWins+'. Среди дошедших выиграли **'+percent(secretXV.trueWins,secretXV.reached)+'**, среди всех попыток — **'+percent(secretXV.trueWins,secretXV.runs)+'**. Обычных побед на этом маршруте — '+secretXV.regularWins+'.')
  table(['Герой','Походы','Встречи с Архонтом','Истинные победы','Среди дошедших','Среди всех попыток','Первый N'],ids.map(id=>{
   const t=secretXV.heroes[id]
@@ -451,7 +487,7 @@ table(['Показатель','Зафиксировано','Всего'],[
  ['Зелья',coverage.potionsSeen,coverage.potions],
  ['События',coverage.eventsSeen,coverage.events]
 ])
-paragraph('Охват считается по двум обычным сериям. В список противников также входит Архонт, если бот встретил его в тайной серии. У карт обычная и золотая версии считаются вместе. Число вариантов в каталоге с учётом улучшений — '+number(coverage.variants)+'.')
+paragraph('Охват считается по двум обычным сериям. Для противников IV акта учтены встречи на тайном маршруте. У карт обычная и золотая версии считаются вместе. Число вариантов в каталоге с учётом улучшений — '+number(coverage.variants)+'.')
 if(!played.has('crownBurden')&&played.size===coverage.cards-1)paragraph('Единственная карта вне этого подсчёта — проклятие «Тяжесть Короны». Оно появляется только с Возвышения X. Все карты с привязкой к веткам в Коллекции бот разыграл в обычных сериях без Возвышения.')
 paragraph('Максимальный результат основной проверки — **'+number(coverage.maxScore)+'** очков. Расчётный верхний предел — **'+number(coverage.scoreBound)+'** при серверном лимите 32 500. Для верхней оценки на XV все 47 этажей засчитываются как победы над элитой без потери здоровья, с бонусами за пять боссов, победу и сложность.')
 

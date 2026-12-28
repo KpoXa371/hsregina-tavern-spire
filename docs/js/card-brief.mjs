@@ -1,6 +1,30 @@
 import {calls,spiritHp,spiritNames} from './pack.mjs'
 import {form} from './words.mjs'
 import {CARDS} from './content.mjs'
+import {fifthCards} from './fifth.mjs'
+import {expansionCards,expansionCommons} from './expansion.mjs'
+import {cards59,commons59} from './cards-v59.mjs'
+
+// Символ указывает место эффекта в описании. Например, у Взвеси
+// Яд идёт вторым, а пересчитываемый с Ловкостью Блок — третьим.
+const rows=[...fifthCards,...expansionCards,...cards59].flatMap(([, ,cards])=>cards).concat(expansionCommons,commons59)
+export const prompts=Object.fromEntries(rows.filter(row=>row[8]).map(row=>[row[0],row[8].split(/([#%@])/).filter(Boolean)]))
+export function patternBrief(id,steps,values,s){
+  const b=s.battle
+  let tokens=prompts[id]
+  if(id==='sunLadle'&&!b.status.shield)tokens=['Нет щита. Блок ','%']
+  if(id==='twinSundial'&&!b.previous)tokens=['Добор 1. Парадокс +','%']
+  if(id==='brassToken'&&steps[0][1]===2)tokens=['Случайная карта за 0⚡. Потом +1⚡']
+  return tokens.map(token=>{
+    if(b.status.tavernLevel===6)token=token.replace('Таверна +1','Таверна 6')
+    if((steps[1]?.[0]==='chipOff'||steps[0][0]==='scrapJet')&&!b.drones?.length)token=token.replace(/Разборка( дрона)?/,'Нет дрона')
+    const index='#%@'.indexOf(token)
+    if(index<0)return {text:token,change:0}
+    const [key,base]=steps[index]
+    const amount=key==='price'?Math.max(0,Math.min(base,s.hp-1)):values[index]?.[0]??base
+    return {text:String(amount),change:Math.sign(amount-base)}
+  })
+}
 
 // Веер показывает результат первого срабатывания. Последовательность повторов,
 // бонусы от реликвий и условия карты целиком видны при выборе.

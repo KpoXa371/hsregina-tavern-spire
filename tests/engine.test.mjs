@@ -120,7 +120,7 @@ test('Срабатывают все реликвии, включая магаз�
   }
   const go=(s)=>check(s,{type:'node',id:available(s)[0].id})
   const ids=Object.keys(RELICS)
-  assert.ok(ids.length>=119)
+  assert.ok(ids.length>=147)
   // Щитовой дрон в полной коллекции всегда выдаёт блок раньше Колокольчика.
   const bells=battle('keeper',{relics:['bell','glassBell']})
   const rat=bells.battle.enemies[0]
@@ -129,7 +129,7 @@ test('Срабатывают все реликвии, включая магаз�
   check(bells,{type:'end'})
   assert.equal(rat.hp,72)
   assert.ok(seen.has('bell')&&seen.has('glassBell'))
-  for(const id of ['anvil','ruby','potionBag']){
+  for(const id of ['anvil','ruby','potionBag','cashTag']){
     const s=run()
     s.phase='shop';s.shop={items:[{type:'relic',id,price:1,sold:false}]}
     check(s,{type:'buy',index:0})
@@ -142,6 +142,10 @@ test('Срабатывают все реликвии, включая магаз�
   go(pack)
   pack.battle.hand.unshift(card('feastSpirit',false,pack.battle.nextUid++))
   check(pack,{type:'play',index:0,spirit:0,target:0})
+  pack.battle.status.barrow=2
+  pack.battle.hand.unshift(card('ghostWolf',false,pack.battle.nextUid++))
+  pack.battle.energy=3
+  check(pack,{type:'play',index:0,target:0})
   check(pack,{type:'end'})
   const dragon=run('dragon')
   dragon.relics=ids.filter(id=>RELICS[id].set==='dragon')
@@ -152,16 +156,16 @@ test('Срабатывают все реликвии, включая магаз�
   check(dragon,{type:'play',index:0,target:0})
   check(dragon,{type:'play',index:0})
   check(dragon,{type:'end'})
-  assert.equal(nest.hand[0].age,1)
+  assert.equal(nest.hand[0].age,2) // Первая смена Облика с Сумкой наседки и конец хода.
   // Личные реликвии проверяем в подходящем классе с нужным ресурсом.
   for(const [hero,plays] of Object.entries({
-    keeper:['tapUp','strike','strike','strike'],chrono:['sift','tick','chronoStrike'],
+    keeper:['tapUp','singAlong','strike','strike','strike'],chrono:['sift','tick','replay','chronoStrike'],
     alchemist:['retort'],mech:['moduleFusion','scrapJet','powerbank'],pack:['ashBird','funeralPyre'],
-    pirate:['prizeRaid','pirateStrike','smugglersCove','pocketMarket']
+    pirate:['prizeRaid','pirateStrike','smugglersCove','pocketMarket','inkBolt']
   })){
     const run37=run(hero)
     run37.hp=Math.floor(run37.maxHp/2)
-    run37.relics.push(...ids.filter(id=>RELICS[id].set===hero&&(hero==='pirate'||RELICS[id].tier==='normal')))
+    run37.relics.push(...ids.filter(id=>RELICS[id].set===hero))
     go(run37)
     const b=run37.battle
     Object.assign(b.enemies[0],{hp:3000,maxHp:3000,id:'rat',status:{},step:0,scale:1})
@@ -172,6 +176,19 @@ test('Срабатывают все реликвии, включая магаз�
     }
     check(run37,{type:'end'})
   }
+  const duel=battle('keeper',{relics:['trailRibbon','laurel','pageTab']})
+  const round=duel.battle
+  round.type='elite'
+  round.enemies.push(structuredClone(round.enemies[0]))
+  for(const target of [0,1]){
+    round.hand.unshift(card('strike',false,round.nextUid++))
+    check(duel,{type:'play',index:0,target})
+  }
+  round.energy=0
+  check(duel,{type:'end'})
+  round.enemies.forEach(e=>e.hp=1)
+  duel.potions=['thunder']
+  check(duel,{type:'potion',index:0})
   const s=run()
   s.relics=ids.filter(id=>RELICS[id].set!=='pack')
   s.hp=10

@@ -26,11 +26,11 @@ function aggregate(data){
    for(const k of Object.keys(row))row[k]+=value[k]??0
   }
  }
- return {starts,get:key=>rows.get(key)??empty}
+ return {starts,get:key=>rows.get(key)}
 }
 const percent=new Intl.NumberFormat('ru-RU',{style:'percent',minimumFractionDigits:1,maximumFractionDigits:1})
-const rate=({runs,wins})=>runs?percent.format(wins/runs)+(runs<low?' †':''):'—'
-const pick=t=>t.offers?t.picks+' / '+t.offers:'—'
+const rate=t=>t?.runs?percent.format(t.wins/t.runs)+(t.runs<low?' †':''):'—'
+const pick=t=>t?.offers?t.picks+' / '+t.offers:'—'
 const named=(type,hero)=>classes[hero]?type+' · '+classes[hero]:type
 const line=cells=>'| '+cells.join(' | ')+' |'
 const table=(header,rows)=>[line(header),line(header.map((_,i)=>i<2?'---':'---:')),...rows.map(line)].join('\n')
@@ -46,7 +46,7 @@ export function itemReport(before,after){
   for(const r of Object.values(RELICS)){
    if(r.tier!==tier)continue
    const label=named(title,r.set||starters[r.id])
-   const counts=compare('relic/'+r.id).flatMap(t=>[t.runs,rate(t)])
+   const counts=compare('relic/'+r.id).flatMap(t=>[t?.runs??'—',rate(t)])
    if(tier==='small'||tier==='large'){
     // Для аксессуара в той же строке показываем и выбор, и число походов с ним.
     const options=compare('accessory/'+r.id)
@@ -58,7 +58,7 @@ export function itemReport(before,after){
   for(const p of Object.values(POTIONS)){
    if(p.rarity!==tier)continue
    const label=named(title,p.hero)+(startingBrew.has(p.id)?' · старт':'')
-   potions.push([p.name,label,...compare('potion/'+p.id).flatMap(t=>[t.uses,t.runs,rate(t)])])
+   potions.push([p.name,label,...compare('potion/'+p.id).flatMap(t=>[t?.uses??'—',t?.runs??'—',rate(t)])])
   }
  }
  for(const [id,title] of Object.entries(gifts)){
@@ -72,8 +72,8 @@ export function itemReport(before,after){
   for(const [i,opt] of event.options.entries()){
    const key='event/'+event.id+'/'+i
    const [old,now]=compare(key)
-   if(!old.offers&&!now.offers)continue
-   if(now.offers){
+   if(!old?.offers&&!now?.offers)continue
+   if(now?.offers){
     seen++
     if(!now.runs)untried++
     else if(now.runs<low)rare++
@@ -84,11 +84,11 @@ export function itemReport(before,after){
   }
  }
  const swaps=Object.values(RELICS).filter(r=>r.tier==='boss')
- const unused=swaps.filter(r=>!b.get('relic/'+r.id).runs).length
+ const unused=swaps.filter(r=>!b.get('relic/'+r.id)?.runs).length
  const section=[
   '## Предметы и развилки в обычных походах',
   'Возвышение 0, все семь героев. До правок — '+a.starts+' стартов, после — '+b.starts+'. «Победы» — доля выигранных походов среди тех, где бот получил предмет, выпил зелье или выбрал ответ. Один поход попадает в каждую подходящую строку по одному разу. До поздних наград чаще доходят сильные колоды, поэтому высокая доля побед сама по себе не доказывает пользу предмета.',
-  '† — меньше '+low+' походов с выбором. Прочерк в доле побед означает отсутствие наблюдений. Если решение было доступно, но бот не выбрал его, в колонке выбора стоит 0 перед дробной чертой.',
+  '† — меньше '+low+' походов с выбором. Прочерк означает отсутствие наблюдений в этой серии. Если решение было доступно, но бот не выбрал его, в колонке выбора стоит 0 перед дробной чертой.',
   fold('Гостинцы на дорожку · '+parcels.length,table(['Гостинец','Место',...choiceColumns],parcels)),
   fold('Реликвии без аксессуаров · '+relics.length,
    'Считаются все когда-либо полученные в походе реликвии, включая потраченные и отданные при обмене. Из '+swaps.length+' реликвий обмена в новой серии не получено '+unused+'. Для них отдельно проведена парная проверка в бою.\n\n'+

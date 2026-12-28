@@ -5,9 +5,32 @@ import {scoreFor,arrangeBar,createMusic} from '../docs/js/music.mjs'
 
 const encounter=({id:enemy,act,type},phase=1,seed='spire-a1f1x2')=>({place:'battle',act,type,enemy,phase,seed})
 const encounters=Object.values(ENEMIES).flatMap(e=>e.second?[encounter(e),encounter(e,2)]:[encounter(e)])
-const maps=[1,2,3,4].map(act=>({place:'map',act}))
+const maps=[1,2,3,4].map(act=>({place:'map',act})).concat(
+  ['harbor','greenhouse','hearth','library'].map(biome=>({place:'map',act:2,biome})))
 const scenes=[{place:'home'},{place:'shop'},...maps,...encounters]
-const song=score=>Array.from({length:8},(_,bar)=>arrangeBar(score,bar))
+const song=(score,start=0)=>Array.from({length:8},(_,bar)=>arrangeBar(score,start+bar))
+const drums=['drum','wood','brush','timpani','snare','anvil']
+const voicesOf=score=>new Set(song(score).flat().map(n=>n.voice))
+function checkVoices(score,required,absent=[]){
+  const voices=voicesOf(score)
+  for(const name of required)assert(voices.has(name),score.key+' · нет '+name)
+  for(const name of absent)assert(!voices.has(name),score.key+' · лишний '+name)
+}
+function checkBar(score,bar){
+  const notes=arrangeBar(score,bar)
+  const label=score.key+' · такт '+bar
+  assert(notes.length>0,label)
+  let last=0
+  for(const {step,note,length,level,pan} of notes){
+    assert(last<=step&&step<score.beats,label)
+    assert(Number.isInteger(note)&&note>=31&&note<=93,label)
+    assert(length>0&&length<18,label)
+    assert(level>0&&level<.17,label)
+    assert(Math.abs(pan)<1,label)
+    last=step
+  }
+  return notes
+}
 
 test('Стая · два свистка, рог и струнные слышны в каждом акте, бои сохраняют свои темы',()=>{
   const keys=new Set()
@@ -33,11 +56,7 @@ test('Стая · два свистка, рог и струнные слышны
     assert.equal(whistles.length,2)
     assert.equal(whistles[0].note,whistles[1].note)
     assert.equal(whistles[1].step-whistles[0].step,2)
-    for(let i=0;i<32;i++)for(const n of arrangeBar(pack,i)){
-      assert(Number.isInteger(n.note)&&n.note>=31&&n.note<=93,pack.key)
-      assert(n.step>=0&&n.step<pack.beats&&n.length>0&&n.length<18)
-      assert(n.level>0&&n.level<.17)
-    }
+    for(let i=0;i<32;i++)checkBar(pack,i)
   }
 })
 
@@ -84,32 +103,96 @@ test('Секвенсор воспроизводимо аранжирует ка�
     assert(score.bpm>=64&&score.bpm<=158)
     assert.deepEqual(scoreFor(scene),score)
     for(let i=0;i<32;i++){
-      const notes=arrangeBar(score,i)
-      assert(notes.length>=10)
-      assert(notes.some(n=>n.voice==='bass'))
-      assert(notes.some(n=>n.voice==='choir'||n.voice==='pad'))
-      let last=0
-      for(const {step,note,length,level,voice,pan} of notes){
-        assert(last<=step&&step<score.beats)
-        assert(Number.isInteger(note)&&note>=31&&note<=93)
-        assert(length>0&&length<18)
-        assert(level>0&&level<.17)
-        assert(Math.abs(pan)<1)
-        last=step
-        voices.add(voice)
-      }
+      const notes=checkBar(score,i)
+      assert(notes.length>=10,score.key)
+      assert(notes.some(n=>n.voice==='bass'),score.key)
+      assert(notes.some(n=>n.voice==='choir'||n.voice==='pad'||n.voice==='organ'),score.key)
+      for(const {voice} of notes)voices.add(voice)
     }
   }
-  assert.deepEqual([...voices].sort(),['bass','bell','brush','choir','drum','flute','harp','keys','lute','pad','wood'])
-  const home=scoreFor({place:'home'})
-  const shop=scoreFor({place:'shop',act:4})
-  assert.equal(home.theme,shop.theme)
-  assert.notDeepEqual(song(home),song(shop))
-  const worlds=maps.map(scene=>scoreFor(scene))
-  assert.equal(new Set(worlds.map(s=>s.theme)).size,4)
+  for(const voice of ['bass','bell','brush','choir','drum','flute','harp','keys','lute','pad','wood',
+    'timpani','brass','staccato','organ','pizz','anvil','snare'])assert(voices.has(voice),voice)
   for(const scene of maps){
     assert.equal(scoreFor(scene).key,scoreFor({...scene,seed:'other floor'}).key)
   }
+})
+
+test('У каждого этапа похода своя партитура. На Привале и после поражения нет ударных',()=>{
+  const boss=encounter(ENEMIES.archon)
+  const fight=encounter(ENEMIES.rat)
+  const stages=[{place:'home'},{place:'shop'},{place:'rest'},{place:'event'},
+    {place:'result',won:true},{place:'result',won:false},...maps,fight,{...fight,type:'elite'},
+    {...boss,place:'bossIntro'},boss,{...boss,phase:2}]
+  const scores=stages.map(scene=>scoreFor(scene))
+  const [home,shop,rest,event,win,loss]=scores
+  assert.equal(new Set(scores.map(s=>s.key)).size,scores.length)
+  assert.equal(new Set(scores.map(s=>JSON.stringify(song(s)))).size,scores.length)
+  assert.notEqual(home.theme,shop.theme)
+  assert.equal(scoreFor({place:'home',hero:'mech'}).theme,'workshop')
+  checkVoices(home,[],['timpani','snare','anvil'])
+  checkVoices(shop,['pizz','keys','lute','brush','bass'])
+  assert(rest.bpm>=66&&rest.bpm<=70)
+  checkVoices(rest,['cello','harp','lute'],drums)
+  checkVoices(event,['pizz','bell'])
+  assert.notDeepEqual(song(scoreFor({place:'event',biome:'forge'})),song(scoreFor({place:'event',biome:'citadel'})))
+  assert.equal(win.theme,'resultWin')
+  assert.equal(loss.theme,'resultLoss')
+  assert.equal(win.mode,'major')
+  assert.equal(loss.mode,'minor')
+  assert(win.bpm>loss.bpm)
+  checkVoices(win,['harp','bell','choir'])
+  assert(voicesOf(win).has('brass')||voicesOf(win).has('horn'))
+  checkVoices(loss,['cello'],drums)
+  assert(voicesOf(loss).has('harp')||voicesOf(loss).has('keys'))
+  for(const score of [rest,event,win,loss])for(let i=0;i<32;i++)checkBar(score,i)
+})
+
+test('Ансамбли восьми карт различаются ритмом и тембрами',()=>{
+  const parts={
+    cellar:['lute','bass','wood'],forge:['keys','wood','anvil'],snow:['organ','bell','harp'],
+    harbor:['flute','lute','horn'],greenhouse:['harp','pizz','flute','bell'],
+    hearth:['anvil','horn'],library:['keys','pizz','flute','harp'],vault:['choir','organ','bell']
+  }
+  const rhythms=new Set()
+  for(const scene of maps){
+    const score=scoreFor(scene)
+    checkVoices(score,parts[score.theme])
+    const beats={cellar:12,forge:16,harbor:12,hearth:14}[score.theme]
+    if(beats)assert.equal(score.beats,beats)
+    if(score.theme==='greenhouse')assert.equal(score.mode,'lydian')
+    if(score.theme==='hearth')assert.equal(score.mode,'phrygian')
+    const attacks=song(score).map(bar=>bar.filter(n=>n.voice==='bass'||drums.includes(n.voice)).map(n=>n.step))
+    rhythms.add(JSON.stringify(attacks))
+  }
+  assert(rhythms.size>=5)
+})
+
+test('32 такта · гармония и фактура меняются в бридже. После репризы возвращается исходная тема',()=>{
+  for(const scene of [...maps,encounter(ENEMIES.rat),encounter(ENEMIES.archon,2)]){
+    const score=scoreFor(scene)
+    const sections=[0,8,16,24].map(offset=>song(score,offset))
+    assert.equal(new Set(sections.map(s=>JSON.stringify(s))).size,4,score.key)
+    const roots=section=>section.map(bar=>bar.find(n=>n.voice==='bass').note%12)
+    const texture=section=>section.map(bar=>bar.map(n=>[n.voice,n.step]))
+    assert.notDeepEqual(roots(sections[0]),roots(sections[2]),score.key)
+    assert.notDeepEqual(texture(sections[0]),texture(sections[2]),score.key)
+    assert.deepEqual(sections[0],song(score,32),score.key)
+  }
+  const archon=scoreFor(encounter(ENEMIES.archon,2))
+  const beat=i=>arrangeBar(archon,i).filter(n=>drums.includes(n.voice)).map(n=>[n.voice,n.step])
+  for(const end of [7,15,31])assert.notDeepEqual(beat(end),beat(end-2))
+  const levels=song(archon).flat().filter(n=>n.voice==='bass').map(n=>n.level)
+  assert(new Set(levels).size>1)
+})
+
+test('В бою слышен биом. Элитная встреча добавляет вступление, стаккато и литавры',()=>{
+  const fight=encounter(ENEMIES.rat)
+  const elite=scoreFor({...fight,type:'elite'})
+  assert.notDeepEqual(song(scoreFor({...fight,biome:'forge'})),song(scoreFor({...fight,biome:'harbor'})))
+  checkVoices(elite,['staccato','timpani'])
+  assert.notDeepEqual(checkBar(elite,-1),arrangeBar(elite,0))
+  const rhythm=score=>song(score).map(bar=>bar.filter(n=>drums.includes(n.voice)).map(n=>n.step))
+  assert.notDeepEqual(rhythm(elite),rhythm(scoreFor(fight)))
 })
 
 test('У каждого врага своя партия. В новом столкновении меняются фактура и ритм',()=>{
@@ -127,16 +210,65 @@ test('У каждого врага своя партия. В новом стол
       if(score.elite)assert.equal(score.bpm,scoreFor({...scene,type:'fight'}).bpm+15)
     }
   }
+})
+
+test('У всех 27 боссов прелюдия подводит к собственной теме, а вторая фаза усиливает оркестр',()=>{
   const bosses=Object.values(ENEMIES).filter(e=>e.second)
   assert.equal(bosses.length,27)
+  const preludes=new Set()
   for(const e of bosses){
+    const intro=scoreFor({...encounter(e),place:'bossIntro'})
     const a=scoreFor(encounter(e)),b=scoreFor(encounter(e,2))
     assert.equal(a.theme,e.id)
+    assert.equal(intro.theme,a.theme)
+    assert.equal(intro.beats,a.beats)
+    assert.equal(intro.bpm,a.bpm)
+    assert.deepEqual(intro.chords,a.chords)
+    checkVoices(intro,['organ','bass','choir'],[...drums,'brass'])
+    preludes.add(JSON.stringify(song(intro)))
+    for(let bar=0;bar<32;bar++)checkBar(intro,bar)
+    const fanfare=[checkBar(a,-2),checkBar(a,-1)]
+    assert(fanfare.flat().some(n=>n.voice==='timpani'),e.id)
+    assert.notDeepEqual(fanfare,song(a).slice(0,2),e.id)
     assert.equal(b.theme,a.theme)
-    assert(b.bpm>a.bpm)
+    assert(b.bpm-a.bpm>=14&&b.bpm-a.bpm<=18,e.id)
+    checkVoices(b,['timpani','staccato','brass','choir'])
+    assert([...voicesOf(b)].some(v=>drums.includes(v)&&v!=='timpani'),e.id)
     assert(song(b).flat().length>song(a).flat().length)
     assert.deepEqual(a.chords,b.chords)
   }
+  assert.equal(preludes.size,bosses.length)
+})
+
+test('Грани Архонта меняют сопровождение, сохраняя тему, темп и число нот',()=>{
+  const archon=encounter(ENEMIES.archon)
+  for(const scene of [{...archon,place:'bossIntro'},archon,{...archon,phase:2}]){
+    const base=scoreFor(scene),variations=new Set()
+    assert.deepEqual(scoreFor({...scene,facet:'chaos'}),base)
+    for(const facet of ['chaos','mirror','clock','prisms']){
+      const score=scoreFor({...scene,facet})
+      assert.equal(score.theme,'archon')
+      for(const field of ['bpm','beats','root','mode','chords','bridgeChords','call','answer','motif'])
+        assert.deepEqual(score[field],base[field],field)
+      for(let bar=0;bar<32;bar++){
+        const notes=checkBar(score,bar)
+        assert.equal(notes.length,arrangeBar(base,bar).length)
+      }
+      variations.add(JSON.stringify(song(score)))
+    }
+    assert.equal(variations.size,4)
+  }
+  const lich=encounter(ENEMIES.lich)
+  assert.deepEqual(scoreFor({...lich,facet:'mirror'}),scoreFor(lich))
+})
+
+test('Оркестровые профили отличают боссов уже в первой фазе',()=>{
+  const parts={
+    archon:['organ','choir','timpani','brass'],lich:['organ','bell','choir'],bellringer:['organ','bell'],
+    baron:['anvil','bass'],tideQueen:['lute','timpani'],dealer:['drum','bass'],
+    orchidHunter:['staccato','flute'],inkJudge:['keys','organ']
+  }
+  for(const [id,voices] of Object.entries(parts))checkVoices(scoreFor(encounter(ENEMIES[id])),voices)
 })
 
 // Часы управляются тестом. Проверяем реальные команды планировщика к Web Audio.
@@ -144,16 +276,16 @@ function audioGraph(){
   const nodes=[],starts=[],stops=[],targets=[]
   const ctx=new EventTarget()
   const param=()=>({
-    setValueAtTime(value,t){assert(Number.isFinite(value)&&t>=0)},
+    setValueAtTime(value,t){assert(Number.isFinite(value)&&t>=0);this.value=value;this.when=t},
     linearRampToValueAtTime(value,t){assert(Number.isFinite(value)&&t>=0)},
     exponentialRampToValueAtTime(value,t){assert(value>0&&t>=0)},
-    setTargetAtTime(value,t,delay){targets.push({value,t,delay})},
+    setTargetAtTime(value,t,delay){this.target=value;targets.push({value,t,delay})},
     cancelScheduledValues(t){assert(t>=0)}
   })
   const node=()=>{
     const audio={
       gain:param(),pan:param(),frequency:param(),detune:param(),Q:param(),
-      connect(to){assert(to);return to},disconnect(){audio.detached=true},setPeriodicWave(){},
+      connect(to){assert(to);audio.to=to;return to},disconnect(){audio.detached=true},setPeriodicWave(){},
       start(t){starts.push(t)},stop(t){stops.push(t)}
     }
     nodes.push(audio)
@@ -170,16 +302,17 @@ function audioGraph(){
 
 test('Музыка плавно приглушается на 5–6 дБ и возвращается после последнего акцента',t=>{
   t.mock.timers.enable({apis:['setTimeout']})
-  const {ctx,out,targets}=audioGraph()
+  const {ctx,out,targets,nodes}=audioGraph()
   const music=createMusic(ctx,out)
   music.duck(550)
   assert.deepEqual(targets,[])
   music.set({place:'home'})
   ctx.currentTime=1
   music.duck(550,110)
-  const [silence,soft,back]=targets.slice(-3)
+  const [soft,back]=targets.slice(-2)
+  const silence=nodes.find(n=>n.to===out).gain
   assert.equal(silence.value,0)
-  assert.equal(silence.t,1)
+  assert.equal(silence.when,1)
   assert.equal(soft.t,1.11)
   const db=20*Math.log10(soft.value)
   assert(db>=-6&&db<=-5)
@@ -208,8 +341,9 @@ test('Перерисовка не обрывает мелодию, соседн�
     assert.equal(starts.length,initial)
     ctx.currentTime=.5
     music.set({place:'map',act:3})
-    assert.deepEqual(targets.map(e=>e.value),[1,1,0,0,1,1])
-    assert(targets[2].delay>.2&&targets[4].delay>.1)
+    const fades=targets.filter(t=>t.value===0||t.value===1)
+    assert.deepEqual(fades.map(e=>e.value),[1,0,1].flatMap(v=>Array(6).fill(v)))
+    assert(fades[6].delay>.2&&fades[12].delay>.1)
     ctx.state='suspended'
     ctx.dispatchEvent(new Event('statechange'))
     const before=starts.length
@@ -245,7 +379,7 @@ test('Палубная тема, четыре карты без низких д�
  try{
   music.set({place:'map',hero:'pack'})
   assert(nodes.some(n=>n.type==='highpass'&&n.frequency.value===130))
-  assert(nodes.some(n=>n.delayTime?.value===.163))
+  assert(nodes.some(n=>n.delayTime?.target===scoreFor({place:'map',hero:'pack'}).space[0]))
   const sources=nodes.filter(n=>n.onended)
   assert.equal(starts.length,sources.length)
   for(const n of sources)n.onended()
@@ -283,4 +417,88 @@ test('Облегчённый синтез играет без панорамир
   music.set({place:'map',biome:'library'})
   assert.equal(panners,before)
  }finally{music.stop()}
+})
+
+test('Комикс, разгон и вторая фаза Архонта идут на одной сетке без затухания',t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const {ctx,out,starts,targets}=audioGraph()
+  const music=createMusic(ctx,out)
+  const scene={place:'battle',type:'boss',act:4,enemy:'archon',seed:'tower'}
+  const before=scoreFor({...scene,place:'bossIntro'}),first=scoreFor(scene),second=scoreFor({...scene,phase:2})
+  const advance=()=>{
+    ctx.currentTime+=.18
+    t.mock.timers.tick(180)
+  }
+  music.set({...scene,place:'bossIntro'})
+  advance()
+  music.set(scene)
+  const attack=.018+before.beats/2*15/before.bpm
+  while(ctx.currentTime<attack+.05)advance()
+  const at=time=>starts.filter(n=>Math.abs(time-n)<1e-6).length
+  assert(at(attack)>=4,'Литавры, медь и бас вступают на границе полутакта')
+  const tick=15/first.bpm
+  const next=attack+6*tick // Первая группа размера 7/8 занимает шесть шестнадцатых.
+  music.set({...scene,phase:2})
+  music.set({...scene,phase:2})
+  while(ctx.currentTime<next+.5)advance()
+  assert(at(next)>=5)
+  assert(at(next+.5*15/second.bpm)>0,'Дробь уже в новом темпе')
+  assert(!targets.some(t=>t.value===0))
+  assert.equal(targets.filter(t=>t.value===1).length,6)
+  music.stop()
+})
+
+test('За полный цикл Архонта число шин постоянно, лимит учитывает хвосты каждой ноты',()=>{
+  for(const light of [false,true]){
+    const {ctx,out,starts,stops,nodes}=audioGraph()
+    const pans=[]
+    ctx.createStereoPanner=()=>{const p=ctx.createGain();pans.push(p);return p}
+    Object.assign(ctx,{startRendering(){},length:ctx.sampleRate*60,state:'suspended'})
+    const music=createMusic(ctx,out,light)
+    music.set({place:'battle',act:4,enemy:'archon',phase:2})
+    assert(starts.length>500)
+    assert.equal(starts.length,stops.length)
+    assert.deepEqual(pans.map(p=>p.pan.value),light?[]:[-.45,-.22,0,.22,.45])
+    assert.equal(nodes.filter(n=>n.delayTime).length,light?0:1)
+    let count=0
+    const points=[...starts.map(t=>[t,1]),...stops.map(t=>[t,-1])].sort((a,b)=>a[0]-b[0]||a[1]-b[1])
+    for(const [,d] of points){
+      count+=d
+      assert(count>=0&&count<=(light?12:20))
+    }
+    const sources=nodes.filter(n=>n.onended)
+    assert.equal(sources.length,starts.length)
+    for(const src of sources){
+      const last=src.to.type?src.to:src,env=last.to
+      src.onended()
+      assert(src.detached&&last.detached&&env.detached&&!src.onended)
+    }
+    music.stop()
+  }
+})
+
+test('Скрытая вкладка не назначает ноты, при возврате используются прежние каналы',t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const page=new EventTarget()
+  const saved=Object.getOwnPropertyDescriptor(globalThis,'document')
+  Object.defineProperty(globalThis,'document',{value:page,configurable:true})
+  t.after(()=>saved?Object.defineProperty(globalThis,'document',saved):delete globalThis.document)
+  const {ctx,out,nodes,starts}=audioGraph()
+  let pans=0
+  ctx.createStereoPanner=()=>{pans++;return ctx.createGain()}
+  const music=createMusic(ctx,out)
+  music.set({place:'shop'})
+  const size=starts.length
+  page.hidden=true
+  page.dispatchEvent(new Event('visibilitychange'))
+  ctx.currentTime=85
+  t.mock.timers.tick(85000)
+  assert.equal(starts.length,size)
+  page.hidden=false
+  page.dispatchEvent(new Event('visibilitychange'))
+  assert(starts.length>size&&starts.slice(size).every(t=>t>=85))
+  for(let i=0;i<5;i++){music.setLight(true);music.setLight(false)}
+  assert.equal(pans,5)
+  assert.equal(nodes.filter(n=>n.delayTime).length,1)
+  music.stop()
 })

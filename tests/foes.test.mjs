@@ -319,7 +319,8 @@ const districts=[
  ['iceHerald','frostMage','bellBat','sleetCat','winterDame','avalanche','bellringer']
 ]
 test('В каждом классическом биоме шесть боссов и новые тактические пары. Старая вершина остаётся на карте',()=>{
- assert.equal(Object.keys(ENEMIES).length,163)
+ assert.equal(Object.keys(ENEMIES).length,164)
+ assert.equal(ENEMIES.prism.type,'companion')
  assert.equal(Object.values(ENEMIES).filter(e=>e.type==='boss').length,27)
  for(const [actIx,row] of districts.entries()){
   const chapter=actIx+1

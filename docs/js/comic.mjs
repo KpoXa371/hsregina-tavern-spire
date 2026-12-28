@@ -47,7 +47,7 @@ function linePanel(line,i,props){
  const lead=line.who
  const rival=lead==='boss',mine=lead==='hero'
  const name=mine?HEROES[who].name:rival?ENEMIES[boss].name:'Леди HSRegina'
- const picture=mine?heroArt(who):rival?enemyArt(boss):''
+ const picture=mine?heroArt(who):rival?enemyArt(boss,v.facet):''
  const marker=mine?speakerCaption[who]:key.startsWith('after')?'💧':'💢'
  const school=mine&&['pack','pirate','dragon'].includes(who)?' comic-'+who:''
  const portrait=picture?`<span class="comic-portrait portrait-${lead}">${picture}${emote(marker)}</span>`:mangaPortrait(line.pose)

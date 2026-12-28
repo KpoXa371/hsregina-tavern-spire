@@ -47,7 +47,7 @@ const account={
  }
 }
 export const buzz=createHaptics({enabled:()=>account.profile.haptics!==false,app:()=>tg})
-let message=()=>{},refresh=()=>{},cloudTimer,retryTimer,writing=false,sending=false,readyForCloud=false,blocked=false,localOK=true,synced=-1
+let message=()=>{},refresh=()=>{},cloudTimer,retryTimer,writing=null,sending=false,readyForCloud=false,blocked=false,localOK=true,synced=-1
 function valid(v){
  return v?.version===2&&Number.isSafeInteger(v.revision)&&Number.isSafeInteger(v.updatedAt)&&/^[a-f0-9]{64}$/.test(v.playerKey)&&
   v.profile&&Array.isArray(v.history)&&Array.isArray(v.queue)&&(!v.run||Array.isArray(v.run.deck))
@@ -107,10 +107,13 @@ async function recoverCloud(){
  if(state&&state.revision===account.revision&&state.updatedAt===account.updatedAt)synced=account.revision
  readyForCloud=true
 }
-async function sendCloud(){
+function sendCloud(){
  clearTimeout(cloudTimer)
  if(!hasCloud()||writing||blocked||synced===account.revision)return
- writing=true
+ writing=publishCloud()
+ return writing
+}
+async function publishCloud(){
  let rev=account.revision
  let delay=850
  try{
@@ -131,7 +134,7 @@ async function sendCloud(){
    message('В Telegram более новое сохранение. Перезагрузите игру.')
   }else delay=15000
  }finally{
-  writing=false;refresh()
+  writing=null;refresh()
   if(!blocked&&synced!==account.revision)cloudTimer=setTimeout(sendCloud,delay)
  }
 }
@@ -144,6 +147,18 @@ function persist(immediate=false){
   else cloudTimer=setTimeout(sendCloud,850)
  }
  refresh()
+}
+export async function saveBeforeUpdate(){
+ if(blocked)return
+ // Если Telegram ещё пишет предыдущий снимок, отправим новый сразу после него.
+ const previous=writing
+ persist(true)
+ if(!writing)return
+ const pending=previous?previous.then(sendCloud):writing
+ let timer
+ try{
+  await Promise.race([pending,new Promise(resolve=>{timer=setTimeout(resolve,700)})])
+ }finally{clearTimeout(timer)}
 }
 async function sendScores(){
  clearTimeout(retryTimer)

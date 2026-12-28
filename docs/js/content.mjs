@@ -1,4 +1,7 @@
 import {CLASSIC} from './biomes.mjs'
+import {prismEnemy} from './archon.mjs'
+import {expansionCommons} from './expansion.mjs'
+import {commons59} from './cards-v59.mjs'
 import {biomeFoes} from './biome-foes.mjs'
 import {enemyStatuses,newcomers} from './foes.mjs'
 import {drake,captain,ranger,engineer,basics,startingDeck,arsenal,equipment,newEffects,brews} from './arsenal.mjs'
@@ -58,6 +61,10 @@ for(const [hero,{attack,defense,weapon,armor}] of Object.entries(basics)){
   card(defense,armor,S,C,1,'block:5:9','tb')
 }
 owner='all'
+for(const [id,name,type,rarity,cost,effects,lore,flags] of [...expansionCommons,...commons59]){
+  card(id,name,type,rarity,cost,effects,flags)
+  CARDS[id].lore=lore
+}
 card('starMap','Атлас созвездий',S,L,2,'block:11:16 salvage:1:2','x')
 card('lunge','Шаг вперёд',A,C,1,'hit:5:8 block:4:6')
 card('slice','Полукруг',A,C,1,'all:7:10')
@@ -242,6 +249,7 @@ export const ENEMIES=index([
 ].map(([id,name,hp,seq,second,desc],i)=>({id,name,hp,seq:seq.split(' '),second:second?.split(' '),desc,act:1+Math.floor(i/9),type:second?'boss':i%9>=6?'elite':'fight'})))
 
 Object.assign(ENEMIES,index(newcomers),index(biomeFoes))
+ENEMIES.prism=prismEnemy
 for(const enemy of Object.values(ENEMIES)){
   enemy.homeAct=enemy.act
   enemy.biome??=CLASSIC[enemy.act-1]||'vault'

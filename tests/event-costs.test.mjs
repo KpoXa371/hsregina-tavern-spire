@@ -67,7 +67,7 @@ test('Очищающий горн обжигает на 6 ХП за выбран
 })
 
 test('За классовую реликвию доплата 12 монет только при обмене обычного зелья',()=>{
- for(const id of ['cellarBells','thaw']){
+ for(const id of ['cellarBells','thaw','waxPact','skyRoot']){
   const index=EVENTS[id].options.findIndex(o=>o.effect==='drink classloot')
   assert.match(EVENTS[id].options[index].desc,/обычное зелье доплатить 12 монет/)
   for(const [potion,fee] of [['fire',12],['discover',0],['double',0]]){

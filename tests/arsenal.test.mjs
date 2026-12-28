@@ -216,7 +216,7 @@ test('Все типы дронов усиливаются Магнетизмом
 })
 
 test('Все новые пассивные предметы действительно срабатывают, отражаются в ленте боя и доступны подходящим героям',()=>{
-  assert(Object.keys(RELICS).length>=119)
+  assert(Object.keys(RELICS).length>=147)
   const ids=Object.keys(equipment),seen=new Set()
   for(const id of ids){
     const relic=RELICS[id]
@@ -228,18 +228,34 @@ test('Все новые пассивные предметы действител
     b.energy=20
     if(s.hero==='pack')observe(cast(s,'ghostWolf'))
     if(id==='boneChime')observe(cast(s,'feastSpirit'))
+    if(id==='graveLantern'){b.status.barrow=2;observe(cast(s,'ghostWolf'))}
+    if(id==='skyPrism')b.status.echo=1
+    if(id==='acidSpur')foe(s).status.corrosion=2
+    if(id==='signalRocket')observe(cast(s,'inkBolt'))
+    if(id==='houseTray')observe(cast(s,'singAlong'))
+    if(id==='trailRibbon'){
+      b.enemies.push(structuredClone(foe(s)))
+      b.hand.unshift({...drawCard('strike'),uid:b.nextUid++})
+      observe(act(s,{type:'play',index:0,target:1}))
+    }
+    if(id==='cashTag'){
+      s.phase='shop';s.shop={items:[{type:'card',id:'strike',price:1}]}
+      observe(act(s,{type:'buy',index:0}));continue
+    }
+    if(id==='trailTent'){s.phase='rest';observe(act(s,{type:'rest'}));continue}
+    if(id==='laurel'){b.type='elite';foe(s).hp=1;observe(drink(s,'fire'));continue}
     if(s.hero==='dragon'){
       observe(cast(s,'drakeCall'))
       observe(cast(s,'auroraWing'))
       b.hand.push({...drawCard('nestEgg'),uid:b.nextUid++})
     }
     if(s.hero==='pirate')for(const card of ['prizeRaid','pocketMarket','roundShot','powderKeg'])observe(cast(s,card))
-    if(id==='sunFur'){observe(cast(s,'rebirth'));observe(cast(s,'feastSpirit'))}
+    if(id==='sunFur'||id==='memoryKnot'){observe(cast(s,'rebirth'));observe(cast(s,'feastSpirit'))}
     if(id==='thornHeart')s.hp=Math.floor(s.maxHp/2)
     if(id==='viperFang')foe(s).status.poison=3
-    if(id==='towerKey'||id==='tripleStamp')b.triplets.strike=1
-    if(id==='copperStill')observe(cast(s,'retort'))
-    if(id==='slagTongs')observe(cast(s,'scrapJet'))
+    if(id==='towerKey'||id==='tripleStamp'||id==='brassLadle')b.triplets.strike=1
+    if(id==='copperStill'||id==='etchedSpoon')observe(cast(s,'retort'))
+    if(id==='slagTongs'||id==='ingotMould')observe(cast(s,'scrapJet'))
     if(id==='weldMask')observe(cast(s,'moduleFusion'))
     if(id==='flywheel')observe(cast(s,'powerbank'))
     observe(cast(s,'strike',true))
@@ -248,6 +264,7 @@ test('Все новые пассивные предметы действител
     observe(cast(s,'lodestone'))
     observe(cast(s,'redline'))
     observe(drink(s,'mana'))
+    if(id==='pageTab')b.energy=0
     observe(end(s))
     observe(end(s))
   }
@@ -304,6 +321,8 @@ test('Зелья усиливают руку до конца боя, умнож�
 })
 
 import {buildEffects} from '../docs/js/builds.mjs'
+import {expansionCards} from '../docs/js/expansion.mjs'
+import {cards59} from '../docs/js/cards-v59.mjs'
 import {fifthBuilds} from '../docs/js/fifth.mjs'
 import {cardOptions} from '../docs/js/engine.mjs'
 import {forecast} from '../docs/js/forecast.mjs'
@@ -317,9 +336,10 @@ const deal=(s,...ids)=>{
  return b
 }
 const use=(s,index=0,choice)=>act(s,{type:'play',index,target:0,choice})
-test('Все 35 веток · 158 карт с артом, словарём и прогнозом обеих версий',()=>{
+test('Все 35 веток · 371 карта с артом, словарём и прогнозом обеих версий',()=>{
  const original=Object.keys(buildEffects).filter(id=>CARDS[id])
- const cards=Object.values(arsenal)
+ const added=new Set([...expansionCards,...cards59].flatMap(([,,rows])=>rows.map(([id])=>id)))
+ const cards=Object.values(arsenal).filter(c=>!added.has(c.id))
  const fleet=cards.filter(c=>c.hero==='pirate'&&!fifthBuilds[c.build]).map(c=>c.id)
  const extra=cards.filter(c=>fifthBuilds[c.build]).map(c=>c.id)
  const dragon=cards.filter(c=>c.hero==='dragon').map(c=>c.id)
@@ -327,8 +347,9 @@ test('Все 35 веток · 158 карт с артом, словарём и п
  assert.equal(fleet.length,37)
  assert.equal(extra.length,36)
  assert.equal(dragon.length,31)
- const ids=[...original,...fleet,...extra,...dragon]
- assert.equal(new Set(ids).size,158)
+ assert.equal(added.size,213)
+ const ids=[...original,...fleet,...extra,...dragon,...added]
+ assert.equal(new Set(ids).size,371)
  assert.deepEqual(new Set(ids.map(id=>CARDS[id].build)),new Set(Object.keys(builds)))
  const art=new Set()
  for(const hero in HEROES){
@@ -493,19 +514,19 @@ test('Инженер · суммарная мощность модуля, ЭМИ
 
 // Общая проверка источников добычи. Старые предметы Стаи проходят через тот же пул.
 const personal={
- keeper:['towerKey','haloChime','tripleStamp'],
- chrono:['stormFork','chainCoil','ashVial'],
- alchemist:['copperStill','viperFang','thornHeart'],
- mech:['slagTongs','weldMask','flywheel'],
- pack:['boneWhistle','greenCollar','sunFur'], pirate:['silverScale','brassFuse','pirateHook'],
- dragon:['roarPipe','coalTong','goldStraw']
+ keeper:['towerKey','haloChime','tripleStamp','brassLadle'],
+ chrono:['stormFork','chainCoil','ashVial','skyPrism'],
+ alchemist:['copperStill','viperFang','thornHeart','etchedSpoon'],
+ mech:['slagTongs','weldMask','flywheel','ingotMould'],
+ pack:['boneWhistle','greenCollar','sunFur','memoryKnot'], pirate:['silverScale','brassFuse','pirateHook','signalRocket'],
+ dragon:['roarPipe','coalTong','goldStraw','eggPouch']
 }
 const flashes=(events,id)=>events.filter(e=>e.type==='relic'&&e.id===id).length
 const flashed=(s,events,id)=>{
  assert.equal(flashes(events,id),1,id)
  assert(s.log.includes('Реликвия · '+RELICS[id].name),id)
 }
-test('У каждого героя ровно три своих обычных реликвии. Чужих предметов, аксессуаров и босс-наград в пуле нет',()=>{
+test('У каждого героя ровно четыре своих обычных реликвии. Чужих предметов, аксессуаров и босс-наград в пуле нет',()=>{
  assert.deepEqual(Object.keys(personal).sort(),Object.keys(HEROES).sort())
  for(const [hero,ids] of Object.entries(personal)){
   const pool=classLoot({hero})

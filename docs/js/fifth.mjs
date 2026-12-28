@@ -92,13 +92,13 @@ export const fifthTerms=[
  'Срабатывает в момент создания копии или после каждого дополнительного розыгрыша. Заряды Парадокса, полученные напрямую, Блока не дают.',
  'Две копии при Кальке 3 дают 6 Блока.','Блок # за копию','paradox block'],
  ['traceCard','Чистовая копия','cards','Даёт копию последней Атаки или Навыка за 0 на этот ход, а без них — ещё одну карту',
- 'Запоминает последнюю сыгранную Атаку или Навык, кроме «Дежавю» и «Чистовой копии». Копия сгорает после розыгрыша.',
+ 'Запоминает последнюю сыгранную Атаку или Навык, кроме «Дежавю», «Чистовой копии» и «Двух теней». Копия сгорает после розыгрыша.',
  'Сыграйте дорогую Атаку. Её копию можно сразу повторить за 0 энергии.','Копия за 0','paradox copy exhaust draw'],
  ['paradoxHit','Разлом времени','sword','# урона и ещё по 3 за каждый заряд Парадокса',
  'Заряды усиливают атаку и сохраняются.',
  'При 3 зарядах удар на 8 наносит 17 урона.','# урона','paradox hit'],
  ['paradoxWave','Каскад времени','lightning','Всем # урона и ещё по 5 за каждый заряд Парадокса',
- 'Сначала наносит урон, затем подготавливает повтор следующей карты. Даже Навык сработает дважды.',
+ 'Каждый заряд Парадокса добавляет 5 урона по каждому врагу.',
  'С 4 зарядами Парадокса волна на 12 бьёт каждого на 32.','Всем #','paradox all duplicate'],
  ['corrosion','Коррозия','poison','Коррозия +#. Снимает один щит и по 4 Блока за каждый новый заряд',
  'При наложении растворяет один Божественный щит и Блок. Каждая единица до конца боя добавляет 1 урон от каждой атаки, Яда и Шипов.',
@@ -159,17 +159,6 @@ export const fifthTerms=[
  'У цели с меткой осталось 35 ХП из 80. Удар на 18 нанесёт 54 урона.','# урона','blackMark hit']
 ]
 
-const prompts=Object.fromEntries(fifthCards.flatMap(([, ,rows])=>rows.map(row=>[row[0],row[8]])))
-export function fifthBrief(id,steps,values){
- // Символ указывает на место эффекта в описании. Например, у Взвеси
- // Яд идёт вторым, а пересчитываемый с Ловкостью Блок — третьим.
- return prompts[id].split(/([#%@])/).filter(Boolean).map(token=>{
-   const index='#%@'.indexOf(token)
-   if(index<0)return {text:token,change:0}
-   const base=steps[index][1],amount=values[index]?.[0]??base
-   return {text:String(amount),change:Math.sign(amount-base)}
- })
-}
 export const fifthArea=['banquet','paradoxWave','microWave','barrowWave']
 export const fifthStrikes=[...fifthArea,'hallHit','paradoxHit','microCut','barrowHit','markedShot']
 export function fifthBonus(p,k,n,e){
@@ -207,12 +196,17 @@ export function fifthRules({add,dec,trigger,draw,block,fx,aoe,give,hit,log,bad,m
    b.orderTurn=b.turn
    add(p,'inspiration',1);cut(b);marks(s)
    if(p.fullOrder){block(s,p.fullOrder);draw(s,1)}
+   if(trigger(s,'houseTray')){add(p,'shield',1);fx('divine','hero',1)}
    log(s,'Полный заказ · Воодушевление +1, скидка и метки Триплета')
  }
  function paradox(s){
    if(s.hero!=='chrono')return
    const p=s.battle.status
    add(p,'paradox',1)
+   if(s.battle.prismTurn!==s.battle.turn&&trigger(s,'skyPrism')){
+     s.battle.prismTurn=s.battle.turn
+     add(p,'storm',1)
+   }
    if(p.paradoxWall)block(s,p.paradoxWall)
  }
  function corrode(s,e,n){
@@ -244,21 +238,26 @@ export function fifthRules({add,dec,trigger,draw,block,fx,aoe,give,hit,log,bad,m
  }
  function init(s,hasOrderCard){
    const b=s.battle,p=b.status
-   if(hasOrderCard)b.orderBook=true
+   if(hasOrderCard||s.relics.includes('houseTray'))b.orderBook=true
    if(trigger(s,'menuBell'))add(p,'inspiration',2)
    if(trigger(s,'echoLens'))add(p,'paradox',3)
    if(trigger(s,'acidStopper'))for(const e of alive(s))corrode(s,e,5)
    if(trigger(s,'hivePin'))add(p,'microbots',3)
    if(trigger(s,'inkMap'))mark(s,alive(s)[0])
  }
- function apply(s,k,n,t){
+ function apply(s,k,n,t,source){
    const b=s.battle,p=b.status
    switch(k){
      case 'handMarks':marks(s);break
      case 'handCut':cut(b);break
      case 'traceCard':
        if(!b.previous)draw(s,1)
-       else {give(s,{...b.previous,temp:true,freeTurn:b.turn});paradox(s)}
+       else {
+         const copy={...b.previous,temp:true,freeTurn:b.turn}
+         if(source?.fromWisp)copy.fromWisp=true
+         give(s,copy)
+         paradox(s)
+       }
        break
      case 'corrosion':corrode(s,t,n);break
      case 'corrodeAll':for(const e of alive(s))corrode(s,e,n);break

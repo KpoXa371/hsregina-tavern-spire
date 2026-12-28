@@ -1,4 +1,5 @@
 import {EVENTS} from './content.mjs'
+import {expansionScenes} from './expansion-event-art.mjs'
 
 // Координаты разворота 360 × 200. Горизонт на y=126, свет падает сверху слева.
 const ink='#201326',night='#100c25',paper='#fff4c9',peach='#ffac67',wine='#e23462',sky='#78e9ff',mint='#78ffcd'
@@ -810,6 +811,12 @@ Object.assign(scenes,{
   g(156,57,-12,.87,r(-39,-28,78,56,parchment,3,3)+g(0,4,0,.72,royal))+
   feather(264,149,44,.68,glass)+glint(111,42,1.2)+glint(204,75)
 })
+
+Object.assign(scenes,expansionScenes({
+ ink,night,paper,peach,wine,sky,mint,gold,steel,wood,red,purple,glass,parchment,
+ p,l,r,o,dot,g,reflect,many,light,glint,shadow,diamond,flame,candle,coin,card,
+ feather,bottle,halo,cogs,note,royal,letter,key,leaf,blossom,openBook,waves,poolEyes,anvil
+}))
 
 let serial=0
 function illustrate(id,compact){

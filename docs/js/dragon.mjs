@@ -83,11 +83,13 @@ export const dragonTerms=[
  ['diveHit','Пикирование','Добавьте половину вашего Блока к удару. Если у врага осталось не больше половины ХП, удвойте сумму перед учётом Силы.','12 урона при 10 Блока превратятся в 34 по раненой цели.','sword']
 ]
 export const dragonRefs={rendWing:['rendWing','block','shield','str'],rallyCall:['battlecry','block'],battlecry:['battlecry','breath'],roarHit:['battlecry'],emberHit:['burn'],incubate:['mature'],scorch:['burn'],kindle:['burn'],shift:['shift','forms','shield'],turnHit:['shift'],diveHit:['diveHit','block']}
-const growth={nestEgg:6,oldCoin:5,agedGold:0,vaultFlight:10}
+const growth={nestEgg:6,oldCoin:5,agedGold:0,vaultFlight:10,copperEgg:4,nestMantle:4,hatchChorus:6,rubyShell:4,goldSpur:5}
 export const retained=id=>Object.hasOwn(growth,id)
 export const ageBonus=c=>c.age?(growth[c.id]||0)*c.age:0
 export const ageDiscount=c=>c.age&&['agedGold','vaultFlight'].includes(c.id)?c.age:0
 export function ageText(id){
+ if(id==='nestMantle'||id==='rubyShell')return 'Выдержка даёт +4 Блока за ход'
+ if(id==='copperEgg'||id==='hatchChorus'||id==='goldSpur')return 'Выдержка даёт +'+growth[id]+' урона за ход'
  return {nestEgg:'Выдержка даёт +6 урона за ход',oldCoin:'Выдержка даёт +5 Блока за ход',agedGold:'С Выдержкой дешевеет на 1 за ход',vaultFlight:'С Выдержкой за ход дешевеет на 1 и наносит на 10 урона больше'}[id]
 }
 const phrases={
@@ -152,6 +154,7 @@ export function dragonRules({block,draw,trigger,add,fx,hit,aoe,alive}){
   if(b.shiftTurn!==b.turn){
    b.shiftTurn=b.turn
    if(trigger(s,'skyBell'))block(s,4)
+   if(b.hand.some(c=>retained(c.id)&&!(c.age>=3))&&trigger(s,'eggPouch'))grow(b,1)
    if(p.slipstream){gainEnergy(b);draw(s,p.slipstream)}
   }
   if(!(b.shifts%3)){
@@ -169,6 +172,7 @@ export function dragonRules({block,draw,trigger,add,fx,hit,aoe,alive}){
   const b=s.battle,kept=grow(b,1)
   if(kept.length){
    block(s,(b.status.brooding||0)*kept.length+(trigger(s,'goldStraw')?6:0))
+   if(trigger(s,'scaleWall'))add(b.status,'reserve',2*kept.length)
   }
   for(const c of b.hand)if(!retained(c.id))b.discard.push(c)
   b.hand=kept

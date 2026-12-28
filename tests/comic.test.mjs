@@ -118,7 +118,7 @@ test('Диалоги используют оригинальные портре�
  assert(!mangaPortrait('base','<script>').includes('<script>'))
 })
 
-test('Свой сюжет в каждой из 88 виньеток и 88 миниатюр, ссылки на краски локальны',()=>{
+test('Свой сюжет в каждой из 108 виньеток и 108 миниатюр, ссылки на краски локальны',()=>{
  const subjects=new Set(),ids=new Set()
  for(const {id} of Object.values(EVENTS)){
   const [scene,mini]=[eventSceneArt(id),eventArt(id)]
@@ -137,7 +137,7 @@ test('Свой сюжет в каждой из 88 виньеток и 88 мин�
   assert(subject.length>550&&mini.replaceAll(/evt\d+-/g,'evt-').includes(subject),id)
   subjects.add(subject)
  }
- assert.equal(subjects.size,88)
+ assert.equal(subjects.size,108)
 })
 
 test('В комнате события до и после выбора есть виньетка без Леди HSRegina, Лавка и награда сохраняют портрет',()=>{

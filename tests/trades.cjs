@@ -14,7 +14,7 @@ module.exports=async function checkTrades(open,snap){
    assert(await element.evaluate(el=>el.clientHeight>=el.scrollHeight-1&&el.clientWidth>=el.scrollWidth-1))
   }
   try{
-   for(const id of ['stewPot','pawn','salvage']){
+   for(const id of ['stewPot','pawn','salvage','waxPact','silverShears','diceGate','whaleBank','redIndex']){
     const s=createRun({hero:'keeper',seed:'price-'+id,runId:'probe',date:'2026-03-19'})
     const act=EVENTS[id].act
     Object.assign(s,{phase:'event',act,floor:5,totalFloor:15*(act-1)+5,event:{id,outcome:null},hp:20})
@@ -29,7 +29,7 @@ module.exports=async function checkTrades(open,snap){
     await p.reload()
     await tap('eventPick:0')
     const picked=[]
-    if(id==='salvage'){
+    if(eventTargets(s,0).count===2){
      await options.first().tap()
      picked.push(0)
     }
@@ -54,10 +54,11 @@ module.exports=async function checkTrades(open,snap){
     assert.equal(after.gold,s.gold+(quote.cash||0))
     assert.equal(after.hp,s.hp+(quote.hp||0))
     assert.equal(after.maxHp,s.maxHp+(quote.maxHp||0))
-    if(id==='salvage'){
+    if(quote.rarity){
      const prize=after.event.loot.find(item=>item.change==='added')
      assert.equal(prize.gold,quote.gold)
      assert.equal(CARDS[prize.id].rarity,quote.rarity)
+     if(quote.attack)assert.equal(CARDS[prize.id].type,'attack')
     }
    }
   }finally{await p.close()}

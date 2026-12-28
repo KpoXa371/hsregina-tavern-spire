@@ -1,4 +1,7 @@
+import {treasures} from './treasures.mjs'
 import {fifthBuilds,fifthCards,fifthGear} from './fifth.mjs'
+import {expansionCards} from './expansion.mjs'
+import {cards59} from './cards-v59.mjs'
 import {buildEffects} from './builds.mjs'
 import {dragonBuilds,dragonBranches,dragonBrews,dragonGear,dragonTerms} from './dragon.mjs'
 // Синергии и снаряжение Шпиля. Поле build используется и картотекой, и ботом.
@@ -446,6 +449,7 @@ function items(tier,rows){
 }
 for(const [key,rows] of Object.entries(dragonBranches))branch('dragon',key,rows)
 for(const [hero,build,rows] of fifthCards)branch(hero,build,rows)
+for(const [hero,build,rows] of [...expansionCards,...cards59])branch(hero,build,rows)
 const branchOwner=Object.fromEntries(Object.values(arsenal).map(c=>[c.build,c.hero]))
 for(const [tier,rows] of Object.entries(dragonGear))items(tier,rows)
 items('starter',[
@@ -524,6 +528,8 @@ items('boss',[
   ['rainCrown','Корона туч','В начале хода молния бьёт всех врагов на 8. Начните бой со Слабостью 1.','Подданные предпочитают носить зонты.'],
   ['ironVeil','Стальная вуаль','Каждый ход даёт 8 блока. В первый ход −1 энергия.','Парадная форма для осады Таверны.']
 ])
+
+for(const [tier,rows] of Object.entries(treasures))items(tier,rows)
 
 export const brews=entry([
   ...dragonBrews,

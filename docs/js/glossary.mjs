@@ -55,6 +55,9 @@ const examples={
  chain:'Сыграйте три карты подряд. Каждый враг получит молнию на 4, следующий платный навык обойдётся в 0.'
 }
 const extra={
+ tillHit:['Кошель','За каждые 20 монет в кошеле удар наносит на 1 урон больше. Монеты остаются у вас.','С 59 монетами удар на 8 нанесёт 10 урона.','sword'],
+ discardHit:['Запас в сбросе','Каждая карта в сбросе добавляет 1 урон. После замешивания сброса в колоду бонус пропадает.','Три карты в сбросе усилят удар на 3.','cards'],
+ flaskWall:['Пояс зелий','Каждое зелье на поясе даёт ещё 4 Блока. Зелья не расходуются.','С двумя зельями вместо 6 Блока получите 14.','potion'],
  reroll:['Ролл витрины','Заменяет непроданные товары в Лавке. Замороженный товар остаётся на месте. Реликвии меняются, пока есть ещё не показанные. Новая попытка стоит на 15 монет дороже.','Обычные цены за один визит — 20, 35 и 50 монет. С подарком «За счёт Боба» первый ролл стоит 0 вместо 20.','reroll'],
  overclock:['Разгон дронов','Магнетизм усиливает дронов, которые уже на орбите. Перегрев усиливает новых ударных и щитовых дронов при запуске.','При Перегреве 2 щитовой дрон начнёт с 5 Блока. Магнетизм 1 после запуска поднимет его защиту до 6.','energy'],
  surge:['Энергия до оплаты','Для урона важен запас энергии в момент выбора карты. Её стоимость вычитается уже после подсчёта.','У вас 3 энергии. «Разряд небес» за 2 нанесёт каждому врагу 7 × 3 = 21 урона до усилений.','energy'],
@@ -99,8 +102,12 @@ for(const [kind,d] of Object.entries(spirits)){
  })[kind],icon:({wolf:'packPower',frog:'rattle',phoenix:'reborn',bear:'thorns'})[kind]}
 }
 const refs={
+ tillHit:['tillHit','hit'],discardHit:['discardHit','hit'],flaskWall:['flaskWall','block'],
  ...dragonRefs,
   ...Object.fromEntries(Object.entries(buildEffects).map(([k,v])=>[k,[k,...v.refs]])),
+  // Добор, Запас, Удвоение и щитовой дрон у исходных карт идут отдельными операциями.
+  silentStorm:['silentStorm','all','chain'],cloudBank:['cloudBank','storm','block'],
+  paradoxWave:['paradoxWave','paradox','all'],gearTracks:['gearTracks','overheat','block'],
   callWolf:['wolf','pack','rattle','packPower'],callBear:['bear','pack','rattle','block','thorns'],callFrog:['frog','pack','rattle','leaps'],
   callBird:['phoenix','pack','rattle','reborn'],feign:['rattle','rattleEcho'],chorus:['rattle','rattleEcho'],toll:['rattle'],
   release:['pack','rattle','reborn'],leapGift:['leaps','rattle'],recall:['pack','gold'],mendPack:['pack'],
@@ -249,6 +256,10 @@ export function intentTerms(plan,e,b){
  if(plan.type==='escape')keys.add('stolen')
  if(plan.status)keys.add(plan.status)
  if(plan.gift)keys.add(plan.gift)
+ if(e.id==='prism'||e.facet==='prisms'){
+  keys.add('shield')
+  keys.add('nextEnergy')
+ }
  for(const {effect} of plan.extras)keys.add(effect==='gold'?'stolen':effect)
  if(plan.card){
   keys.add('discard')
@@ -266,7 +277,15 @@ export function statusValue(id,n){
  if(id==='mirror'||id==='pressDie')return n===1?'Атака':n===2?'Навык':''
  return n
 }
+// Яд может перевести Архонта во вторую фазу до его действия и перезапустить Часы.
+export function enemyStatuses(e,plan){
+ return plan.timer&&plan.timer!==e.status.timer?{...e.status,timer:plan.timer}:e.status
+}
 export function enemyStatusHint(id,n,battle){
+ if(id==='timer'&&battle.enemies?.[0]?.facet==='clock'){
+  if(n>1)return 'До залпа осталось действий Архонта — '+n+'. В ход залпа потратьте хотя бы 3 энергии.'
+  return battle.spent>=3?'Вы ослабили залп.':'Потратьте 3 энергии за ход, чтобы ослабить залп. Уже потрачено '+(battle.spent||0)+'.'
+ }
  if(id==='unguarded')return battle.skills?'Брешь закрыта до конца хода.':'Брешь открыта. У врага +'+n+' к базовому урону каждого удара.'
  if(id!=='pressDie'&&id!=='mirror')return ''
  const type=statusValue(id,n)
@@ -278,8 +297,8 @@ export function enemyStatusHint(id,n,battle){
 export function battleTerms(s){
  const b=s.battle
  const statuses=[]
- function collect(name,subject){
-  const values=Object.entries(subject.status).filter(([,n])=>n)
+ function collect(name,subject,status=subject.status){
+  const values=Object.entries(status).filter(([,n])=>n)
   if(subject.block)values.unshift(['block',subject.block])
   if(subject.skip)values.push(['extra',subject.skip])
   if(values.length)statuses.push({name,values})
@@ -291,9 +310,9 @@ export function battleTerms(s){
  if(b.pack)statuses.push({name:'Стая духов',values:[['pack',b.pack.length],['rattle',b.rattles],...new Set(b.pack.map(d=>d.kind)),['reborn',b.pack.filter(d=>d.reborn).length]]})
  const foes=[]
  for(const e of b.enemies)if(e.hp>0){
-  const name=ENEMIES[e.id].name
-  collect(name,e)
-  foes.push({name,plan:planFor(s,e)})
+  const name=ENEMIES[e.id].name,plan=planFor(s,e)
+  collect(name,e,enemyStatuses(e,plan))
+  foes.push({name,plan})
  }
  const hand=[...new Set(b.hand.flatMap(c=>cardTerms(c)).filter(k=>k!=='gold'||b.hand.some(c=>c.gold||c.id==='goldleaf'||c.id==='crown'||c.id==='distill')))]
  return {statuses,foes,hand,mechanic:mechanics[s.hero]}

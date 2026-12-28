@@ -709,7 +709,7 @@ class TestAPI(unittest.TestCase):
 
         async def flow(s):
             revision = 0
-            seeds = dict(keeper=(0, 2003), chrono=(0, 2005), alchemist=(0, 2001), mech=(5, 2005), pack=(0, 2002), pirate=(1, 2001), dragon=(0, 2001))
+            seeds = dict(keeper=(0, 2004), chrono=(0, 2000), alchemist=(0, 2004), mech=(0, 2027), pack=(0, 2001), pirate=(0, 2001), dragon=(0, 2004))
             for i, hero in enumerate(server.HEROES * 2):
                 variant = i // len(server.HEROES)
                 challenge = ('normal', 'shards')[variant]

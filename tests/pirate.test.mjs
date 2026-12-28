@@ -24,7 +24,7 @@ const drink=(s,id)=>{s.potions=[id];return act(s,{type:'potion',index:0})}
 const has=(fx,id)=>fx.some(f=>f.type==='relic'&&f.id===id)
 const cards=Object.values(CARDS).filter(c=>c.hero==='pirate')
 const amount=(id,op,gold=false)=>CARDS[id].ops.find(([key])=>key===op)[gold?2:1]
-test('Капитан. Пять веток, Контрабанда, стартовая пара и девять реликвий с аксессуарами',()=>{
+test('Капитан. Пять веток, Контрабанда, стартовая пара и одиннадцать реликвий с аксессуарами',()=>{
  const s=battle(),h=HEROES.pirate
  assert.equal(h.name,'Капитан Золотого Флота')
  assert.deepEqual(s.deck.map(c=>c.id),[...Array(4).fill('pirateStrike'),...Array(4).fill('pirateGuard'),'prizeRaid','pocketMarket'])
@@ -32,12 +32,12 @@ test('Капитан. Пять веток, Контрабанда, старто�
  assert.deepEqual(s.potions,['seaRum'])
  assert.equal(cards.filter(c=>c.basic&&c.token).length,2)
  const marked=cards.filter(c=>c.build==='blackMark')
- assert.equal(marked.length,6)
+ assert.equal(marked.length,12)
  assert(marked.every(c=>c.lore.length>12&&!c.token))
  for(const key of ['bounty','broadside','boarding','flagship']){
   assert(builds[key]&&piratePartners[key]?.length)
   const set=cards.filter(c=>c.build===key)
-  assert.equal(set.filter(c=>!c.token).length,key==='bounty'?9:8)
+  assert.equal(set.filter(c=>!c.token).length,key==='bounty'?15:14)
   const tokens=set.filter(c=>c.token)
   assert.equal(tokens.length,1)
   assert(tokens[0].exhaust&&tokens[0].cost===0)
@@ -47,11 +47,11 @@ test('Капитан. Пять веток, Контрабанда, старто�
   }
  }
  const list=Object.values(RELICS).filter(r=>r.set==='pirate')
- for(const [tier,n] of Object.entries({starter:1,normal:3,small:3,large:2}))assert.equal(list.filter(r=>r.tier===tier).length,n)
+ for(const [tier,n] of Object.entries({starter:1,normal:4,small:3,large:3}))assert.equal(list.filter(r=>r.tier===tier).length,n)
  for(const hero of Object.keys(HEROES)){
   const normal=classLoot({hero}).filter(id=>RELICS[id].set==='pirate')
   const own=potionPool({hero}).filter(id=>POTIONS[id].hero==='pirate')
-  assert.equal(normal.length,hero==='pirate'?3:0)
+  assert.equal(normal.length,hero==='pirate'?4:0)
   assert.equal(own.length,hero==='pirate'?3:0)
   if(hero==='pirate')assert.deepEqual(own.map(id=>POTIONS[id].rarity).sort(),['common','epic','rare'])
  }
@@ -252,7 +252,7 @@ test('Трофеи не подменяют золото. В зачёт идут 
  for(const n of [1,3,7,30,36,1000])assert.equal(win(n),baseline+Math.min(12,Math.floor(n/3)))
 })
 
-test('Веер Капитана. 39 пар коротких текстов, пересчёт урона и блока, цена и ближайший залп',()=>{
+test('Веер Капитана. 75 пар коротких текстов, пересчёт урона и блока, цена и ближайший залп',()=>{
  const s=battle('redSash'),b=s.battle
  const description=c=>cardInfo(c,s,b.enemies[0]).briefParts.map(p=>p.text).join('')
  for(const gold of [false,true])for(const amount of [0,1,3,8]){

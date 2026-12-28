@@ -1,6 +1,8 @@
 import test from 'node:test'
 import './bone.mjs'
 import assert from 'node:assert/strict'
+import {treasures} from '../docs/js/treasures.mjs'
+import {heroBuilds,relicBranches} from '../docs/js/synergy.mjs'
 import {spirits} from '../docs/js/pack.mjs'
 import {createRun,act,available,canShard,shardPrice,cardInfo,CARDS,RELICS,HEROES,POTIONS,classLoot,potionPool,potionSlots} from '../docs/js/engine.mjs'
 
@@ -642,7 +644,225 @@ audit('menuBell echoLens acidStopper hivePin boneChime inkMap','Профильн
  assert.equal(s.battle.block-before,9)
 })
 
-test('У всех 119 реликвий есть проверяемый игровой сценарий',()=>{
-  assert.equal(checked.size,119)
+audit('brassLadle houseTray','Половник учитывает каждый новый уровень. Поднос открывает заказ без карт Завсегдатаев',({battle,cast})=>{
+ const s=battle(),p=s.battle.status
+ assert.match(cardInfo('tapUp',s).desc,/Воодушевление \+2/)
+ cast(s,'tapUp')
+ assert.equal(p.tavernLevel,3)
+ assert.equal(p.inspiration,2)
+ cast(s,'strike')
+ assert(!p.shield)
+ cast(s,'mantle')
+ assert.equal(p.shield,1)
+ assert.equal(p.inspiration,3)
+ assert.equal(activations(cast(s,'mantle'),'houseTray'),0)
+ p.tavernLevel=6
+ assert.doesNotMatch(cardInfo('tapUp',s).desc,/Воодушевление/)
+ assert.equal(activations(cast(s,'tapUp'),'brassLadle'),0)
+})
+
+audit('skyPrism stormJar','Повтор усиливает Грозу. Только первый Цепной разряд за ход откладывает удар',({battle,cast,end})=>{
+ const s=battle('chrono'),b=s.battle,p=b.status
+ cast(s,'replay',true)
+ assert.match(cardInfo('chronoStrike',s).desc,/Гроза \+1/)
+ cast(s,'chronoStrike')
+ assert.doesNotMatch(cardInfo('chronoStrike',s).desc,/Гроза \+1/)
+ cast(s,'chronoStrike')
+ assert.equal(p.paradox,2)
+ assert.equal(p.storm,1)
+ assert.equal(p.delayedBolt,1)
+ for(let i=0;i<3;i++)cast(s,'dagger')
+ assert.equal(p.delayedBolt,1)
+ const hp=b.enemies[0].hp
+ end(s)
+ assert.equal(b.enemies[0].hp,hp-7)
+ assert(!p.delayedBolt)
+})
+
+audit('etchedSpoon acidSpur','Коррозия Микстуры снимает щит и Блок. Заслон защищает второго врага',({battle,cast,end})=>{
+ const s=battle('alchemist'),b=s.battle,e=b.enemies[0]
+ e.status.shield=1;e.block=12
+ const other=structuredClone(e)
+ other.status.evade=1
+ b.enemies.push(other)
+ cast(s,'retort')
+ assert.equal(e.status.corrosion,2)
+ assert(!e.status.shield)
+ assert.equal(e.block,4)
+ assert(!other.status.corrosion)
+ assert.equal(other.block,12)
+ const thorns=b.status.thorns
+ end(s)
+ assert.equal(b.status.thorns,thorns+2)
+})
+
+audit('ingotMould carbonBrush','Щётка запускает Рой, Изложница требует реальную разборку дрона',({battle,cast})=>{
+ const s=battle('mech'),b=s.battle,p=b.status
+ assert.equal(p.overheat,1)
+ assert.equal(p.microbots,1)
+ assert.equal(activations(cast(s,'scrapJet'),'ingotMould'),0)
+ b.drones=[{type:'attack',power:5},{type:'attack',power:4}]
+ assert.match(cardInfo('scrapJet',s).desc,/Микроботы \+2/)
+ cast(s,'scrapJet')
+ assert.doesNotMatch(cardInfo('scrapJet',s).desc,/Микроботы \+2/)
+ assert.equal(p.microbots,4)
+ assert.equal(activations(cast(s,'scrapJet'),'ingotMould'),0)
+ assert.equal(p.microbots,5)
+})
+
+audit('memoryKnot graveLantern','Перерождение пополняет Курган и открывает вторую жизнь следующему духу',({battle,cast})=>{
+ const s=battle('pack'),b=s.battle
+ cast(s,'ashBird')
+ cast(s,'feastSpirit')
+ assert.equal(b.rebirths,1)
+ assert.equal(b.status.barrow,3)
+ cast(s,'ghostWolf')
+ assert(b.pack.at(-1).reborn)
+ cast(s,'ghostWolf')
+ assert(!b.pack.at(-1).reborn)
+})
+
+audit('signalRocket powderHorn','Чёрная метка приносит бочку. Только первый взрыв за ход даёт Дублоны',({battle,cast,drink,end})=>{
+ const s=battle('pirate'),b=s.battle
+ assert(!b.kegs)
+ cast(s,'watchBill');end(s)
+ assert.equal(b.kegs,1)
+ drink(s,'blackPowder')
+ assert.equal(b.kegs,0)
+ assert.equal(b.doubloons,2)
+ assert.equal(activations(drink(s,'blackPowder'),'powderHorn'),0)
+ assert.equal(b.doubloons,2)
+})
+
+audit('eggPouch scaleWall','Первая смена Облика ускоряет Выдержку. Щит учитывает все карты в гнезде',({battle,cast,end})=>{
+ const s=battle('dragon'),b=s.battle
+ assert.equal(b.block,4)
+ b.hand=[{id:'nestEgg',uid:b.nextUid++},{id:'nestEgg',uid:b.nextUid++}]
+ cast(s,'flipWing');cast(s,'flipWing')
+ assert.deepEqual(b.hand.slice(0,2).map(c=>c.age),[1,1])
+ b.hand.length=2
+ end(s)
+ assert.deepEqual(b.hand.slice(0,2).map(c=>c.age),[2,2])
+ assert.equal(b.status.reserve,4)
+})
+
+audit('snowshoe glassSpur trailRibbon','Снегоступы и Шпоры задают стартовые условия. Лента требует двух разных целей',({battle,cast,step,end})=>{
+ const s=battle(),b=s.battle
+ assert.equal(b.block,5)
+ assert.equal(b.status.reserve,2)
+ assert.equal(b.status.str,3)
+ assert.equal(b.status.vuln,2)
+ b.enemies.push(structuredClone(b.enemies[0]))
+ cast(s,'strike');cast(s,'strike')
+ assert.equal(b.block,5)
+ b.hand.unshift({id:'dagger',uid:b.nextUid++})
+ assert.doesNotMatch(cardInfo(b.hand[0],s,0).desc,/Лента/)
+ assert.match(cardInfo(b.hand[0],s,1).desc,/Лента даёт \+4 Блока/)
+ step(s,{type:'play',index:0,target:1})
+ assert.equal(b.block,9)
+ assert.equal(activations(cast(s,'dagger'),'trailRibbon'),0)
+ end(s)
+ assert.equal(activations(cast(s,'dagger'),'trailRibbon'),0)
+})
+
+audit('quenchCup spareWheel','Зелье даёт энергию при каждом использовании. Колесо срабатывает на первое перемешивание',({battle,drink})=>{
+ const s=battle(),b=s.battle
+ b.hand=[];b.draw=[]
+ b.discard=[{id:'strike',uid:b.nextUid++}]
+ drink(s,'focus')
+ assert.equal(b.energy,5)
+ b.discard=b.hand;b.hand=[]
+ assert.equal(activations(drink(s,'focus'),'spareWheel'),0)
+ assert.equal(b.energy,6)
+})
+
+audit('ashTinder pageTab','Сжигание и пустая шкала энергии дают дополнительный добор на следующий ход',({battle,cast,end})=>{
+ const s=battle(),b=s.battle
+ cast(s,'stew')
+ assert.equal(activations(cast(s,'stew'),'ashTinder'),0)
+ assert.equal(b.status.delayedDraw,2)
+ assert.equal(b.energy,0)
+ end(s)
+ assert.equal(b.hand.length,9)
+ assert(!b.status.delayedDraw)
+ end(s)
+ assert.equal(b.hand.length,5)
+})
+
+audit('trailTent cashTag','На каждом привале платят за ночлег. Лавка возвращает монеты лишь за первую покупку',({start,visit,step})=>{
+ for(const type of ['forge','rest']){
+  const s=start(),gold=s.gold
+  visit(s,'rest')
+  step(s,{type,index:type==='forge'?0:undefined})
+  assert.equal(s.gold,gold+28)
+ }
+ const s=start()
+ s.gold=1000
+ visit(s,'shop')
+ const prices=s.shop.items.map(g=>g.price)
+ step(s,{type:'buy',index:0})
+ assert.equal(s.gold,1020-prices[0])
+ assert.equal(activations(step(s,{type:'buy',index:1}),'cashTag'),0)
+ assert.equal(s.gold,1020-prices[0]-prices[1])
+})
+
+audit('laurel','Венок лечит только после победы над элитой',({start,visit,drink})=>{
+ for(const type of ['fight','elite']){
+  const s=start()
+  visit(s,type)
+  s.hp=20
+  for(const e of s.battle.enemies){e.hp=1;e.status={}}
+  drink(s,'thunder')
+  assert.equal(s.hp,type==='elite'?30:20)
+ }
+})
+
+audit('redBeacon opalMask','Маяк и Маска усиливают первые два хода ценой добора и Слабости',({battle,end})=>{
+ const s=battle(),b=s.battle
+ assert.equal(b.energy,5);assert.equal(b.hand.length,4)
+ assert.equal(b.status.weak,2);assert.equal(b.status.shield,1)
+ end(s)
+ assert.equal(b.energy,5);assert.equal(b.hand.length,4)
+ assert.equal(b.status.weak,1);assert.equal(b.status.shield,1)
+ assert.equal(activations(end(s),'opalMask'),0)
+ assert.equal(b.energy,3);assert.equal(b.hand.length,5)
+ assert(!b.status.weak)
+})
+
+audit('borrowedBell siegeRam','Колокол добавляет Долг и удваивает карту. Таран усиливает врага и наращивает Шипы',({start,visit,cast,end})=>{
+ const s=start()
+ visit(s)
+ const b=s.battle,e=b.enemies[0]
+ assert.deepEqual(b.discard.map(c=>c.id),['debt'])
+ assert.equal(e.status.str,1)
+ assert.equal(b.status.thorns,4)
+ assert.equal(b.status.duplicate,1)
+ Object.assign(e,{id:'rat',hp:1000,maxHp:1000,step:0})
+ cast(s,'guard')
+ assert.equal(b.block,10)
+ end(s)
+ assert.equal(b.status.thorns,8)
+ assert(!b.status.duplicate)
+ end(s)
+ assert.equal(b.status.duplicate,1)
+})
+
+test('В расширении у каждого героя две гибридные реликвии для четвёртой и пятой веток',()=>{
+ const items=Object.values(treasures).flat().map(([id])=>RELICS[id])
+ assert.equal(new Set(items).size,28)
+ for(const [hero,builds] of Object.entries(heroBuilds)){
+  const own=items.filter(r=>r.set===hero)
+  assert.deepEqual(own.map(r=>r.build).sort(),builds.slice(3).sort(),hero)
+  assert.equal(own.filter(r=>r.tier==='normal').length,1)
+  assert.equal(own.filter(r=>['small','large'].includes(r.tier)).length,1)
+  for(const item of own)assert.equal(relicBranches(item.id,hero).length,2,item.id)
+ }
+ for(const [tier,count] of Object.entries({normal:6,small:2,large:2,boss:4})){
+  assert.equal(items.filter(r=>!r.set&&r.tier===tier).length,count,tier)
+ }
+})
+
+test('У всех 147 реликвий есть проверяемый игровой сценарий',()=>{
+  assert.equal(checked.size,147)
   assert.deepEqual([...checked].sort(),Object.keys(RELICS).sort())
 })

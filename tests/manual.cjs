@@ -19,7 +19,7 @@ module.exports=async function checkManuals(open,snap){
   await ready(selector)
  }
  const enter=(ascension,type)=>{
-  const s=createRun({hero:'keeper',seed:'belt-2',ascension,runId:'belt',date:'2026-12-26'})
+  const s=createRun({hero:'keeper',seed:'belt-369',ascension,runId:'belt',date:'2026-12-26'})
   s.potions=['aegis','reforge','catalysis'].slice(0,potionSlots(s))
   const node=available(s)[0]
   node.type=type

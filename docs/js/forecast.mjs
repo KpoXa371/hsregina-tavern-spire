@@ -67,6 +67,11 @@ function shownPlan(plan,symbol){
 }
 export function planFor(s,e){
  if(s.battle.skip)return shownPlan({type:'skip',label:'Пропуск',desc:'Враги пропустят ход. Их яд пока не сработает.'},'clock')
+ if(e.id==='prism'){
+  const boss=s.battle.enemies[0]
+  if(boss.phase===2&&poisonTick(boss.status)>=boss.hp)
+   return shownPlan({type:'skip',label:'Исчезнет',desc:'Яд убьёт Архонта до его хода. Призма исчезнет.'},'poison')
+ }
  if(poisonTick(e.status)>=e.hp&&!e.status.revive&&!(e.phase===1&&ENEMIES[e.id].second))
   return shownPlan({type:'poison',label:'Смерть от яда',desc:'Яд пройдёт сквозь блок и убьёт врага до действия.'},'poison')
  const plan=intent(s,e)
@@ -75,6 +80,6 @@ export function planFor(s,e){
  if(st.pressDie)plan.desc+=' Следующую '+(st.pressDie===1?'атаку':'карту навыка')+' лучше сыграть после карты другого типа.'
  if(st.storedHeat)plan.desc+=' Заряд пресса сейчас '+st.storedHeat+'.'
  if(st.shortFuse&&st.timer>1)plan.desc+=' До залпа осталось действий с учётом этого — '+st.timer+'.'
- const symbol=plan.status||({attack:'sword',block:'block',curse:'skull',escape:'gold',aid:plan.gift==='shield'?'shield':plan.gift==='heal'?'hp':'sword'})[plan.type]||'up'
+ const symbol=plan.status||({attack:'sword',block:'block',curse:'skull',escape:'gold',aid:plan.gift==='block'?'block':plan.gift==='shield'?'shield':plan.gift==='heal'?'hp':'sword'})[plan.type]||'up'
  return shownPlan(plan,symbol)
 }

@@ -4,17 +4,20 @@ module.exports=async function checkIntents(open,snap){
  const {createRun,makeMap,act,available,ENEMIES}=await import('../docs/js/engine.mjs')
  const {CLASSIC}=await import('../docs/js/biomes.mjs')
  const {planFor}=await import('../docs/js/forecast.mjs')
+ const {facets}=await import('../docs/js/archon.mjs')
  const {terms}=await import('../docs/js/glossary.mjs')
  const {heroLessons}=await import('../docs/js/tutorial.mjs')
  const p=await open(390,844)
  const names={gold:/краж|золот|монет/i,block:/блок/i,shield:/щит/i,weak:/слабость/i,vuln:/уязвимость/i,str:/сила/i,poison:/яд/i}
  const tap=cmd=>p.locator('[data-a="'+cmd+'"]:not([inert] *)').first().tap()
- function encounter(id){
+ function encounter(id,facet='chaos',entrance=false){
   const pair=id==='pickpocket'
   const s=createRun({hero:'keeper',seed:'read-intents',runId:'effects-'+id,ascension:pair?7:4,date:'2026-12-27'})
   s.biomes=CLASSIC
   s.act=ENEMIES[id].act
+  if(id==='archon')s.facet=facet
   makeMap(s)
+  if(entrance)return s
   let node=available(s)[0]
   if(!pair&&s.act<4){
    s.floor=14
@@ -43,7 +46,7 @@ module.exports=async function checkIntents(open,snap){
    localStorage[key]=JSON.stringify(profile)
   },{s,seen:heroLessons(s.hero).map(v=>v.id)})
   await p.reload()
-  await p.waitForFunction(()=>document.querySelector('.battle')&&!document.querySelector('#game').inert&&!document.querySelector('.dealt-back'))
+  await p.waitForFunction(selector=>document.querySelector(selector)&&!document.querySelector('#game').inert&&!document.querySelector('.dealt-back'),s.phase==='map'?'.secretroom':'.battle')
   await p.evaluate(()=>document.fonts.ready.then(()=>true))
  }
  async function layout(s){
@@ -79,16 +82,90 @@ module.exports=async function checkIntents(open,snap){
    const plan=planFor(s,e),badge=p.locator('#foe'+i+' .intent')
    const text=await badge.innerText()
    assert.doesNotMatch(text,/мон\.|(?:^|[\s·])(?:Бл|Сл|Уяз|Сил|Щит\+)(?=\s|\d)/i)
-   assert.equal(await badge.locator('.intent-main').innerText(),plan.mainLabel)
+   const label=s.battle.enemies.length===3?plan.mainLabel.replace(' × ','×'):plan.mainLabel
+   assert.equal(await badge.locator('.intent-main').innerText(),label)
    const extras=plan.rider?[[plan.rider.status,plan.rider.value]]:[]
    if(plan.steal)extras.push(['gold',plan.steal])
    if(plan.bellShield)extras.push(['shield',plan.bellShield])
+   if(plan.mirrorShield)extras.push(['shield',plan.mirrorShield])
    assert.equal(await badge.locator('.intent-extra').count(),extras.length)
    for(const [name,n] of extras){
     const chip=badge.locator('.intent-extra[data-effect="'+name+'"]')
     assert(await chip.locator('svg').first().isVisible(),name)
     assert.equal((await chip.innerText()).replace(/\D/g,''),String(n))
     assert.match(await chip.getAttribute('aria-label'),names[name])
+   }
+  }
+ }
+ const portraits=new Set()
+ async function archon(id){
+  const {name,rule}=facets[id]
+  const base=ENEMIES.archon.desc
+  const checkRule=async selector=>{
+   const view=p.locator(selector)
+   assert.equal(await view.locator('.facet-rule b').innerText(),name)
+   assert((await view.innerText()).includes(rule))
+   assert((await view.innerText()).includes(base))
+  }
+  await load(encounter('archon',id,true))
+  await checkRule('.secretroom')
+  assert(await p.locator('.secretroom .goldBtn').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight))
+  const portrait=await p.locator('.archonart svg').evaluate(svg=>svg.outerHTML.replaceAll(/av[0-9]+-/g,'art-'))
+  assert(!portraits.has(portrait),name)
+  portraits.add(portrait)
+  await snap('entrance-'+id,p)
+  const s=encounter('archon',id)
+  const b=s.battle,e=b.enemies[0]
+  if(id==='clock'){e.status.timer=1;e.step=2}
+  if(id==='prisms'){
+   e.hp=Math.ceil(e.maxHp/2)+1
+   b.hand.unshift({id:'strike',uid:b.nextUid++})
+   act(s,{type:'play',index:0,target:0})
+   assert.equal(b.enemies.length,3)
+   e.block=36
+  }
+  await load(s)
+  assert.equal(await p.locator('#foe0 .creature svg').evaluate(svg=>svg.outerHTML.replaceAll(/av[0-9]+-/g,'art-')),portrait)
+  for(const [width,height] of [[340,640],[390,844]]){
+   await p.setViewportSize({width,height})
+   await layout(s)
+   assert.equal(await p.locator('#foe0 .foename strong').innerText(),name)
+   assert(await p.locator('.foename').evaluateAll(nodes=>nodes.every(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1)),id+' · '+width)
+   await snap('archon-'+id+'-'+width,p)
+  }
+  await tap('intent:0')
+  await checkRule('.sheet')
+  if(id==='mirror')await snap('archon-help',p)
+  await tap('back')
+  if(id==='prisms'){
+   await tap('intent:1')
+   assert.equal(await p.locator('.sheet h2').innerText(),ENEMIES.prism.name)
+   assert((await p.locator('.sheet').innerText()).includes(ENEMIES.prism.desc))
+   await tap('back')
+  }
+  if(id==='mirror'||id==='clock'){
+   const cue=p.locator('.facet-state')
+   assert.match(await cue.innerText(),id==='mirror'?/Атака \+ Навык/:/0\/3/)
+   if(id==='clock'){
+    b.spent=3
+    await load(s)
+    assert.match(await cue.innerText(),/Залп ослаблен/)
+    // Урон от Яда начнёт вторую фазу до залпа. Отсчёт должен совпасть с намерением.
+    e.hp=Math.floor(e.maxHp/2)+1
+    e.status.poison=2
+    await load(s)
+    assert.equal(await p.locator('#foe0 [data-a="status:timer"]').innerText(),'2')
+    assert.equal(await cue.count(),0)
+    await tap('status:timer')
+    assert.match(await p.locator('.status-time').innerText(),/2/)
+    await tap('back')
+   }else{
+    for(const [card,text] of [['strike','Теперь Навык'],['guard','Защита сорвана']]){
+     b.hand.unshift({id:card,uid:b.nextUid++})
+     act(s,{type:'play',index:0,target:0})
+     await load(s)
+     assert.equal(await cue.innerText(),text)
+    }
    }
   }
  }
@@ -110,6 +187,10 @@ module.exports=async function checkIntents(open,snap){
   await tap('back')
  }
  try{
+  for(const id of Object.keys(facets)){
+   await p.setViewportSize({width:340,height:640})
+   await archon(id)
+  }
   for(const [id,keys] of [
    ['pickpocket',['stolen','block']],['corsair',['vuln','stolen']],
    ['bellringer',['shield','weak']],['conductor',['str']],['archon',['poison']]

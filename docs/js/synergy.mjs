@@ -11,34 +11,72 @@ export const heroBuilds=Object.freeze({
   dragon:Object.freeze(['roar','forms','cinders','hoard','scarletWing'])
 })
 
-// Синергии классовых карт без собственной ветки в Коллекции.
+// Дополнительные связи гибридных карт и карт без собственной ветки.
 // Простой добор, защита и универсальные атаки остаются нейтральными.
 const themes={
-  bastion:['toast','warden','barricade','bash','applause','feast'],
-  ward:['bubble','oath','crown'],
-  rush:['goldleaf','crown'],
-  zero:['arc','pulse','delay','rift','lag','rewind'],
-  ether:['pulse','delay','stasis','rewind','hour'],
-  loop:['tick','cloak','delay','replay','stasis','rewind','hour','supernova'],
-  tempest:['spark','jolt','coil','epoch'],
-  plague:['flask','mist','catalyst','sting','sap','smog','distill','plague','elixir'],
-  blood:['syringe','harvest','smog','distill','elixir'],
-  thorn:['hedge','thornshot','pike','shell','briar']
+  bastion:['toast','warden','barricade','bash','applause','feast','prismGuard','busker','lanternPost'],
+  ward:['bubble','oath','crown','latchBell','hearthBrace','hallPatron','emptyMug'],
+  rush:['goldleaf','crown','galaFloor','gildedHinge'],
+  tavern:['mintHammer','silverBadge'],
+  regulars:['goldApron','towerToast','velvetRope'],
+  zero:['arc','pulse','delay','rift','lag','rewind','ashSlip','glassSecond'],
+  ether:['pulse','delay','stasis','rewind','hour','groundWire','frostSpark'],
+  loop:['tick','cloak','delay','replay','stasis','rewind','hour','supernova','mirrorLatch','stormVane','paperComet'],
+  tempest:['spark','jolt','coil','epoch','sparkGuard','echoStorm','lostMinute'],
+  paradox:['quicksilver','cinderQuill','splitBell','rainGlass'],
+  plague:['flask','mist','catalyst','sting','sap','smog','distill','plague','elixir','heartDrill','lilyVial','bitterLime','saltDagger'],
+  blood:['syringe','harvest','smog','distill','elixir','moldArrow','briarHook','vitriol','mossRuby'],
+  thorn:['hedge','thornshot','pike','shell','briar','garnetLeaf','copperBark','scarletSap','ironMold'],
+  synthesis:['sporeCap','burdock','thornCup'],
+  mutagen:['redNettle','rustVial'],
+  drone:['chargePin','blastKiln','tinWasp'],
+  magnet:['rocketRack','wingNut'],
+  battery:['ironCompass','swarmCell','dualCore'],
+  foundry:['dustDrill','copperWire'],
+  micros:['ironComb','coilYoke','hangerDoor','scrapBin'],
+  altar:['skyPounce','ravenStone'],
+  leap:['pineShroud','shadeNest','lakeBells'],
+  hunt:['wolfStone','frogHorn'],
+  fusion:['marshTrail','elderBones','goldWhistle'],
+  barrow:['funeralSong','hornWall','honeyHive','dawnHowl','buriedRing'],
+  bounty:['inkSplash','coinSkull'],
+  broadside:['barrelRaft','gallowsBell','powderKing','gunPurse'],
+  boarding:['portKnife','ironHook'],
+  flagship:['falseBottom','silkCargo','tidalGun','hookSquall','oilSeal','barrelHook'],
+  blackMark:['pocketCannon','sailCloak','darkPennant'],
+  roar:['wingFlick','coalClaw','hatchChorus','rubyHorn'],
+  forms:['flameHood','sealedVault','scarletPike','throatBell'],
+  cinders:['sunCircle','coalVeil'],
+  hoard:['reedHorn','tailSpiral','amberScale','wingBuckler','ashCradle'],
+  scarletWing:['scaleFeint','rubyShell']
 }
 
 // Общие реликвии учитываются только у героя с подходящей веткой.
 // У ряда предметов есть вторая связь помимо основной ветки из arsenal.
 const equipment={
-  bastion:['moon','buckler','anchor','needle','ironVeil'],
+  bastion:['moon','buckler','anchor','needle','ironVeil','snowshoe'],
+  regulars:['brassLadle'],
+  ward:['houseTray','opalMask'],
   rush:['anvil','quill','leaf','magpie'],
-  zero:['flute'],
-  ether:['match'],
+  zero:['flute','spareWheel'],
+  tempest:['skyPrism'],
+  loop:['stormJar','borrowedBell'],
+  ether:['match','ashTinder'],
+  mutagen:['etchedSpoon'],
   plague:['fang'],
-  thorn:['thorn','sun','bloodOath'],
+  thorn:['thorn','sun','bloodOath','acidSpur','siegeRam'],
+  foundry:['carbonBrush'],
+  micros:['ingotMould'],
   magnet:['glassBell','paladin'],
   leap:['sunFur'],
-  boarding:['pin'],
-  flagship:['brassFuse']
+  fusion:['graveLantern'],
+  barrow:['memoryKnot'],
+  boarding:['pin','trailRibbon','glassSpur'],
+  flagship:['brassFuse','signalRocket'],
+  broadside:['powderHorn'],
+  forms:['eggPouch'],
+  hoard:['scaleWall'],
+  scarletWing:['snowshoe']
 }
 
 // Индекс строится один раз. Выдача не изменяет build в картотеке и не

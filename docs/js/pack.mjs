@@ -136,6 +136,7 @@ export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){
     if(d.reborn){
       d.reborn=false
       d.hp=Math.min(TECH_LIMIT,1+(d.spring||0))
+      if(trigger(s,'memoryKnot'))add(b.status,'barrow',2)
       if(trigger(s,'sunFur'))fortifySpirit(d,d.gold?5:2)
       d.bonus=Math.min(TECH_LIMIT,d.bonus+(d.spring||0))
       delete d.spring
@@ -156,6 +157,10 @@ export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){
     }
     const d={sid:b.nextSpirit++,kind,gold,reborn:reborn||kind==='phoenix',hp:spiritHp(b,kind,n,gold),bonus:b.growth,jumps:0}
     if(!d.reborn&&!b.plume&&trigger(s,'emberPlume'))b.plume=d.reborn=true
+    if(!d.reborn&&b.status.barrow>=2&&b.lanternTurn!==b.turn&&trigger(s,'graveLantern')){
+      b.lanternTurn=b.turn
+      d.reborn=true
+    }
     b.pack.push(d)
     flash(b,'summon',d)
     return d

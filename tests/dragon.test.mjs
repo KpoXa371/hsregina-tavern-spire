@@ -37,20 +37,20 @@ const dragonCards=Object.values(CARDS).filter(c=>c.hero==='dragon')
 const dragons=s=>pool(s,'legendary').filter(c=>c.hero==='dragon')
 const snapshot=obj=>JSON.parse(JSON.stringify(obj))
 
-test('Фитиль · две базовые карты, пять направлений и шестая легендарная за победу',()=>{
+test('Фитиль · две базовые карты, пять направлений и седьмая легендарная за победу',()=>{
  const s=run()
  assert.equal(HEROES.dragon.name,'Владыка Драконов и Пламени')
  assert.deepEqual(s.deck.map(c=>c.id),[...Array(4).fill('dragonStrike'),...Array(3).fill('dragonGuard'),'drakeCall','shedScale','nestEgg'])
  assert.deepEqual(s.relics,['nestHeart'])
  assert.deepEqual(s.potions,['fireTea'])
- assert.equal(dragonCards.length,33)
+ assert.equal(dragonCards.length,66)
  assert.equal(dragonCards.filter(c=>c.basic&&c.token).length,2)
  const builds=new Set(Object.keys(dragonBuilds))
  assert.equal(builds.size,5)
  assert.deepEqual(new Set(heroBuilds.dragon),builds)
  assert.deepEqual(new Set(dragons(s).map(c=>c.build)),builds)
- assert.equal(dragons(s).length,5)
- assert.equal(dragons(run({unlocks:['dragon']})).length,6)
+ assert.equal(dragons(s).length,8)
+ assert.equal(dragons(run({unlocks:['dragon']})).length,9)
  assert.equal(CARDS.firstDragon.unlock,'dragon')
  assert(dragons(run({mode:'daily'})).some(c=>c.id==='firstDragon'))
  const art=new Set()
@@ -61,7 +61,7 @@ test('Фитиль · две базовые карты, пять направл�
    assert(!art.has(image),c.id);art.add(image)
    for(const k of cardTerms(c,'dragon'))assert(terms[k]?.example&&terms[k].icon,c.id+' '+k)
    assert(cardTerms(c,'dragon').includes('forms'))
-   assert.equal(cardTerms(c,'dragon').includes('mature'),retained(c.id)||c.id==='hotVault',c.id)
+   assert.equal(cardTerms(c,'dragon').includes('mature'),retained(c.id)||c.ops.some(([key])=>key==='incubate'),c.id)
  }
 })
 

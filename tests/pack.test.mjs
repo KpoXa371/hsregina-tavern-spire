@@ -22,12 +22,12 @@ const play=(s,id,spirit=0,gold=false)=>{
 const end=s=>act(s,{type:'end'})
 const drink=s=>{s.potions=['rivender'];return act(s,{type:'potion',index:0})}
 const roundTrip=s=>JSON.parse(JSON.stringify(s))
-test('Пятая школа. 45 карт, 5 ветвей, персональные предметы и открываемые записи',()=>{
+test('Пятая школа. 75 карт, 5 ветвей, персональные предметы и открываемые записи',()=>{
  assert.equal(HEROES.pack.deck.length,10)
  const cards=Object.values(CARDS).filter(c=>c.hero==='pack')
- assert.equal(cards.length,45)
+ assert.equal(cards.length,75)
  const branches=cards.filter(c=>!c.basic)
- assert.equal(branches.length,43)
+ assert.equal(branches.length,73)
  assert(branches.every(c=>c.build))
  assert.equal(new Set(branches.map(c=>c.build)).size,5)
  for(const c of cards){
@@ -35,7 +35,7 @@ test('Пятая школа. 45 карт, 5 ветвей, персональны
   for(const key of cardTerms(c,'pack'))assert(terms[key]?.example)
  }
  const pack=Object.values(RELICS).filter(v=>v.set==='pack')
- assert.equal(pack.length,9)
+ assert.equal(pack.length,11)
  for(const v of pack)assert(relicLore[v.id].length>12)
  assert.equal(POTIONS.rivender.hero,'pack')
  assert.deepEqual(Object.keys(spirits).sort(),Object.keys(spiritLore).sort())

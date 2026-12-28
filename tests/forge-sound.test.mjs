@@ -19,7 +19,7 @@ function audioGraph(){
   createOscillator:()=>({...node(),frequency:param()}),
   createBufferSource:node,createPeriodicWave:node,
   createBuffer:(channels,length)=>({getChannelData:()=>new Float32Array(length)}),
-  createBiquadFilter:()=>({...node(),frequency:param(),Q:param()}),
+  createBiquadFilter:()=>({...node(),frequency:param(),gain:param(),Q:param()}),
   createDelay:()=>({...node(),delayTime:param()}),
   createDynamicsCompressor:()=>({...node(),threshold:{},knee:{},ratio:{},attack:{},release:{}})
  })
@@ -42,7 +42,7 @@ async function setup(t,light=false){
   Object.defineProperty(globalThis,key,{configurable:true,value})
   t.after(()=>saved?Object.defineProperty(globalThis,key,saved):delete globalThis[key])
  }
- const {sound,setLevel,toggleSound}=await import('../docs/js/fx.mjs?test='+encodeURIComponent(t.name))
+ const {sound,setLevel,toggleSound,pauseAudio,wake}=await import('../docs/js/fx.mjs?test='+encodeURIComponent(t.name))
  setLevel('music',0)
  setLevel('effects',50)
  function release(){
@@ -58,8 +58,43 @@ async function setup(t,light=false){
   }
   return active
  }
- return {ctx,voices,targets,events,sound,setLevel,toggleSound,release}
+ return {ctx,voices,targets,events,sound,setLevel,toggleSound,pauseAudio,wake,release}
 }
+
+test('Пауза похода сохраняет тишину при нажатиях и возврате в Telegram',async t=>{
+ const {ctx,voices,events,sound,setLevel,pauseAudio,wake}=await setup(t)
+ pauseAudio(true)
+ assert.equal(ctx.state,'suspended')
+ wake()
+ sound('click')
+ events.deactivated()
+ events.activated()
+ assert.equal(ctx.state,'suspended')
+ assert.equal(voices.length,0)
+ pauseAudio(false)
+ assert.equal(ctx.state,'suspended','При выключенной музыке ждём первого эффекта')
+ sound('click')
+ assert.equal(ctx.state,'running')
+ assert.ok(voices.length)
+ pauseAudio(true)
+ setLevel('music',50)
+ window.dispatchEvent(new Event('blur'))
+ pauseAudio(false)
+ assert.equal(ctx.state,'suspended','В фоне снятие паузы не будит музыку')
+ window.dispatchEvent(new Event('focus'))
+ assert.equal(ctx.state,'running')
+})
+
+test('На телефоне акустика включается при выходе из экономии заряда',async t=>{
+ const {ctx}=await setup(t,true)
+ const {compact}=await import('../docs/js/display-budget.mjs')
+ const delay=t.mock.method(ctx,'createDelay')
+ compact.matches=true
+ t.after(()=>{compact.matches=false})
+ document.documentElement.hasAttribute=()=>false
+ document.dispatchEvent(new Event('spire-power'))
+ assert.equal(delay.mock.callCount(),1)
+})
 
 test('Ковка · удар и звон металла, искры, затем аккорд появления ★ на шине эффектов',async t=>{
  const {ctx,voices,events,sound,setLevel,toggleSound}=await setup(t)

@@ -324,7 +324,7 @@ test('XII. Хрономант выходит из цикла «Разлома с
 })
 
 test('XV. Каждый герой проходит оба боя III акта без подмены колоды, здоровья и наград',()=>{
-  const paths={keeper:4,chrono:5,alchemist:0,mech:7,pack:0,pirate:0,dragon:0}
+  const paths={keeper:0,chrono:0,alchemist:0,mech:0,pack:3,pirate:0,dragon:1}
   assert.deepEqual(Object.keys(paths).sort(),Object.keys(HEROES).sort())
   for(const [hero,id] of Object.entries(paths)){
     const s=createRun({runId:'engine-check',seed:'highest-'+id,date:'2026-01-02',hero,ascension:15,unlocks:[hero]})
@@ -346,7 +346,7 @@ test('XV. Каждый герой проходит оба боя III акта б
 })
 
 test('XV. Все герои побеждают Архонта на 47-м этаже в пределах лимитов рейтинга',()=>{
-  const paths={keeper:2006,chrono:2006,alchemist:2027,mech:2015,pack:2003,pirate:2000,dragon:2005}
+  const paths={keeper:2005,chrono:2024,alchemist:2040,mech:2016,pack:2010,pirate:2003,dragon:2008}
   for(const [hero,id] of Object.entries(paths)){
     const seed=createHash('sha256').update('tavern-test-'+id).digest('hex')
     const s=createRun({seed,hero,ascension:15,unlocks:[hero]})

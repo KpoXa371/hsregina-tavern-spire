@@ -45,7 +45,7 @@ module.exports=async function checkHand(open,snap){
   }
  }))
  // Перерисовываем тот же бой через меню. Так проверяем живой веер, включая
- // цены, метки и подсветку чисел, без 672 перезагрузок на каждый экран.
+ // цены, метки и подсветку чисел, без перезагрузки на каждую карту.
  const catalogue=()=>p.evaluate(async()=>{
   const {account}=await import('./js/client.mjs')
   const {CARDS,HEROES,cardInfo,createRun,act,available}=await import('./js/engine.mjs')
@@ -215,7 +215,7 @@ module.exports=async function checkHand(open,snap){
    await start(sample)
    await snap('v55-dragon-'+width,p)
    const {count,faults}=await catalogue()
-   assert.equal(count,672)
+   assert.equal(count,1134)
    assert.deepEqual(faults,[],width+'px '+JSON.stringify(faults.slice(0,8)))
    const crowded=fixture('pack',['goldDen','twinSpirit','moonPact','secondSpring','greenTide','ashBird','scam','crownBurden','doubleLeap','spiritRecall'])
    crowded.battle.status={}

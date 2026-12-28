@@ -8,6 +8,7 @@ import {allChapters,biomeAside,chapterTitle,followUp,bossChapter,script,fireside
 import {createRun} from '../docs/js/engine.mjs'
 import {manga} from '../docs/js/comic.mjs'
 import {bossLore} from '../docs/js/lore.mjs'
+import {facetIds} from '../docs/js/archon.mjs'
 
 const cast=Object.keys(HEROES)
 const tipWords={
@@ -76,6 +77,30 @@ test('У каждого из 27 боссов своя подсказка и се
   }
  }
  assert.equal(distinct.size,27*7*3)
+})
+
+test('Летопись сохраняет Грань, реплику Архонта и ответ героя для каждого выбора',()=>{
+ for(const hero of cast)for(const choice of [0,1]){
+  const greetings=new Set()
+  const classic=script('before4',hero,choice)
+  for(const facet of facetIds){
+   const tale=storyState(),run=createRun({hero,seed:'chronicle'})
+   run.act=4
+   run.facet=facet
+   run.storyChoices={enter4:choice}
+   invite(tale,'before4',hero,run)
+   const mark='before4-'+hero
+   const route=JSON.parse(JSON.stringify(tale.routes[mark]))
+   const slides=script('before4',hero,tale.openings[mark],route)
+   assert(slides.every(v=>v.facet===facet))
+   const [greeting,reply]=slides[0].lines
+   assert(greeting.text.length<=92&&greeting.text.split(/[!?.]+/u).filter(Boolean).length<=2,greeting.text)
+   assert.equal(reply.text,classic[0].lines[1].text)
+   assert.match(slides[1].lines[0].text,tipWords.archon)
+   greetings.add(greeting.text)
+  }
+  assert.equal(greetings.size,4)
+ }
 })
 
 test('Капитан видит свои реликвии и реплики, старые записи доступны под прежними ключами',()=>{

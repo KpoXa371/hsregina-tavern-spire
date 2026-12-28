@@ -36,3 +36,16 @@
  box-shadow:0 3px 6px -2px #09041699,inset 0 1px #fff3cc3b
 }
 .archonart{background:radial-gradient(closest-side,#fcdeffbd,#b56bff8c 56%,transparent)}
+
+.update-notice{
+ flex:none;display:flex;align-items:center;gap:6px;margin:4px 10px 8px;padding:4px 3px 4px 12px;
+ color:#f7ecff;font-size:clamp(12px,3.35cqw,14px);font-weight:650;line-height:1.25;
+ background:linear-gradient(115deg,#38204e,#211432);border:1px solid #bd8ae36b;border-radius:15px
+}
+.update-notice span{flex:1;overflow-wrap:anywhere}
+.update-notice b{color:#ffdc81}
+.update-notice button{flex:none;min-height:36px;border-radius:10px}
+.update-notice [data-a=applyUpdate]{padding:0 12px;background:linear-gradient(#ffeb98,#ffc248);color:#36162a;font-weight:800}
+.update-notice [data-a=dismissUpdate]{width:36px;font-size:22px;color:#dfc7f5}
+.results:has(+.update-notice) .outcome-pose{min-height:clamp(170px,24dvh,250px)}
+#game[inert] .update-notice,#stage:has(>#mixer) .update-notice,body:has(>.png-preview[open]) .update-notice{display:none}

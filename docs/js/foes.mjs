@@ -1,3 +1,4 @@
+import {clockTimer} from './archon.mjs'
 // Сценарии читаются по кругу. Обычные a/b/c/p/w/v/r/s совместимы с предыдущими актами.
 // d — щит, h — лечение, u — Сила напарнику, g — щит напарнику, t — кража при попадании, x — побег, q — залп по таймеру.
 const row=(act,type,id,name,hp,script,desc,traits={},second)=>({
@@ -175,6 +176,7 @@ export const enemyStatuses=[
 export const chargeKey=def=>def.charge==='attack'?'frostShell':'magnetism'
 export const chargeLimit=(def,e)=>def.id==='conductor'&&e.phase===2?2:def.limit
 export function updateClock(e,def){
+ if(e.facet==='clock'){e.status.timer=clockTimer(e);return}
  if(!def.clock&&def.id!=='pickpocket')return
  const script=e.phase===2?def.second:def.seq
  // У Сердца Котельной во второй фазе залп открывает цикл.

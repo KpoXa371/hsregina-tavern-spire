@@ -41,16 +41,22 @@ module.exports=async function checkScenes(open,snap){
  }
  await p.emulateMedia({reducedMotion:'reduce'})
  const {fifthTerms,fifthCards}=await import('../docs/js/fifth.mjs')
+ const {expansionCards,expansionCommons}=await import('../docs/js/expansion.mjs')
+ const {cards59,commons59}=await import('../docs/js/cards-v59.mjs')
  // У новых веток имена карт и их эффектов различаются. Проверяем и Словарь, и сами карты.
  const direct=Object.keys(buildEffects).filter(id=>CARDS[id])
  const fifth=fifthCards.flatMap(([, ,branch])=>branch.map(([id])=>id))
  const dragons=Object.keys(CARDS).filter(id=>CARDS[id].hero==='dragon')
+ const added=[...expansionCards,...cards59].flatMap(([,,branch])=>branch.map(([id])=>id))
+ added.push(...[...expansionCommons,...commons59].map(([id])=>id))
  assert.equal(direct.length,54)
  assert.equal(fifth.length,36)
- assert.equal(dragons.length,33)
+ assert.equal(dragons.length,66)
+ assert.equal(new Set(added).size,231)
  assert.deepEqual(Object.keys(buildEffects).filter(id=>!CARDS[id]).sort(),
    ['mixture','overheat','tavernLevel',...fifthTerms.map(([id])=>id)].sort())
- const cards=[...direct,...fifth,...dragons]
+ const cards=[...new Set([...direct,...fifth,...dragons,...added])]
+ const owner=id=>CARDS[id].hero==='all'?'keeper':CARDS[id].hero
  function fight(hero,ids){
    const s=start(hero)
    act(s,{type:'node',id:available(s)[0].id})
@@ -60,11 +66,39 @@ module.exports=async function checkScenes(open,snap){
    Object.assign(b.status,{str:3,dex:2})
    return s
  }
+ const touch=await p.context().newCDPSession(p)
+ const point=(type,x,y)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]})
+ const trail=fight('pack',['leapSpirit','marshTrail','guard'])
+ act(trail,{type:'play',index:0})
+ trail.battle.enemies.push(structuredClone(trail.battle.enemies[0]))
+ const expected=structuredClone(trail)
+ act(expected,{type:'play',index:0,spirit:1,target:1})
+ for(const gesture of ['tap','drag']){
+   await load(trail)
+   await tap('select:0');await tap('spirit:1')
+   await p.waitForSelector('.spirit-slot.picked[data-slot="1"]')
+   assert.match(await p.locator('.targetprompt').innerText(),/духа и врага/i)
+   if(gesture==='tap')await tap('target:1')
+   else{
+     const hand=await p.locator('[data-hand="0"]').boundingBox()
+     const foe=await p.locator('[data-a="target:1"]').boundingBox()
+     await point('touchStart',hand.x+hand.width/2,hand.y+hand.height/2)
+     await point('touchMove',foe.x+foe.width/2,foe.y+foe.height/2)
+     await p.waitForSelector('.aim-message[data-focus="1"]')
+     assert.match(await p.locator('.aim-message strong').innerText(),/Прыгун/i)
+     await point('touchEnd')
+   }
+   await p.waitForFunction(()=>!document.querySelector('#game').inert)
+   const played=await read()
+   assert.equal(played.stats.cardsPlayed,expected.stats.cardsPlayed,'Тропа по кочкам · '+gesture)
+   assert.deepEqual(played.battle.enemies.map(e=>e.hp),expected.battle.enemies.map(e=>e.hp))
+   assert.deepEqual(played.battle.pack.map(d=>d.reborn),[false,true])
+ }
  const overflow=[]
  for(const width of [390,340]){
    await p.setViewportSize({width,height:width===390?844:690})
-   for(const hero of new Set(cards.map(id=>CARDS[id].hero))){
-     const group=cards.filter(id=>CARDS[id].hero===hero)
+   for(const hero of new Set(cards.map(owner))){
+     const group=cards.filter(id=>owner(id)===hero)
      for(let i=0;i<group.length;i+=5){
        const ids=group.slice(i,i+5)
        const run=fight(hero,ids)
@@ -128,8 +162,6 @@ module.exports=async function checkScenes(open,snap){
  await p.waitForFunction(()=>!document.querySelector('#game').inert&&!document.querySelector('.dealt-back'))
  await tap('select:0')
  await checkDenText('selected')
- const touch=await p.context().newCDPSession(p)
- const point=(type,x,y)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]})
  const box=await p.locator('[data-hand="0"]').boundingBox()
  const x=box.x+box.width/2,y=box.y+box.height/2
  await point('touchStart',x,y)

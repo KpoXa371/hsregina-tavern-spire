@@ -23,7 +23,10 @@ function turnBonus(s,c,info){
  if(s.hero==='dragon'){
   if(ageBonus(c)||ageDiscount(c))return true
   const calls=info.ops.filter(([k])=>k==='battlecry'||k==='rallyCall').length
-  if(calls&&(p.choirDrake||b.breathMeter+calls*(p.duplicate?2:1)>=3))return true
+  if(calls){
+   const shifts=info.ops.find(([k])=>k==='shift')?.[c.gold?2:1]||0
+   if(p.choirDrake||b.breathMeter+(calls+shifts)*(p.duplicate?2:1)>=3)return true
+  }
  }
  if(type==='attack'&&(p.echo||b.attacks===2&&s.relics.includes('pin')))return true
  if(type==='skill'&&b.skills===2&&s.relics.includes('flute'))return true
@@ -76,8 +79,12 @@ function effectBonus(s,c,k,n,passes){
   case 'dueNow':return p.delayedBolt||p.delayedDraw||p.delayedGuard
   case 'rainCall':case 'cloudBank':return p.storm
   case 'supercell':return b.circuits
+  case 'tillHit':return s.gold>=20
+  case 'discardHit':return b.discard.length
+  case 'flaskWall':return s.potions?.length
   case 'ashComet':return b.exhaust.length
   case 'sift':return b.hand.some(junk)
+  case 'salvage':return b.discard.some(card=>!junk(card))
   case 'dejaVu':case 'traceCard':return b.previous
   // Алхимия.
   case 'lastRoot':return s.hp*2<=s.maxHp
@@ -89,7 +96,7 @@ function effectBonus(s,c,k,n,passes){
   case 'rubySalvo':case 'acidBatch':return b.hand.some(x=>x.id==='gem')
   case 'retort':case 'elixirKit':return p.nightBrew
   // Орбита.
-  case 'microbots':return c.id==='copperCloud'&&drones.length+passes>5
+  case 'microbots':return (c.id==='copperCloud'||c.id==='swarmCell')&&drones.length+passes>5
   case 'swarmFire':case 'rail':case 'sortie':case 'hotLaunch':case 'chipOff':case 'overload':return drones.length
   case 'moduleFusion':return drones.length>=2
   case 'magnet':return drones.some(d=>d.power<droneLimit(d))
@@ -119,7 +126,7 @@ function effectBonus(s,c,k,n,passes){
   case 'shift':return b.breathMeter+n*passes>=3||b.shifts%3+n*passes>=3||p.slipstream&&b.shiftTurn!==b.turn
   case 'roarHit':return b.cries
   case 'turnHit':return b.shifts
-  case 'incubate':return b.hand.some(x=>retained(x.id)&&(x.age||0)<3)
+  case 'incubate':return b.hand.some(x=>x!==c&&retained(x.id)&&(x.age||0)<3)
  }
  return false
 }

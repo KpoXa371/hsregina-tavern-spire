@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {eventAt,createRun,EVENTS,HEROES,CARDS,ENEMIES,RELICS,act,canChoose,eventTargets} from '../docs/js/engine.mjs'
 import {bossChapter,script,track,storyState,allChapters} from '../docs/js/story.mjs'
 import {eventPool} from '../docs/js/events.mjs'
+import {newEncounters,newVoyages} from '../docs/js/expansion-events.mjs'
 import {eventArt} from '../docs/js/event-art.mjs'
 import {bossLore} from '../docs/js/lore.mjs'
 const encounter=(id,hero='keeper')=>{
@@ -16,9 +17,9 @@ const encounter=(id,hero='keeper')=>{
 test('В каждом акте свой набор встреч без повторов и с редкими сюжетами',()=>{
  const gallery=new Set()
  for(const chapter of [1,2,3]){
-  const pool=eventPool(EVENTS,{act:chapter})
-  assert.equal(pool.length,24)
-  assert.equal(pool.filter(e=>e.rare).length,7)
+  const pool=eventPool(EVENTS,{act:chapter,biomes:CLASSIC})
+  assert.equal(pool.length,28)
+  assert.equal(pool.filter(e=>e.rare).length,8)
   for(const event of pool){
    const s=encounter(event.id)
    s.act=chapter
@@ -38,9 +39,9 @@ test('В каждом акте свой набор встреч без повт�
   for(let n=0;n<100;n++){
    const seed='test'+n,run=new Set()
    for(let floor=2;floor<=13;floor++){
-    const id=eventAt({seed,act:chapter,floor})
+    const id=eventAt({seed,act:chapter,floor,biomes:CLASSIC})
     assert.equal(EVENTS[id].act,chapter)
-    assert.equal(eventAt({seed,act:chapter,floor,hero:'mech',gold:0}),id)
+    assert.equal(eventAt({seed,act:chapter,floor,biomes:CLASSIC,hero:'mech',gold:0}),id)
     run.add(id);seen.add(id)
     if(EVENTS[id].rare)rare++
    }
@@ -49,7 +50,39 @@ test('В каждом акте свой набор встреч без повт�
   assert.equal(seen.size,pool.length)
   assert(rare>=100&&rare<300)
  }
- assert.equal(gallery.size,72)
+ assert.equal(gallery.size,84)
+})
+
+test('Сохранение до ротации биомов продолжает прежнюю последовательность встреч',()=>{
+ const expected=[
+  'chute mirrorHall barter frog exchange cheeseVault chalk cellarBells fortune coupon wheel caskRace',
+  'contract press glassOrchard blueprint blackMarket drone auction magnet jukebox quill library spareHeart',
+  'firstMatch snowglobe thaw lastTrain pawn cocoaFinal ice obelisk puppet sub whiteStag compass'
+ ]
+ for(const [index,rooms] of expected.entries()){
+  const s={seed:'legacy-rooms',layout:5,act:index+1}
+  assert.equal(eventPool(EVENTS,s).length,24)
+  assert.deepEqual(Array.from({length:12},(_,i)=>eventAt({...s,floor:i+2})),rooms.split(' '))
+ }
+})
+
+test('В 20 новых встречах есть безопасная награда даже при 1 ХП. У каждого героя свой ответ',()=>{
+ const entries=[...newEncounters.map(row=>EVENTS[row[2]]),...Object.values(newVoyages).flat().map(row=>EVENTS[row[1]])]
+ assert.equal(new Set(entries).size,20)
+ const answers=[]
+ for(const {id,act:chapter,options} of entries){
+  answers.push(...options.filter(o=>o.hero).map(o=>o.hero))
+  assert.equal(options.at(-1).effect,'')
+  for(const hero in HEROES){
+   const s=encounter(id,hero)
+   Object.assign(s,{act:chapter,gold:0,hp:1,potions:[],deck:[{id:'gem',gold:true}]})
+   const index=options.findIndex((o,i)=>!o.hero&&/^(?:cash|heal|max)\d+(?: (?:cash|heal|max)\d+)*$/.test(o.effect)&&canChoose(s,i))
+   assert(index>=0,id)
+   act(s,{type:'choose',index})
+   assert(s.phase==='event'&&(s.hp>1||s.gold>0),id)
+  }
+ }
+ assert.deepEqual(answers.sort(),Object.keys(HEROES).sort())
 })
 
 test('Семь новых сцен на акт. У каждого героя свой ответ и выбор без золота и зелий',()=>{
@@ -233,9 +266,9 @@ test('Встречи следуют за биомом, общие сцены о�
  const pictures=new Set(),lines=new Set()
  for(const biome of biomeKeys){
   const local=Object.values(EVENTS).filter(e=>e.biome===biome)
+  assert.equal(local.length,6)
+  assert.equal(local.filter(e=>e.rare).length,2)
   if(!CLASSIC.includes(biome)){
-   assert.equal(local.length,4)
-   assert.equal(local.filter(e=>e.rare).length,1)
    for(const e of local){
     assert(e.lore.length>25&&e.pose&&e.aside.length>15)
     assert(e.options.length>=3&&e.options.some(o=>!o.effect))
@@ -247,7 +280,8 @@ test('Встречи следуют за биомом, общие сцены о�
    const biomes=biomeKeys.filter(k=>k!==biome).slice(0,2)
    biomes.splice(act-1,0,biome)
    const pool=eventPool(EVENTS,{biomes,act})
-   assert.equal(pool.length,18+local.length)
+   assert.equal(pool.length,22+local.length)
+   assert.equal(pool.filter(e=>e.rare).length,8)
    assert(pool.every(e=>e.biome?e.biome===biome:e.act===act))
    assert(local.every(e=>pool.includes(e)))
    for(const ascension of [0,15]){
@@ -263,6 +297,6 @@ test('Встречи следуют за биомом, общие сцены о�
    }
   }
  }
- assert.equal(lines.size,16)
- assert.equal(pictures.size,16)
+ assert.equal(lines.size,24)
+ assert.equal(pictures.size,24)
 })

@@ -12,11 +12,10 @@ for(const key of Object.keys(defaults)){
  if(v>=0&&v<=100)levels[key]=v
 }
 let muted=read('muted','0')==='1', ctx, bus, musicGain, musicBus, wind
-let scene={place:'home',act:1},sleepTimer=0,foreground=true
+let scene={place:'home',act:1},sleepTimer=0,foreground=true,paused=false
 let voices=0,voiceLimit=16,lastMascot=-Infinity,bossImpact=-Infinity
-const light=()=>compact.matches||saving()
+const light=()=>saving()
 function budget(){musicBus?.setLight(light())}
-compact.addEventListener?.('change',budget)
 document.addEventListener('spire-power',budget)
 function deferSleep(){
  clearTimeout(sleepTimer)
@@ -27,6 +26,19 @@ function deferSleep(){
 }
 function resume(){
  if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{})
+}
+const inactive=()=>paused||document.hidden||!foreground
+function syncAudio(){
+ if(!ctx)return
+ if(inactive()){
+  clearTimeout(sleepTimer)
+  ctx.suspend?.().catch(()=>{})
+ }else if(!muted&&levels.music)ctx.resume().catch(()=>{})
+}
+export function pauseAudio(enabled){
+ if(paused===enabled)return
+ paused=enabled
+ syncAudio()
 }
 export const isMuted=()=>muted||!(levels.music||levels.effects)
 export const mix=()=>({...levels,muted})
@@ -63,16 +75,22 @@ export function toggleSound(){
  if(!muted)sound('block')
 }
 export function soundtrack(place,s,chapter=0){
- const battle=place==='battle'?s?.battle:null
- const lead=battle?.enemies.find(e=>e.hp>0)
- scene=lead?{place:'battle',type:battle.type,enemy:lead.id,phase:lead.phase,act:s.act,seed:s.seed+'-'+s.path.at(-1)}:
-  {place:['home','shop'].includes(place)?place:'map',act:chapter||s?.act||1}
- scene.hero=s?.hero
- scene.biome=biomeId(s||{},scene.act)
+ const act=chapter||s?.act||1
+ scene={place,act,hero:s?.hero,biome:biomeId(s||{},act)}
+ if(place==='result')scene.won=!!(s?.won||s?.trueEnding)
+ if(place==='battle'||place==='bossIntro'){
+  // Гибель первого врага в отряде не должна менять тему посреди боя.
+  const battle=s.battle,lead=battle?.enemies[0]
+  scene.type=place==='bossIntro'?'boss':battle.type
+  scene.enemy=lead?.id||s.enemy
+  if(scene.enemy==='archon')scene.facet=lead?.facet||s.facet
+  scene.phase=lead?.phase||1
+  if(battle)scene.seed=s.seed+'-'+s.path.at(-1)
+ }
  if(musicBus&&!muted&&levels.music)musicBus.set(scene)
 }
 export function wake(){
- if(isMuted()||document.hidden||!foreground)return
+ if(isMuted()||inactive())return
  if(!ctx){
   const Audio=window.AudioContext||window.webkitAudioContext
   if(!Audio)return
@@ -184,12 +202,12 @@ const mascotNotes={'victory-wheel':[659,988],love:[523,659],shock:[1175],rage:[2
 const climb=cue=>2**([0,2,4,7][Math.min(3,Math.max(0,(cue?.combo||1)-1))]/12)
 const vary=()=>.96+Math.random()*.08
 export function sound(type,cue){
- if(!ctx||muted||!levels.effects||document.hidden||!foreground)return
+ if(!ctx||muted||!levels.effects||inactive())return
  if(type==='mascot'){
   if(!Object.hasOwn(mascotNotes,cue)||ctx.currentTime-lastMascot<.5)return
   lastMascot=ctx.currentTime
  }
- const mobile=light()
+ const mobile=compact.matches||saving()
  // Оставляем запас под финальный удар и фанфары даже в длинном комбо.
  voiceLimit=type==='victory'||type==='defeat'?16:type==='bossFinish'?14:12
  if(!levels.music){resume();deferSleep()}
@@ -421,10 +439,6 @@ export function burst(fx,buzz,action){
 
 observeActivity(active=>{
  foreground=active
- if(active){if(ctx)wake()}
- else{
-  clearTimeout(sleepTimer)
-  stopParticles()
-  ctx?.suspend?.().catch(()=>{})
- }
+ if(!active)stopParticles()
+ syncAudio()
 })

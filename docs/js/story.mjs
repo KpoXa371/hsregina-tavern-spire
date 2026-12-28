@@ -1,5 +1,6 @@
 import {BIOMES,biomeId,biomeFor,CLASSIC} from './biomes.mjs'
-import {rivalTalk} from './boss-stories.mjs'
+import {rivalTalk,archonGreetings} from './boss-stories.mjs'
+import {facetFor} from './archon.mjs'
 import {HEROES,ENEMIES,EVENTS,CARDS,POTIONS,potionSlots} from './engine.mjs'
 export {acts,bosses,chapters,allChapters,specific,storyState,invite,track,followUp,merchant,script}
 
@@ -45,6 +46,7 @@ function invite(story,key,hero,run){
  if(run?.biomes&&key!=='prologue'){
   story.routes??={}
   story.routes[mark]={biomes:[...run.biomes]}
+  if(rivalTalk[key]?.id==='archon')story.routes[mark].facet=facetFor(run)
  }else if(story.routes)delete story.routes[mark]
  if(key.startsWith('before')){
   story.openings??={}
@@ -262,6 +264,14 @@ function script(key,hero,approach,route){
  const rival=rivalTalk[key]
  const part=chapterPart(key,route)
  const slides=originalSlides(key,hero,approach,part)
+ if(rival?.id==='archon'){
+  const facet=facetFor(route)
+  for(const slide of slides)slide.facet=facet
+  if(key.startsWith('before')){
+   const opening=slides[0].lines[0]
+   opening.text=opening.text.replace(rival.threat,archonGreetings[facet])
+  }
+ }
  if(!route?.biomes||key==='prologue')return slides
  const current=biomeId(route,part)
  for(const slide of slides){

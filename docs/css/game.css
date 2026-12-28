@@ -458,8 +458,27 @@ nav button:nth-child(2) .ico{color:#ffd651}
 .codexbar progress{min-width:50px;flex:1;height:10px;accent-color:#c084fc;background:#291842;border-radius:7px;overflow:hidden}
 progress::-webkit-progress-bar{background:#281b3a}
 progress::-webkit-progress-value{background:linear-gradient(90deg,#9b56f2,#ffc356);border-radius:7px}
-.archonart{margin:10px auto;width:65%;max-height:30dvh;aspect-ratio:1}
+.archonart{margin:8px auto;width:min(55%,23dvh);aspect-ratio:1}
 .secretroom{background:radial-gradient(ellipse at top,#41195663,#110b1f);justify-content:flex-start}
+.secretroom p{font-size:14px;line-height:1.4;margin:0 0 15px}
+[data-facet=chaos]{--facet:#e1b5ff;--aura:#ac4dfcef}
+[data-facet=mirror]{--facet:#a7ebff;--aura:#48dfffea}
+[data-facet=clock]{--facet:#ffde86;--aura:#ff9b24ef}
+[data-facet=prisms]{--facet:#96ffd6;--aura:#37eca6ee}
+.foe[data-rank=boss][data-facet]{--halo:var(--aura)}
+.facet-rule{
+ margin:12px auto;padding:10px 12px;border:1px solid var(--aura);border-radius:14px;
+ background:#170d27b0;font-size:14px;line-height:1.34;text-align:center
+}
+.facet-rule b,.foe[data-facet] .foename strong{display:block;color:var(--facet)}
+.facet-rule b{font-size:16px;margin-bottom:3px}
+.facet-state{border-color:var(--aura);color:var(--facet)}
+@media(max-height:700px){
+ .secretroom{padding:10px 14px}
+ .secretroom .archonart{width:18dvh;margin:4px auto}
+ .secretroom p,.secretroom .facet-rule{font-size:13px;line-height:1.3}
+ .secretroom .facet-rule{margin:8px auto;padding:7px 10px}
+}
 @media(max-height:740px){
  .cinema{padding:7px 15px 12px}.storyart{min-height:105px;margin-top:3px}
  .cinema .dialogue{gap:7px;margin:9px auto}.bubble{padding:8px 12px;font-size:13px}

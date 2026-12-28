@@ -39,7 +39,7 @@ test('Все продажи и трансмутации отклоняют пр�
 test('Оценка колоды · пять ступеней стоимости, ★, Триплет и полное исцеление',()=>{
  const ids=['strike',...['common','rare','epic','legendary'].map(r=>Object.values(CARDS).find(c=>c.hero==='all'&&!c.token&&c.rarity===r).id)]
  for(const [rank,id] of ids.entries()){
-  for(const name of ['barter','blueprint','tornStub','pawn','stewPot','oddsDesk']){
+  for(const name of ['barter','blueprint','tornStub','pawn','stewPot','oddsDesk','whaleBank','redIndex','waxPact']){
    const index=EVENTS[name].options.findIndex(o=>/cull/.test(o.effect))
    let last=0
    for(const c of [card(id),card(id,true),card(id,true,true)]){
@@ -51,10 +51,10 @@ test('Оценка колоды · пять ступеней стоимости,
     assert.equal(s.event.loot[0].change,'removed')
     assert.equal(!!s.event.loot[0].triplet,c.triplet)
     assert(q.label)
-    if(name==='stewPot'||name==='oddsDesk'){
+    if(['stewPot','oddsDesk','redIndex','waxPact'].includes(name)){
      assert.equal(s.hp,1+q.hp)
      assert.equal(s.maxHp,cap+q.maxHp)
-     if(name==='stewPot'){
+     if(name==='stewPot'||name==='redIndex'){
       if(rank===4){assert.equal(s.hp,s.maxHp);assert(q.maxHp>=3)}
       else if(!c.gold)assert.equal(q.hp,[4,8,14,22][rank])
      }
@@ -87,7 +87,11 @@ test('Пресс и театр · точное качество показанн
   ['salvage',[card('raffle'),card('sprint')],'epic',true],
   ['puppet',[card('guard')],'rare',false],
   ['puppet',[card('guard',true)],'epic',false],
-  ['puppet',[card('raffle')],'epic',true]
+  ['puppet',[card('raffle')],'epic',true],
+  ['silverShears',[card('strike'),card('guard')],'rare',false],
+  ['silverShears',[card('raffle'),card('sprint')],'epic',true],
+  ['diceGate',[card('guard')],'rare',false],
+  ['diceGate',[card('raffle')],'epic',true]
  ]){
   const s=event(name,hero)
   s.deck.push(...materials)
@@ -98,12 +102,12 @@ test('Пресс и театр · точное качество показанн
   assert.equal(added.change,'added')
   assert.equal(d.rarity,rarity)
   assert.equal(added.gold,gold)
-  if(name==='puppet')assert.equal(d.type,'attack')
+  if(name==='puppet'||name==='diceGate')assert.equal(d.type,'attack')
   assert.equal(added.id,s.deck.at(-1).id)
  }
 })
-test('В Колоколах и Оттепели доплата зависит от выбранного флакона. Ошибка не меняет пояс',()=>{
- for(const id of ['cellarBells','thaw']){
+test('Доплата за реликвию зависит от выбранного флакона. Ошибка не меняет пояс',()=>{
+ for(const id of ['cellarBells','thaw','waxPact','skyRoot']){
   const s=event(id)
   const index=EVENTS[id].options.findIndex(o=>o.effect==='drink classloot')
   const rare=Object.keys(POTIONS).find(id=>POTIONS[id].rarity==='rare')
