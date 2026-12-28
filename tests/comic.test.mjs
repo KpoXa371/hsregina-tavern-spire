@@ -79,9 +79,10 @@ function checkSprite(art,pose){
  assert.equal(attrs.preserveAspectRatio,'xMidYMid meet',pose)
  assert(+attrs.width>0&&+attrs.height>0,pose)
  assert.deepEqual({width:+attrs.width,height:+attrs.height},ratios.get(sprites[pose]),'Размер PNG · '+pose)
- const graph=art.match(/<filter [^>]*tavernLight[^>]*>([\s\S]*?)<\/filter>/)?.[1]
- assert(graph&&!/feMorphology|feColorMatrix/.test(graph))
- assert((graph.match(/feDropShadow/g)||[]).length<=2)
+ assert.doesNotMatch(art,/<filter\b|feDropShadow|feMorphology|feColorMatrix/)
+ const light=art.indexOf('tavernGlow)')
+ const shadow=art.indexOf('tavernShadow)')
+ assert(light>0&&light<shadow&&shadow<art.indexOf('class="tavern-sprite"'),pose)
  return attrs.href
 }
 for(const mode of ['portrait','waist','face','full']){
@@ -92,7 +93,6 @@ for(const mode of ['portrait','waist','face','full']){
    assert.match(art,/^<svg\b/)
    const viewBox=art.match(/viewBox="([^"]+)"/)?.[1].split(/\s+/).map(Number)
    assert(viewBox?.length===4&&viewBox.every(Number.isFinite)&&viewBox[2]>0&&viewBox[3]>0,pose)
-   assert.match(art,/<filter\b/)
    assert.doesNotMatch(art,/<img\b|undefined|NaN|Infinity/i)
    files.add(checkSprite(art,pose))
    const local=new Set()

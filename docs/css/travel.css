@@ -82,7 +82,7 @@
 .forge-stage>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .forge-actions{position:relative;width:min(78%,272px);height:100%;display:grid;place-items:center}
 .forge-actions small{color:#efd0c9;font-size:12px;text-align:center}
-.forge-actions [hidden],.forge-continue::after{display:none}
+.forge-actions [hidden]{display:none}
 .forge-continue{min-height:46px;box-shadow:0 3px 0 #9c511b,0 0 22px #f59d312e}
 .forge-continue:focus-visible{outline:2px solid #fff4bf;outline-offset:4px}
 .forged .forge-work::before{
@@ -105,9 +105,10 @@
  box-shadow:inset 0 0 18px #ffa81755,0 0 0 2px #a6581d,0 0 19px #ffcd55aa,0 0 68px #fb922b69
 }
 .forge-result .card-title{color:#ffeb95;text-shadow:0 1px 2px #240e0a}
-.forge-result .card-foil::before{animation:none}
 @media(prefers-reduced-motion:no-preference){
- html:not([data-power-saving]) .forged:not(.forge-skipped) .forge-result .card-foil::before{animation:forge-sheen .59s .05s ease-in-out both}
+ html:not([data-power-saving]) .forged:not(.forge-skipped) .forge-result .card-foil::before{
+  content:"";position:absolute;inset:0;opacity:0;animation:sheen .59s .05s ease-in-out
+ }
 }
 .forge-raw{position:relative}
 .forge-raw::after{
@@ -123,7 +124,6 @@
  opacity:1;background:radial-gradient(ellipse at 50% 35%,#fffccc,#ffcb4ccc 20%,#ff761766 55%,#a1311724)
 }
 .forge-skipped :is(canvas,.forge-flash,.way-hammer,.way-star){display:none}
-@keyframes forge-sheen{from{transform:translate3d(-110%,0,0)}to{transform:translate3d(110%,0,0)}}
 .forge-title{
  position:absolute;bottom:calc(100% + 50px);width:140%;white-space:nowrap;display:flex;
  align-items:center;justify-content:center;gap:13px;font:24px/1.3 var(--head);letter-spacing:.3px;
@@ -151,11 +151,13 @@
 
 /* Последняя отметка на шкале босса гаснет вместе с ударной волной. */
 @media(prefers-reduced-motion:no-preference){
- html:not([data-power-saving]) .foe.boss-finish .lifebar{
+ html:not([data-power-saving]) .foe.boss-finish .lifebar::after{
+  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;opacity:0;
+  box-shadow:0 0 0 2px #fff3ad,0 0 24px #ffae21,inset 0 0 12px #fff7ab;
   animation:boss-ember .235s ease-out
  }
 }
 @keyframes boss-ember{
- from{box-shadow:0 0 0 2px #fff3ad,0 0 24px #ffae21,inset 0 0 12px #fff7ab}
- to{box-shadow:0 0 0 5px #ffe16c00,0 0 42px #f7a30c00}
+ from{opacity:1}
+ to{opacity:0;transform:scale(1.05,1.25)}
 }

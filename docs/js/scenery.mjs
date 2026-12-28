@@ -1,20 +1,68 @@
-import {compact} from './display-budget.mjs'
-// Не строим оба SVG на телефоне. При смене ориентации обновляем только на границе ширины.
-export function mountScenery(){
+import {compact,sceneryRatio} from './display-budget.mjs'
 
+// Внешний SVG не наследует палитру сцены. Задаём цвета и размер до загрузки в Image.
+function loadScene(svg,room,width,height){
+ const style=getComputedStyle(room)
+ const source=svg.replace('width="100%" height="100%"',`width="${width}" height="${height}"`)
+  .replace(/var\((--\w+),([^)]+)\)/g,(_,name,base)=>style.getPropertyValue(name).trim()||base)
+ return new Promise((resolve,reject)=>{
+  const image=new Image()
+  image.onload=()=>resolve(image)
+  image.onerror=reject
+  image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(source)
+ })
+}
+export function mountScenery(){
+ const svg=tavern()
  const room=document.getElementById('room')
  const walls=document.getElementById('walls')
- function sync(){
-  if(compact.matches){
-   room.replaceChildren();walls.replaceChildren()
+ const stage=document.getElementById('stage')
+ const root=document.documentElement
+ let current='',pending
+ async function sync(){
+  if(!compact.matches){
+   if(walls.firstElementChild)return
+   pending=null;current=''
+   room.innerHTML=svg
+   walls.innerHTML=svg.replaceAll('id="','id="wide-').replaceAll('url(#','url(#wide-').replaceAll('href="#','href="#wide-')
    return
   }
-  const svg=tavern()
-  room.innerHTML=svg
-  walls.innerHTML=svg.replaceAll('id="','id="wide-').replaceAll('url(#','url(#wide-').replaceAll('href="#','href="#wide-')
+  if(walls.firstElementChild){walls.replaceChildren();room.replaceChildren()}
+  const w=room.clientWidth,h=room.clientHeight,scale=sceneryRatio()
+  if(!w||!h)return
+  const key=[stage.dataset.climate||'0',root.dataset.biome,w,h,scale].join(':')
+  // Храним только видимый холст. До замены не убираем его со сцены.
+  if(current===key){pending=null;return}
+  if(pending?.key===key)return
+  const job=pending={key}
+  const width=Math.round(w*scale),height=Math.round(h*scale)
+  try{
+   const image=await loadScene(svg,room,width,height)
+   if(pending!==job)return
+   const canvas=document.createElement('canvas')
+   canvas.className='scenery-baked'
+   canvas.width=width;canvas.height=height
+   canvas.getContext('2d').drawImage(image,0,0)
+   room.replaceChildren(canvas)
+   current=key
+  }catch{
+   // Если WebView не поддерживает растеризацию SVG, оставляем градиент сцены.
+   if(pending!==job)return
+   room.replaceChildren();current=''
+  }
+  pending=null
  }
+ const colors=new MutationObserver(changes=>{
+  if(changes.some(c=>c.oldValue!==c.target.getAttribute(c.attributeName)))sync()
+ })
+ colors.observe(stage,{attributeFilter:['data-climate'],attributeOldValue:true})
+ colors.observe(root,{attributeFilter:['data-biome'],attributeOldValue:true})
+ if(typeof ResizeObserver==='function')new ResizeObserver(sync).observe(room)
+ window.addEventListener('resize',sync)
+ document.addEventListener('spire-power',sync)
  compact.addEventListener('change',sync)
- sync()
+ // Первый экран задаёт биом в конце текущей задачи. Не запекаем промежуточную палитру.
+ queueMicrotask(sync)
 }
 
 export function tavern(){
@@ -74,7 +122,6 @@ export function tavern(){
  <use href="#col"/><use href="#col" transform="translate(1000 0)scale(-1 1)"/>
  <use href="#wall"/><use href="#wall" transform="translate(1000 0)scale(-1 1)"/>
  <ellipse cx="500" cy="505" rx="162" ry="24" fill="url(#haze)"/>
- ${copies(49,i=>`<circle class="ember" cx="${rnd()*995}" cy="${170+rnd()*523}" r="${.6+1.6*rnd()}" fill="#ffcf77" style="animation-delay:-${rnd()*9}s;animation-duration:${3+rnd()*8}s"/>`)}
  </svg>`
  return svg
 }

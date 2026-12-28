@@ -60,17 +60,20 @@ export function showBiome({name,detail}){
  once(ribbon,[{opacity:0,transform:'translateY(-9px)'},{opacity:1,transform:'none'}],180)
  once(ribbon,[{opacity:1},{opacity:0,transform:'translateY(-6px)'}],200,1000,()=>ribbon.remove(),'none')
 }
+export function flashFoil(card,delay=0){
+ const foil=card.querySelector('.card-foil')
+ if(!foil||foil.closest('.tired')||!accents())return
+ const glint=document.createElement('span')
+ glint.className='foil-flash'
+ foil.append(glint)
+ once(glint,[{opacity:0,transform:'translateX(-100%)'},{opacity:1,offset:.4},
+  {opacity:0,transform:'translateX(100%)'}],550,delay,()=>glint.remove())
+}
 export function showRewards(){
  if(!accents())return
  for(const [i,row] of document.querySelectorAll('.prize .reward-row').entries()){
   once(row,[{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}],230,45*i)
-  const foil=row.querySelector('.legendary .card-foil')
-  if(!foil)continue
-  const glint=document.createElement('span')
-  glint.className='reward-glint'
-  foil.append(glint)
-  once(glint,[{opacity:0,transform:'translateX(-100%)'},{opacity:1,offset:.4},
-   {opacity:0,transform:'translateX(100%)'}],350,90+45*i,()=>glint.remove())
+  flashFoil(row,90+45*i)
  }
 }
 export function showScore(points,celebrate){
@@ -128,6 +131,7 @@ export function deal(state,old,action){
    ],{duration:330,delay,fill:'backwards',easing:'ease-out'})
    sleeve.animate([{opacity:1},{opacity:1,offset:.59},{opacity:0,offset:.72},{opacity:0}],{duration:330,delay,fill:'both'})
    frame.onfinish=frame.oncancel=()=>sleeve.remove()
+   flashFoil(dest,delay+240)
  }
 }
 export function clearCards(before,after,action,fx){

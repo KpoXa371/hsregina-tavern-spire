@@ -1,4 +1,3 @@
-import {compact,saving} from './display-budget.mjs'
 import {biomeCreatures} from './biome-art.mjs'
 import {fifthArt} from './fifth-art.mjs'
 // Пространство имён каждой миниатюры изолировано.
@@ -2358,24 +2357,23 @@ function expression(symbol){
  }
 }
 
-// У мобильного спрайта ореол статичен и находится за пределами слоя дыхания.
-// На большом экране оставляем одну тонкую обводку исходного силуэта.
+// Ореол и тень остаются на месте, пока спрайт дышит.
 function spriteFrame(src,w,h,cx,y,scale,focus=src.axis){
- const pen=w===96 ? .95 : w===120 ? 1.35 : 1.75
- const plain=compact?.matches||saving()
- const outline=plain?'':`<filter id="@tavernLight" filterUnits="userSpaceOnUse" x="-14" y="-14" width="${w+28}" height="${h+28}" color-interpolation-filters="sRGB">
-  <feDropShadow dx="0" dy="${pen*.55}" stdDeviation="${pen*.68}" flood-color="#201326"/>
- </filter>`
- return `<defs>${outline}<radialGradient id="@tavernGlow">
-  <stop stop-color="#ffe087" stop-opacity=".53"/><stop offset=".58" stop-color="#ffb05d" stop-opacity=".24"/>
+ const foot=Math.min(h*.96,y+scale*(src.foot-src.top))
+ return `<defs><radialGradient id="@tavernGlow">
+  <stop stop-color="#fff5c3" stop-opacity=".89"/><stop offset=".55" stop-color="#ffbf5d" stop-opacity=".52"/>
+  <stop offset=".78" stop-color="#ffa9f0" stop-opacity=".23"/>
   <stop offset="1" stop-color="#da97ff" stop-opacity="0"/>
+ </radialGradient><radialGradient id="@tavernShadow">
+  <stop stop-color="#10051c" stop-opacity=".74"/><stop offset="1" stop-color="#10051c" stop-opacity="0"/>
  </radialGradient></defs>
  <ellipse cx="${cx}" cy="${h*.45}" rx="${w*.49}" ry="${h*.52}" fill="url(#@tavernGlow)"/>
- <g class="tavern-sprite"><g${plain?'':' filter="url(#@tavernLight)"'}>
+ <ellipse cx="${cx}" cy="${foot}" rx="${w*.39}" ry="${h*.04}" fill="url(#@tavernShadow)"/>
+ <g class="tavern-sprite">
   <g transform="translate(${cx} ${y}) scale(${scale}) translate(${-focus} ${-src.top})">
    <image href="./assets/${src.file}.png" x="0" y="0" width="${src.w}" height="${src.h}" preserveAspectRatio="xMidYMid meet"/>
   </g>
- </g></g>`
+ </g>`
 }
 
 const lampGlow=`<defs><radialGradient id="@taper">

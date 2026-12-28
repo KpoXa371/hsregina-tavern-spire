@@ -36,7 +36,15 @@ b,strong{font-weight:800}
  box-shadow:inset 0 -3px #bf671c99,inset 0 2px #fff5bb80,0 4px 16px #f4a82426,0 3px #4d2425}
 .goldBtn .ico,.purpleBtn .ico{width:23px;height:23px}
 .goldBtn small{color:#55242b;letter-spacing:0;font-weight:800}
-.goldBtn:after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 25%,#fff5,transparent 75%);animation:sheen 5s infinite;pointer-events:none}
+/* При нажатии меняем псевдоэлемент. Блик повторяется без принудительного пересчёта стилей. */
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-power-saving]) .goldBtn:not(:disabled,.press-glint)::after,
+ html:not([data-power-saving]) .goldBtn.press-glint:enabled::before{
+  content:'';position:absolute;inset:0 0 0 60%;pointer-events:none;opacity:0;
+  background:linear-gradient(115deg,transparent 18%,#fffcae77 48%,#fffbddc7 62%,#fff7b64a 75%,transparent 96%);
+  animation:button-sheen .6s ease-out
+ }
+}
 .purpleBtn,.endbtn{color:#fff;background:linear-gradient(150deg,#7932c5,#4c218d);border:1px solid #ba7afa;
  box-shadow:inset 0 2px #ffffff26,inset 0 -3px #11002448,0 3px #2b1148,0 4px 22px #a855f71d}
 .quiet{min-height:44px;font-weight:700}
@@ -53,10 +61,10 @@ b,strong{font-weight:800}
 #walls svg{min-width:100%;height:100%;opacity:.66}
 #walls:after{content:'';position:absolute;inset:0;background:radial-gradient(ellipse,#78359f20 25%,#1007202b 59%,#060312b0 95%)}
 #room{z-index:-1;background:linear-gradient(#19132d,#100a21)}
-#room svg{position:absolute;inset:0;opacity:.62}
+#room>:is(svg,.scenery-baked){position:absolute;inset:0;width:100%;height:100%;opacity:.62}
 #room:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,#10091baf,#1b0c2e45 37%,#0d071ac4 65%,#0d0a18)}
 [data-page=home] #room:after{background:linear-gradient(#0b0817d9,#160d294d 19%,#40096914 36%,#14092552 48%,#151026f5 62%,#0d0a18 98%)}
-[data-page=home] #room svg{opacity:1}
+[data-page=home] #room>:is(svg,.scenery-baked){opacity:1}
 #particles:not([data-active]){display:none}
 #particles{z-index:10;width:100%;height:100%}
 #game{isolation:isolate;display:flex;flex-direction:column;height:100%;overflow:hidden}
@@ -72,9 +80,8 @@ header,.brand{display:flex;align-items:center;gap:9px}
 .landing>*{flex:none;width:100%}
 .homehead{padding:13px 0 6px}
 .title{margin:clamp(7px,1.9vh,21px) 0 0;z-index:1}
-.title h1,.results h1{font-size:clamp(29px,8.35cqw,39px);line-height:1.14;letter-spacing:-1.3px;color:#ffdd60;
- background:linear-gradient(#fff9c9 12%,#ffd550 57%,#ffac34 96%);background-clip:text;-webkit-text-fill-color:transparent;
- filter:drop-shadow(0 2px 0 #763814) drop-shadow(0 3px 4px #0e021a)}
+.title h1,.results h1{position:relative;font-size:clamp(29px,8.35cqw,39px);line-height:1.14;letter-spacing:-1.3px;color:#ffdd60;
+ background:linear-gradient(#fff9c9 12%,#ffd550 57%,#ffac34 96%);background-clip:text;-webkit-text-fill-color:transparent}
 .title h1{text-transform:uppercase}
 .title .rule{font-size:10px;letter-spacing:3.3px;color:#e4b7ff;margin:8px 0 0;text-shadow:0 2px 3px #160528}
 .landing>.showcase{flex:1 0 169px;position:relative;display:flex;align-items:center;justify-content:space-between}
@@ -117,9 +124,8 @@ nav button:nth-child(2) .ico{color:#ffd651}
 
 @keyframes arrive{from{transform:translateY(12px) scale(.93);opacity:.15}}
 @keyframes breathe{50%{transform:translateY(-3px) scale(1.012)}}
-@keyframes sheen{0%,62%{transform:translateX(-115%)}88%,100%{transform:translateX(115%)}}
-@keyframes drift{from{transform:translateY(33px);opacity:0}40%{opacity:1}to{transform:translate(18px,-49px);opacity:0}}
-.ember{animation:drift 6s linear infinite}
+@keyframes sheen{from{transform:translateX(-105%);opacity:0}40%{opacity:1}to{transform:translateX(105%);opacity:0}}
+@keyframes button-sheen{from{transform:translateX(-250%);opacity:0}40%{opacity:1}to{transform:none;opacity:0}}
 
 
 .hud{background:linear-gradient(180deg,#100d1ff2 10%,#1d122bd9);border-bottom:1px solid #bc87ee4d;z-index:2;flex:none;padding:6px 12px 4px;box-shadow:0 6px 18px #12061669}
@@ -146,13 +152,12 @@ nav button:nth-child(2) .ico{color:#ffd651}
 .relic-list{display:grid;list-style:none;padding:0;margin:0;gap:10px}
 .relic-entry{display:flex;align-items:center;text-align:left;gap:12px;padding:13px 12px;border:1px solid #b682f749;
  background:linear-gradient(115deg,#34234d,#201831);border-radius:16px}
-.relic-picture{width:clamp(58px,17cqw,78px);aspect-ratio:1;flex:none;filter:drop-shadow(0 3px 7px #f4a84652)}
+.relic-picture{width:clamp(58px,17cqw,78px);aspect-ratio:1;flex:none}
 .relic-entry h3{font-size:16px;line-height:1.24;color:#ffdd84}
 .relic-list .relic-entry p{margin:5px 0 0;font-size:14px;line-height:1.45;color:#eee8fa}
 @media(max-height:740px){.belt .relic-count{height:31px}}
 @media(max-width:365px){.belt{gap:4px}.belt .potions{padding-left:5px;gap:3px}.belt .trinket{width:32px}.belt .relic-count{padding-inline:4px}}
 .trinket,.bottle,.empty{width:36px;height:36px;flex-shrink:0;display:grid;place-items:center}
-.trinket svg{filter:drop-shadow(0 1px 5px #facc1550)}
 .potions{gap:4px;padding-left:9px;border-left:1px solid #9a7ebc55}
 .bottle,.empty{border:1px solid #9c61d584;border-radius:11px;background:#1a102a}
 .bottle.on{background:#7135a2;box-shadow:inset 0 0 8px #f8ccff}
@@ -272,9 +277,9 @@ nav button:nth-child(2) .ico{color:#ffd651}
 .turnlog{font-size:12px;color:#e2c2ff}.turnlog .ico{width:16px}
 .enemyrow{flex:1;min-height:0;justify-content:center;align-items:stretch;padding:0 12px;gap:12px}
 .foe{display:flex;align-items:center;flex-direction:column;justify-content:center;flex:1;min-width:0;max-width:210px}
-.creature{flex:1;min-height:0;width:100%;max-height:210px;filter:drop-shadow(0 6px 6px #10071dbb)}
+.creature{flex:1;min-height:0;width:100%;max-height:210px}
 .creature svg{object-fit:contain;animation:breathe 3s ease-in-out infinite}
-.aim .creature{filter:drop-shadow(0 0 4px #ffdc72) drop-shadow(0 0 11px #ffac218f);cursor:crosshair}
+.aim .creature{cursor:crosshair}
 .intent{background:linear-gradient(#2c2149,#120e24);color:#e5ccff;font-size:14px;flex:none;
  border-radius:14px;min-height:33px;padding:4px 11px;border:1px solid #c090fbad;box-shadow:0 3px 6px #0e001c83;max-width:100%}
 .intent .ico{width:17px;height:17px}.intent.danger{font-size:16px;font-weight:900;color:#ffada2;background:linear-gradient(#682136,#310d24);border-color:#ff8370}
@@ -418,7 +423,7 @@ nav button:nth-child(2) .ico{color:#ffd651}
 .shards{border-radius:11px;padding:5px 7px;min-height:31px;color:#ffd86d;border:1px solid #ffbd5066;background:#4b2749a6;font-size:12px;gap:4px}
 .shardshop{margin-bottom:7px;background:linear-gradient(115deg,#49334e,#291937);border:1px solid #d59a536b}
 .shardshop b,.crown,.archonart+h3{color:#ffdd66}
-.crown .ico{width:18px;height:18px;vertical-align:middle;filter:drop-shadow(0 0 4px #fbbd4859)}
+.crown .ico{width:18px;height:18px;vertical-align:middle}
 .maphead h2{font-size:clamp(16px,4.7cqw,20px)}
 .cinema{display:flex;flex-direction:column;align-items:center;text-align:center;padding:12px 17px 19px;height:100%;
  background:linear-gradient(180deg,#100b21b5,#140b20a8 28%,#130e21f5 65%,#0d0a18)}
@@ -429,12 +434,12 @@ nav button:nth-child(2) .ico{color:#ffd651}
  background:radial-gradient(ellipse at center,#7a4589a0,transparent 71%)}
 .storyart>svg{position:absolute;inset:0;object-fit:cover;height:100%;width:100%;max-width:none;transform:scale(1.13);filter:saturate(1.17)}
 .storyart:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,#120c2500 69%,#100a1f 100%);pointer-events:none}
-.storyart .mascot{position:absolute;left:1%;width:45%;height:100%;bottom:-1%;z-index:1;filter:drop-shadow(0 5px 14px #2c1037)}
-.storyitem,.gifts,.storyactor{position:absolute;inset:7% 3% 3% 37%;filter:drop-shadow(0 4px 11px #1a0b32);animation:arrive .4s ease-out}
+.storyart .mascot{position:absolute;left:1%;width:45%;height:100%;bottom:-1%;z-index:1}
+.storyitem,.gifts,.storyactor{position:absolute;inset:7% 3% 3% 37%;animation:arrive .4s ease-out}
 .storyactor svg{animation:breathe 3s ease-in-out infinite}
 .storyitem{left:43%;top:50%;bottom:auto;transform:translateY(-50%) rotate(9deg);animation:none}
-.storyitem svg{aspect-ratio:1.6;height:auto;border:3px solid #ffd361;box-shadow:0 6px 40px #ffad2a55;border-radius:20px;overflow:hidden}
-.gifts{display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 9px #ffcc50aa)}
+.storyitem svg{aspect-ratio:1.6;height:auto;border:3px solid #ffd361;box-shadow:0 3px #552239,0 6px 12px #100719aa,0 0 24px #ffad2a66;border-radius:20px;overflow:hidden}
+.gifts{display:flex;align-items:center;justify-content:center}
 .gifts>svg{max-width:69%;min-width:0;flex:1;animation:breathe 3.8s infinite}
 .gifts>svg:nth-child(2){position:relative;top:-15%}
 .cinema .rule{font-size:10px;color:#d7acff;margin:8px 0}
@@ -453,7 +458,7 @@ nav button:nth-child(2) .ico{color:#ffd651}
 .codexbar progress{min-width:50px;flex:1;height:10px;accent-color:#c084fc;background:#291842;border-radius:7px;overflow:hidden}
 progress::-webkit-progress-bar{background:#281b3a}
 progress::-webkit-progress-value{background:linear-gradient(90deg,#9b56f2,#ffc356);border-radius:7px}
-.archonart{margin:10px auto;width:65%;max-height:30dvh;aspect-ratio:1;filter:drop-shadow(0 0 30px #b36bff66)}
+.archonart{margin:10px auto;width:65%;max-height:30dvh;aspect-ratio:1}
 .secretroom{background:radial-gradient(ellipse at top,#41195663,#110b1f);justify-content:flex-start}
 @media(max-height:740px){
  .cinema{padding:7px 15px 12px}.storyart{min-height:105px;margin-top:3px}
@@ -483,22 +488,23 @@ progress::-webkit-progress-value{background:linear-gradient(90deg,#9b56f2,#ffc35
 .card.epic:before,.listcard.epic:before,.store-row.epic:before{content:'';position:absolute;inset:2px;pointer-events:none;border-radius:inherit;background:var(--curl),var(--curl);background-position:0 0,0 0,100% 100%,100% 100%;background-size:28px 3px,3px 28px,29px 3px,3px 29px;z-index:2}
 .card.legendary{border-radius:23% 23% 12px 12px / 11% 11% 12px 12px;border-color:#ffc749}
 /* Блик движется внутри отдельной рамки. Выступающие кристалл и корона остаются целыми. */
-.card-foil{position:absolute;inset:0;pointer-events:none;z-index:2;border-radius:inherit;overflow:hidden}
-.card-foil:before{content:'';position:absolute;inset:0;
- background:linear-gradient(115deg,transparent 26%,#ffb26818 37%,#fffaca85 48%,#bafff940 53%,#e179ff32 58%,transparent 73%);
- transform:translate3d(-105%,0,0);animation:foil 4.2s ease-in-out infinite}
-:not(.legendary)>.card-foil{inset:2px;padding:2px;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude}
-:not(.legendary)>.card-foil:before{background:linear-gradient(115deg,transparent 20%,#fffff8 50%,transparent 80%);animation-duration:3.1s}
-@keyframes foil{0%,32%{transform:translate3d(-105%,0,0)}66%,100%{transform:translate3d(105%,0,0)}}
+.card-foil{
+ position:absolute;inset:0;pointer-events:none;z-index:2;border-radius:inherit;overflow:hidden;
+ --foil:#ffc249,#fffed1 22%,#92fff1 37%,#ffb1e6 59%,#ffed91 77%,#ff9220;
+ background:linear-gradient(45deg,#ffad26 7px,#fff9bd 8px,#ffca42 10px,transparent 11px),
+  linear-gradient(90deg,var(--foil)) top/100% 2px no-repeat,linear-gradient(-90deg,var(--foil)) bottom/100% 2px no-repeat,
+  linear-gradient(var(--foil)) left/2px 100% no-repeat,linear-gradient(0deg,var(--foil)) right/2px 100% no-repeat;
+ box-shadow:inset 0 0 0 1px #fff5b890,inset 0 0 8px #ffae235c
+}
 .card.legendary .card-title,.listcard.legendary b,.store-row.legendary b{color:#ffdf8a}
 .stone-seat{position:relative;width:100%;height:0;flex:none;pointer-events:none}
 .stone,.crest{position:absolute;left:50%;pointer-events:none;z-index:3;display:block;transform:translate(-50%,50%);bottom:0}
-.stone{width:17px;height:17px;filter:drop-shadow(0 1px 1px #0e0a1c) drop-shadow(0 0 3px var(--stone))}
-.stone.common{width:13px;height:13px;filter:drop-shadow(0 1px 1px #10091d)}
+.stone{width:17px;height:17px}
+.stone.common{width:13px;height:13px}
 .stone.epic,.stone.legendary{width:19px;height:19px}
 .stone-seat .stone{bottom:2px}
 .stone svg,.crest svg,.thumbnail .stone svg,.thumbnail .crest svg{display:block;width:100%;height:100%;border-radius:0;overflow:visible}
-.crest{width:72%;height:auto;transform:translate(-50%,0);top:-9px;bottom:auto;filter:drop-shadow(0 2px 1px #3e1a1b)}
+.crest{width:72%;height:auto;transform:translate(-50%,0);top:-9px;bottom:auto}
 .card.full .stone{width:32px;height:32px}
 .card.full .stone.common{width:23px;height:23px}
 .card.full .crest{top:-18px}
@@ -513,7 +519,6 @@ progress::-webkit-progress-value{background:linear-gradient(90deg,#9b56f2,#ffc35
  filter:none;opacity:1;color:#ffb5c1;font-size:clamp(11px,3.1cqw,13px);
  background:#32182a;border-color:#92405a;box-shadow:none
 }
-.rowplay .goldBtn:disabled:after{display:none}
 .rowplay .targetprompt.unavailable{color:#ffb5c1}
 .triplet-badge{
  position:absolute;z-index:4;right:4px;top:5px;border:1px solid #fff2a1;border-radius:6px;padding:1px 3px;
@@ -547,7 +552,6 @@ progress::-webkit-progress-value{background:linear-gradient(90deg,#9b56f2,#ffc35
 }
 .thumbnail .stone{bottom:1px}
 .thumbnail .crest{width:68%;top:-8px}
-@media(prefers-reduced-motion:reduce){.card-foil{display:none}}
 
 
 /* Тип определяет цвет тела и печати. Оправа, самоцвет и корона показывают редкость. */

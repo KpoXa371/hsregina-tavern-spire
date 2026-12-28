@@ -28,7 +28,7 @@ import {forecast,planFor,defenseForecast} from './forecast.mjs'
 import {animateCombat,rush,aim as drawAim,clearAim} from './combat-fx.mjs'
 import {wake,toggleSound,isMuted,sound,burst,soundtrack,mix,setLevel} from './fx.mjs'
 import {account,persist,top,board,syncLabel,refreshDay,restore,start,save,telegram,buzz,nav,setHeroName} from './client.mjs'
-import {deal,clearCards,finishEffects,showBiome,showRewards,showScore} from './flight.mjs'
+import {deal,clearCards,finishEffects,flashFoil,showBiome,showRewards,showScore} from './flight.mjs'
 import {ambient,setPowerSaving} from './idle.mjs'
 import {beforeTravel,afterTravel,workbench,rushForge} from './travel.mjs'
 import {mountScenery} from './scenery.mjs'
@@ -211,7 +211,7 @@ function soundMenu(){
     '<input aria-label="'+name+'" type="range" id="vol-'+id+'" min="0" max="100" step="1" value="'+mix()[id]+'">'
   }).join('')+btn('mute','','quiet wide')+vibrationSwitch()+
   btn('powerSaving',I('energy')+'Экономия заряда<span aria-hidden="true"></span>','eco-switch wide','role="switch" aria-describedby="eco-hint"')+
-  '<small id="eco-hint">Убирает фоновые частицы и покачивание. Удары и розыгрыш карт остаются.</small>'+btn('learn','🎓 Обучение','quiet wide')+
+  '<small id="eco-hint">В обычном режиме Таверну оживляют лёгкие эффекты. Экономия отключает их и дыхание героев. Фон остаётся.</small>'+btn('learn','🎓 Обучение','quiet wide')+
   btn('patchNotes',I('book')+PATCH_NOTES[0].title,'quiet wide')+feedbackButton()
  const btnRect=$('[data-a="sound"]').getBoundingClientRect()
  el.style.top=(btnRect.bottom-stage.getBoundingClientRect().top+7)+'px'
@@ -481,7 +481,7 @@ function landing(){
  const h=HEROES[hero],r=RELICS[h.relic],active=s&&s.phase!=='result'
  return `<section class="landing scroll">
  <header class="homehead">${btn('stats',logo,'logoBtn')}<span class="grow"></span>${ib('help','help','Как играть')}${soundBtn()}</header>
- <div class="title"><h1>Шпиль Таверны</h1>${streakBadge()||banner('HSREGINA EDITION')}</div>
+ <div class="title"><h1 data-text="Шпиль Таверны">Шпиль Таверны</h1>${streakBadge()||banner('HSREGINA EDITION')}</div>
  <div class="showcase">${ib('prev','left','Предыдущий герой','turn')}<div class="fullhero">${heroArt(hero)}</div>${ib('next','right','Следующий герой','turn')}</div>
  <div class="hero-tabs">${heroes.map(id=>btn('hero:'+id,heroArt(id),'portrait '+(hero===id?'active':''),`aria-label="${HEROES[id].name}" aria-pressed="${id===hero}"`)).join('')}</div>
  <div class="hero-details">
@@ -765,6 +765,7 @@ function updateSelection(){
  for(const el of hand.querySelectorAll('[data-hand]')){
   const i=+el.dataset.hand,offset=offsetAt(i)
   el.classList.remove('aim-source')
+  if(i===selected&&!el.classList.contains('chosen'))flashFoil(el)
   el.classList.toggle('chosen',i===selected)
   el.style.setProperty('--dx',offset+'%')
   el.style.setProperty('--dy',offset*offset*.009+'px')
@@ -797,7 +798,7 @@ function battle(){
  const foes=b.enemies.map((e,i)=>{
   if(e.hp<=0)return ''
   const plan=planFor(s,e),enemy=ENEMIES[e.id]
-  return `<section id="foe${i}" class="foe ${aim&&!canTarget(s,i)?'guarded':''} ${aim&&!chosen?.reason&&canTarget(s,i)?'aim':''}">
+  return `<section id="foe${i}" data-rank="${enemy.type}" class="foe ${aim&&!canTarget(s,i)?'guarded':''} ${aim&&!chosen?.reason&&canTarget(s,i)?'aim':''}">
    ${intentButton(i,plan,living>1,living===3)}
    ${btn('target:'+i,enemyArt(e.id),'creature',`aria-label="${enemy.name}"`)}
    <div class="foename">${enemy.name}${e.id==='archon'?` · ${e.layers||0}/${e.phase===1?4:3}`:''}${enemy.second?' · '+(e.phase===2?'II':'I'):''}</div>
@@ -1054,10 +1055,11 @@ function plural(n,one,few,many){
 }
 function results(){
  const level=newLevel(s),t=s.stats
+ const title=s.trueEnding?'Истинный финал':s.won?'Шпиль покорён!':'Поход окончен'
  return `<section class="scroll view results"><div class="result-brand">${logo}${streakBadge()}</div>
  <div class="outcome-pose">${mascot(s.won?'victory-wheel':'sad','full')}</div>
  ${banner(s.mode==='daily'?'Забег дня · '+s.date:'Обычный поход'+(s.ascension?' · '+rank[s.ascension]:''))}
- <h1>${s.trueEnding?'Истинный финал':s.won?'Шпиль покорён!':'Поход окончен'}</h1>
+ <h1 data-text="${title}">${title}</h1>
  <p>${HEROES[s.hero].name} · ${styles[look(account.profile,'title')][1]}</p>
  ${level?'<section class="rise-toast"><strong>'+level.name+'</strong><b>'+I('fire')+level.level+'</b><small>'+level.text+'</small></section>':''}
  <div class="metrics"><div><b>${s.totalFloor}/${lastFloor(s)}</b>Этаж</div><div><b class="yellow">${score(s)}</b>Очки</div><div><b>${t.fights}</b>Победы</div></div>
@@ -1831,7 +1833,10 @@ document.addEventListener('pointerdown',e=>{
  const speeding=busy&&!e.target.closest('.forge-stage')
  const ignore=speeding||!!e.target.closest('.endbtn:disabled')
  presses.down(e,ignore)
- if(!ignore)return
+ if(!ignore){
+  e.target.closest('.goldBtn:enabled')?.classList.toggle('press-glint')
+  return
+ }
  e.preventDefault()
  e.stopImmediatePropagation()
  if(speeding&&e.isPrimary)rush()
@@ -1968,7 +1973,6 @@ document.addEventListener('keydown',e=>{
 })
 document.addEventListener('contextmenu',e=>{if(e.target.closest('.hand,[data-store]'))e.preventDefault()})
 preloadSprites()
-mountScenery()
 telegram(back)
 async function init(){
  try{
@@ -1988,6 +1992,7 @@ async function init(){
   home=!s||(s.phase==='result'&&!tale.current)
   const frame=pageMarkup(currentPage())
   await waitForSprites(frame)
+  mountScenery()
   if(needsName()){
    root.replaceChildren()
    await new Promise(guestBook)

@@ -43,11 +43,11 @@
 }
 @media (prefers-reduced-motion:no-preference) {
  .event-scene .ev-flame { transform-box:fill-box; transform-origin:50% 70%; animation:ev-flare 1.8s ease-in-out infinite alternate }
- .event-scene .ev-ash,.event-scene .ev-rise { animation:ev-lift 4.7s ease-in-out infinite }
+ .event-scene .ev-rise { animation:ev-lift 4.7s ease-in-out infinite }
  .event-scene .ev-snow { animation:ev-lift 5.2s ease-in-out infinite reverse }
- .event-scene .ev-snow+.ev-snow,.event-scene .ev-ash+.ev-ash { animation-delay:-2.3s; animation-duration:6.7s }
+ .event-scene .ev-snow+.ev-snow { animation-delay:-2.3s; animation-duration:6.7s }
  .comic-event.resolved .event-scene { animation:ev-reveal .46s ease-out }
- html[data-power-saving] .event-scene :is(.ev-flame,.ev-ash,.ev-rise,.ev-snow) { animation:none }
+ html[data-power-saving] .event-scene :is(.ev-flame,.ev-rise,.ev-snow) { animation:none }
 }
 @keyframes ev-flare { 0% { opacity:.84; transform:scale(.97,.89) } 60% { transform:scale(.96,1.08) } 100% { opacity:1; transform:scale(1.09,1) } }
 @keyframes ev-lift { 0% { transform:translate(3px,10px); opacity:0 } 36%,65% { opacity:.85 } 100% { transform:translate(-5px,-15px); opacity:0 } }

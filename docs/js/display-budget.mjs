@@ -2,7 +2,9 @@
 // Переключатель экономии уменьшает разрешение эффектов и на настольном ПК.
 export const compact=globalThis.matchMedia?.('(max-width: 520px), (pointer: coarse)')
 export const saving=()=>!!globalThis.document?.documentElement?.hasAttribute('data-power-saving')
-export const fxRatio=()=>saving()?1:Math.min(compact?.matches?1.5:2,window.devicePixelRatio||1)
+export const sceneryRatio=()=>saving()?1:Math.min(1.5,window.devicePixelRatio||1)
+export const atmosphereRatio=()=>compact?.matches ? .75 : Math.min(1.5,window.devicePixelRatio||1)
+export const fxRatio=()=>saving()?1:Math.min(compact?.matches?1.75:2,window.devicePixelRatio||1)
 
 // WebView не всегда посылает visibilitychange при сворачивании Telegram.
 export function observeActivity(notify){

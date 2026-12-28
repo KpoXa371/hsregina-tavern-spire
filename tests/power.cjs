@@ -9,20 +9,53 @@ module.exports=async function checkPower(open,snap){
  const state=()=>p.evaluate(()=>JSON.parse(localStorage['spire.game.v2.guest']))
  const count=()=>p.evaluate(()=>document.getAnimations().filter(a=>a.playState==='running'&&a.effect?.getTiming().iterations===Infinity).map(a=>a.animationName))
  const size=()=>p.locator('#atmosphere').evaluate(c=>[c.width,c.height])
- async function idle(){
-  await p.clock.fastForward(4100)
-  await p.clock.runFor(250)
-  assert.deepEqual(await count(),[],'Через 4 секунды на телефоне фон замирает')
+ const room=p.locator('#room>canvas.scenery-baked')
+ async function checkRoom(scale){
+  await p.waitForFunction(scale=>{
+   const c=document.querySelector('#room>canvas.scenery-baked')
+   return c&&c.width===390*scale&&c.height===844*scale
+  },scale)
+  assert.equal(await room.count(),1)
+  assert(await room.isVisible())
+  return room.evaluate(c=>{
+   const rgba=c.getContext('2d').getImageData(c.width/2,c.height*.26,1,1).data
+   return [...rgba]
+  })
+ }
+ async function paused(){
+  assert.deepEqual(await count(),[])
   const asleep=await screen()
+  assert.equal(asleep.pending,0)
   await p.clock.runFor(500)
   const after=await screen()
   assert.equal(after.raf,asleep.raf)
   assert.equal(after.pending,0)
   assert.equal(after.blur,0)
-  assert.equal(after.frames,0)
+  assert.equal(after.frames,asleep.frames)
+ }
+ async function idle(){
+  await p.keyboard.press('Shift')
+  await p.clock.fastForward(5000)
+  assert((await count()).length>0,'Пока игрок читает карты, дыхание продолжается')
+  const active=await screen()
+  await p.clock.runFor(1000)
+  const after=await screen(),fps=after.frames-active.frames
+  assert(fps>0&&fps<=18,'Частота атмосферы · '+fps)
+  assert(after.sprites>active.sprites)
+  assert.equal(after.gradients,active.gradients)
+  await p.clock.fastForward(6100)
+  await paused()
+  console.log('Mobile atmosphere FPS',fps,'gradients per second',after.gradients-active.gradients)
+ }
+ async function lightEffects(){
   const heavy=await p.evaluate(()=>{
    const faults=[]
-   for(const el of document.querySelectorAll('#stage,#stage *'))for(const pseudo of [null,'::before','::after']){
+   for(const a of document.getAnimations()){
+    if(a.effect?.getTiming().iterations!==Infinity)continue
+    if(a.effect.target.closest('.card-foil,.goldBtn')||a.effect.getKeyframes().some(k=>k.boxShadow))
+     faults.push(a.animationName)
+   }
+   for(const el of document.querySelectorAll('html,body,body *'))for(const pseudo of [null,'::before','::after']){
     const style=getComputedStyle(el,pseudo)
     if(style.backdropFilter!=='none'||/blur\(|drop-shadow\(/.test(style.filter))
      faults.push([el.tagName,el.getAttribute('class'),pseudo,style.filter,style.backdropFilter])
@@ -35,11 +68,12 @@ module.exports=async function checkPower(open,snap){
   await p.clock.install()
   await p.addInitScript(()=>{
    Object.defineProperty(window,'devicePixelRatio',{value:3})
+   window.Telegram={WebApp:{ready(){},expand(){},onEvent(name,fn){window.addEventListener(name,fn)}}}
    localStorage.setItem('spire.music','0')
    window.AudioContext=class extends window.AudioContext{
     constructor(options){super(options);window.audio=this}
    }
-   const logs=window.activity={raf:0,frames:0,sprites:0,gradients:0,deal:0,hits:0,blur:0,widths:[],layers:0}
+   const logs=window.activity={raf:0,frames:0,sprites:0,gradients:0,bakes:0,deal:0,hits:0,blur:0,widths:[],layers:0}
    const request=window.requestAnimationFrame,cancel=window.cancelAnimationFrame,pending=new Set()
    logs.pending=0
    function release(id){pending.delete(id);logs.pending=pending.size}
@@ -54,6 +88,7 @@ module.exports=async function checkPower(open,snap){
    for(const [name,counter] of [['clearRect','frames'],['drawImage','sprites'],['createRadialGradient','gradients']]){
     const method=proto[name]
     proto[name]=function(...args){
+     if(name==='drawImage'&&this.canvas.classList.contains('scenery-baked'))logs.bakes++
      if(this.canvas.id==='atmosphere'||name==='createRadialGradient'&&!this.canvas.isConnected)logs[counter]++
      return method.apply(this,args)
     }
@@ -83,26 +118,86 @@ module.exports=async function checkPower(open,snap){
   })
   await p.reload();await p.waitForSelector('.landing')
   assert.equal((await state()).profile.powerSaving,false)
-  assert.deepEqual(await size(),[0,0])
+  const home=await checkRoom(1.5)
+  assert.equal(home[3],255)
+  assert.deepEqual(await size(),[293,633])
+  assert.equal(await p.locator('#atmosphere').evaluate(c=>c.getContext('2d').getTransform().a),.75)
+  assert.deepEqual(await p.evaluate(()=>{
+   const faults=[]
+   function inspect(rules){
+    for(const rule of rules){
+     if(rule instanceof CSSKeyframesRule&&[...rule.cssRules].some(k=>k.style.boxShadow))faults.push(rule.name)
+     else if(rule.cssRules)inspect(rule.cssRules)
+    }
+   }
+   for(const sheet of document.styleSheets)inspect(sheet.cssRules)
+   return faults
+  }),[])
   assert.equal(await p.locator('#room svg,#walls svg').count(),0)
   assert((await count()).includes('idle-breath'))
-  assert.deepEqual(await p.evaluate(()=>document.getAnimations()
-   .filter(a=>a.effect?.getTiming().iterations===Infinity&&a.effect.getKeyframes().some(k=>k.boxShadow))
-   .map(a=>a.animationName)),[])
+  await lightEffects()
+  await tap('next')
+  assert.equal((await screen()).bakes,1)
+  // Все палитры меняем в одной WebView, без перезагрузки страницы.
+  const {biomeKeys}=await import('../docs/js/biomes.mjs')
+  const sky=new Set([String(home)])
+  for(const id of [...biomeKeys,'vault',null]){
+   const prev=await screen()
+   await p.evaluate(async id=>{
+    const {ambient}=await import('./js/idle.mjs')
+    if(id)document.documentElement.dataset.biome=id
+    else delete document.documentElement.dataset.biome
+    ambient(id?'map':'home',{act:id==='vault'?4:1,biomes:[id]})
+   },id)
+   await p.waitForFunction(n=>window.activity.bakes>n,prev.bakes)
+   const pixels=await checkRoom(1.5)
+   if(id)sky.add(String(pixels))
+   else assert.deepEqual(pixels,home)
+   await p.waitForFunction(n=>window.activity.frames>n,prev.frames)
+   assert.equal((await screen()).bakes,prev.bakes+1)
+   assert.equal((await screen()).gradients,prev.gradients)
+  }
+  assert.equal(sky.size,biomeKeys.length+2)
+  await p.emulateMedia({reducedMotion:'reduce'})
+  await p.locator('html[data-idle-paused]').waitFor()
+  assert.deepEqual(await size(),[293,633])
+  const still=await screen()
+  await p.evaluate(async()=>{
+   const {ambient}=await import('./js/idle.mjs')
+   ambient('map',{act:1})
+   ambient('map',{act:1})
+  })
+  assert.equal((await screen()).frames,still.frames+1,'Для новой сцены достаточно одного статичного кадра')
+  await paused()
+  await tap('next')
+  await p.emulateMedia({reducedMotion:'no-preference'})
+  await p.locator('html:not([data-idle-paused])').waitFor()
+  for(const [stop,start] of [['blur','focus'],['deactivated','activated'],['hidden','visible']]){
+   const dispatch=name=>p.evaluate(name=>{
+    if(['hidden','visible'].includes(name)){
+     Object.defineProperty(document,'hidden',{value:name==='hidden',configurable:true})
+     document.dispatchEvent(new Event('visibilitychange'))
+    }else window.dispatchEvent(new Event(name))
+   },name)
+   await dispatch(stop)
+   await paused()
+   const prev=await screen()
+   await dispatch(start)
+   await p.waitForFunction(n=>window.activity.frames>n,prev.frames)
+  }
   await idle()
   await tap('sound')
   await p.waitForSelector('#mixer')
-  assert.deepEqual(await count(),[])
+  await paused()
   assert.equal(await p.locator('#overlay').evaluate(e=>getComputedStyle(e).backdropFilter),'none')
   await tap('powerSaving')
   assert.equal(await p.getByRole('switch',{name:'Экономия заряда'}).getAttribute('aria-checked'),'true')
   assert.equal((await state()).profile.powerSaving,true)
+  await checkRoom(1)
+  assert.deepEqual(await size(),[0,0])
   await snap('eco-menu',p)
   await tap('mixclose')
-  assert.deepEqual(await count(),[])
-  const off=await screen()
-  await p.clock.runFor(250)
-  assert.equal((await screen()).frames,off.frames)
+  await paused()
   // Проверка сохранения режима, независимости от боевых анимаций и наличия текстуры легендарных карт.
   const data=await state()
   const run=data.run=createRun({hero:'pack',seed:'battery-test'})
@@ -116,7 +211,9 @@ module.exports=async function checkPower(open,snap){
   await p.waitForFunction(()=>window.activity.deal>=2)
   assert(await p.locator('html[data-power-saving]').count())
   assert.equal(await p.locator('.hand .legendary .card-foil').count(),1)
-  await p.waitForTimeout(620)
+  await p.locator('.dealt-back').first().waitFor({state:'detached'})
+  await checkRoom(1)
+  assert.deepEqual(await size(),[0,0])
   assert.deepEqual(await count(),[])
   await tap('select:0');await tap('target:0')
   await p.waitForFunction(()=>window.activity.hits>0&&!document.querySelector('#game').inert)
@@ -125,28 +222,32 @@ module.exports=async function checkPower(open,snap){
   assert.equal((await state()).profile.powerSaving,false)
   assert.deepEqual((await screen()).widths,[390])
   assert((await count()).includes('spirit-float'))
-  const foil=await p.locator('.legendary .card-foil').first().evaluate(el=>getComputedStyle(el,'::before').animationName)
-  assert.equal(foil,'none')
+  await checkRoom(1.5)
+  assert.deepEqual(await size(),[293,633])
   assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('.creature,.trinket svg,.stone,.crest')]
    .filter(el=>getComputedStyle(el).filter!=='none').map(el=>el.tagName)),[])
-  assert.deepEqual(await p.evaluate(()=>document.getAnimations()
-   .filter(a=>a.effect?.getTiming().iterations===Infinity&&a.effect.getKeyframes().some(k=>k.boxShadow))
-   .map(a=>a.animationName)),[])
+  await lightEffects()
+  const {bakes}=await screen()
   await tap('select:1');await tap('target:0')
   await p.waitForFunction(()=>window.activity.widths.length===2&&!document.querySelector('#game').inert)
   const stats=await screen()
   assert.equal(stats.blur,0)
-  assert.deepEqual(stats.widths,[390,585])
+  assert.deepEqual(stats.widths,[390,683])
   assert.equal(stats.layers,1,'Бой повторно использует холст')
-  assert.equal(stats.frames,0)
+  assert.equal(stats.bakes,bakes,'Розыгрыш карты сохраняет фон')
+  assert(stats.frames>0)
   await p.waitForFunction(()=>!document.querySelector('#particles[data-active],.bfx-surface'))
   await idle()
   await p.waitForFunction(()=>window.audio?.state==='suspended')
   await tap('deck')
   await p.waitForSelector('#overlay.open')
-  assert.deepEqual(await count(),[])
+  await paused()
+  await lightEffects()
   await p.setViewportSize({width:980,height:844})
-  assert.deepEqual(await size(),[0,0],'Сенсорный планшет тоже экономит заряд')
+  await p.waitForFunction(()=>document.querySelector('#atmosphere').width===330)
+  const stage=await p.locator('#stage').boundingBox()
+  assert.deepEqual(await size(),[330,Math.round(stage.height*.75)],'Сенсорный планшет использует мобильное разрешение')
+  await paused()
   assert.equal(await p.locator('#walls>svg').count(),0)
  }finally{await p.close()}
  // На десктопе сохраняем атмосферу, но не рисуем за открытым окном или в фоне.
@@ -163,12 +264,14 @@ module.exports=async function checkPower(open,snap){
   assert(await wide.evaluate(()=>['#walls','#room','#room>svg'].every(q=>getComputedStyle(document.querySelector(q)).filter==='none')))
   await wide.evaluate(()=>window.dispatchEvent(new Event('blur')))
   const before=await frames()
-  await wide.waitForTimeout(200)
+  await wide.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
   assert.equal(await frames(),before)
   await wide.evaluate(()=>window.dispatchEvent(new Event('focus')))
   await wide.waitForFunction(n=>window.frameCount>n,before)
   await wide.setViewportSize({width:520,height:844})
-  await wide.waitForFunction(()=>!document.querySelector('#room svg,#walls svg')&&document.querySelector('#atmosphere').width===0)
+  await wide.waitForSelector('#room>canvas.scenery-baked')
+  assert.equal(await wide.locator('#room svg,#walls svg').count(),0)
+  await wide.waitForFunction(()=>document.querySelector('#atmosphere').width===330)
   console.log('Mobile sleep, no animated filters, pooled combat canvas, DPR, desktop pause and card deal passed')
  }finally{await wide.close()}
 }

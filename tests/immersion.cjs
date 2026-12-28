@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict')
 
 module.exports=async function checkImmersion(open){
- const {createRun,score}=await import('../docs/js/engine.mjs')
+ const {createRun,score,act,available}=await import('../docs/js/engine.mjs')
  const {biomeFor}=await import('../docs/js/biomes.mjs')
  const p=await open(340,740)
  const tap=cmd=>p.locator('[data-a="'+cmd+'"]').first().tap()
@@ -25,8 +25,9 @@ module.exports=async function checkImmersion(open){
    const play=Element.prototype.animate
    window.effects=[]
    Element.prototype.animate=function(frames,timing){
-    if(this.matches('.reward-row,.reward-glint,.biome-ribbon,.rest-glow,.results .metrics .yellow,.card-heat,.torn-card'))
-     window.effects.push({name:this.classList.contains('rest-glow')?'rest-glow':this.classList[0],delay:timing.delay,duration:timing.duration,keys:Object.keys(Object.assign({},...frames))})
+    if(this.matches('.reward-row,.foil-flash,.biome-ribbon,.rest-glow,.results .metrics .yellow,.card-heat,.torn-card'))
+     window.effects.push({name:this.classList.contains('rest-glow')?'rest-glow':this.classList[0],delay:timing.delay,duration:timing.duration,
+      hand:this.closest('[data-hand]')?.dataset.hand,iterations:timing.iterations??1,keys:Object.keys(Object.assign({},...frames))})
     return play.call(this,frames,timing)
    }
   })
@@ -37,8 +38,8 @@ module.exports=async function checkImmersion(open){
   await load(offer)
   const effects=await history()
   assert.deepEqual(effects.filter(e=>e.name==='reward-row').map(e=>e.delay),[0,45,90])
-  assert.equal(effects.filter(e=>e.name==='reward-glint').length,3)
-  await p.locator('.reward-glint').first().waitFor({state:'detached'})
+  assert.equal(effects.filter(e=>e.name==='foil-flash').length,3)
+  await p.locator('.foil-flash').first().waitFor({state:'detached'})
   await tap('claim:0');await tap('skip')
   const ribbon=p.locator('.biome-ribbon')
   const biome=biomeFor(offer,2)
@@ -60,8 +61,43 @@ module.exports=async function checkImmersion(open){
   }
   const camp=fresh()
   camp.phase='rest';camp.hp-=12
+  const battle=fresh()
+  act(battle,{type:'node',id:available(battle)[0].id})
+  battle.battle.hand=['guard','lastCall','strike'].map((id,i)=>({id,gold:i===0,uid:battle.battle.nextUid++}))
   for(const mode of ['normal','saving','reduce']){
    await p.emulateMedia({reducedMotion:mode==='reduce'?'reduce':'no-preference'})
+   await load(battle,mode==='saving')
+   const flashes=async()=>(await history()).filter(e=>e.name==='foil-flash')
+   assert.deepEqual((await flashes()).map(e=>e.hand),mode==='normal'?['0','1']:[])
+   await p.locator('.dealt-back').first().waitFor({state:'detached'})
+   assert.deepEqual(await p.locator('.hand .card-foil').evaluateAll(nodes=>nodes.map(el=>{
+    const style=getComputedStyle(el)
+    return style.display!=='none'&&style.maskImage==='none'&&style.backgroundImage.includes('linear-gradient')&&style.boxShadow.includes('inset')
+   })),[true,true])
+   await tap('select:0')
+   const shine=await p.locator('.rowplay .goldBtn').evaluate(el=>{
+    const read=()=>['::before','::after'].flatMap(p=>{
+     const style=getComputedStyle(el,p)
+     return style.animationName==='none'?[]:[{pseudo:p,seconds:parseFloat(style.animationDuration),count:style.animationIterationCount}]
+    })
+    const first=read()
+    el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,isPrimary:true}))
+    return [first,read()]
+   })
+   if(mode==='normal'){
+    assert.equal(shine[0].length,1)
+    assert.equal(shine[1].length,1)
+    assert.notEqual(shine[0][0].pseudo,shine[1][0].pseudo)
+    for(const {seconds,count} of shine.flat())assert.ok(seconds>=.55&&seconds<=.65&&count==='1')
+   }else assert.deepEqual(shine,[[],[]])
+   await tap('select:1')
+   await tap('select:2')
+   assert.deepEqual((await flashes()).map(e=>e.hand),mode==='normal'?['0','1','0','1']:[])
+   for(const effect of await flashes()){
+    assert.equal(effect.iterations,1)
+    assert.ok(effect.duration>=550&&effect.duration<=650)
+    assert.ok(effect.keys.every(k=>['transform','opacity','offset'].includes(k)))
+   }
    await load(camp,mode==='saving')
    await tap('rest')
    await p.locator('.atlas').waitFor()

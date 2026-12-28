@@ -110,10 +110,9 @@ module.exports=async function checkTravel(open,snap){
    assert.match(edge[0],/radial-gradient/)
    assert.deepEqual(edge.slice(1),['none','none'])
    assert.equal(await p.locator('.foe.idle-hurt.idle-air.idle-windup').count(),1)
-   const stamp=()=>p.locator('#atmosphere').evaluate(el=>el.toDataURL())
-   const first=await stamp()
-   await p.waitForTimeout(140)
-   assert.equal(first,'data:,');assert.equal(await stamp(),first)
+   const first=await p.locator('#atmosphere').evaluate(el=>el.toDataURL())
+   assert.notEqual(first,'data:,')
+   await p.waitForFunction(value=>document.querySelector('#atmosphere').toDataURL()!==value,first)
    if(chapter===2)await snap('motion-forge-floor',p)
   }
   await p.emulateMedia({reducedMotion:'reduce'})
@@ -122,7 +121,8 @@ module.exports=async function checkTravel(open,snap){
   assert.deepEqual(await p.evaluate(()=>[...window.sawEffect]),[])
   const still=()=>p.locator('#atmosphere').evaluate(el=>el.toDataURL())
   const frozen=await still()
-  await p.waitForTimeout(120)
+  assert.notEqual(frozen,'data:,')
+  await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
   assert.equal(await still(),frozen)
  }finally{
   await p.close()

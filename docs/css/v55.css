@@ -42,7 +42,6 @@
 @media(min-height:730px) and (max-height:740px){
  .battle:has(.dense) .many3{min-height:150px}
 }
-.prize .legendary .card-foil::before{animation:none;opacity:.16}
 .results .metrics{position:relative}
 .score-stars{position:absolute;inset:0 20%;display:grid;place-items:center;pointer-events:none;color:#ffe599;font-size:23px}
 .biome-ribbon{
@@ -55,9 +54,9 @@
 .rest-glow{background:radial-gradient(ellipse,transparent 46%,#ffab3d52 79%,#ff751a96)}
 .current-hp:has(.hp-strip){height:1em;overflow:hidden;font-variant-numeric:tabular-nums}
 .hp-strip{display:block;white-space:pre;line-height:1;text-align:right}
-.reward-glint,.card-heat,.torn-card::after,.battle.critical::after{
+.foil-flash,.card-heat,.torn-card::after,.battle.critical::after{
  position:absolute;inset:0;pointer-events:none;border-radius:inherit
 }
-.reward-glint{background:linear-gradient(110deg,transparent 30%,#ffd04b4d 44%,#fffacaad 50%,#ffdb5955 56%,transparent 70%)}
+.foil-flash,.forge-result .card-foil::before{background:linear-gradient(110deg,transparent 30%,#ffd04b4d 44%,#fffacaad 50%,#ffdb5955 56%,transparent 70%)}
 .card-heat,.torn-card::after{content:"";z-index:7;background:linear-gradient(160deg,transparent 12%,#ffc24966 55%,#ff5417ef)}
 .battle.critical::after{content:"";z-index:27;background:radial-gradient(ellipse,transparent 56%,#5b011c4d 79%,#460013b8)}

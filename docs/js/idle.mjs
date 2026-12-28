@@ -1,4 +1,4 @@
-import {compact,observeActivity} from './display-budget.mjs'
+import {atmosphereRatio,compact,observeActivity} from './display-budget.mjs'
 import {ENEMIES} from './content.mjs'
 import {planFor} from './forecast.mjs'
 
@@ -8,31 +8,35 @@ const palette=['#ffaf59','#ffae52','#f8be74','#9edfff','#db91ff','#47efda','#d5f
 const tau=2*Math.PI
 // Подложка живёт независимо от кадров ударов, раздачи и жестов.
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
-const interval=1000/22
-let scene=-1,frame=0,timer=0,nextTick=0,nap=0,canvas,ctx,w,h,saving=false,foreground=true,overlay
-const paused=()=>!foreground||saving||reduced.matches||overlay.classList.contains('open')||document.getElementById('mixer')
+const particles=[29,41,20,69,32,28,44,45,17],mobileParticles=[14,18,10,18,16,14,18,18,10]
+let scene=-1,still=-1,frame=0,timer=0,nextTick=0,nap=0,canvas,ctx,w,h,saving=false,foreground=true,overlay
+const blocked=()=>!foreground||overlay.classList.contains('open')||document.getElementById('mixer')
+const paused=()=>saving||reduced.matches||blocked()
 const glows=new Map()
 function resize(){
  if(!canvas)return
- if(compact.matches||saving){
+ if(saving){
   if(canvas.width||canvas.height)canvas.width=canvas.height=0
   w=h=0
   return
  }
+ if(!glows.size)prepareGlows()
  const b=canvas.getBoundingClientRect()
  w=Math.round(b.width);h=Math.round(b.height)
- const scale=Math.min(1.6,window.devicePixelRatio||1)
+ const scale=atmosphereRatio()
  const width=Math.round(w*scale),height=Math.round(h*scale)
- if(canvas.width===width&&canvas.height===height)return
- canvas.width=width;canvas.height=height
- ctx.setTransform(scale,0,0,scale,0,0)
- if(foreground)draw(reduced.matches?1:performance.now()*.001)
+ if(canvas.width!==width||canvas.height!==height){
+  canvas.width=width;canvas.height=height
+  ctx.setTransform(scale,0,0,scale,0,0)
+  still=-1
+ }
+ if(!reduced.matches)still=-1
+ else if(!blocked()&&w&&h&&still!==scene){draw(1);still=scene}
 }
 // Один маленький прозрачный холст на оттенок, общий для пылинок и больших ореолов.
-function light(x,y,r,c,a){
- let dot=glows.get(c)
- if(!dot){
-  dot=document.createElement('canvas')
+function prepareGlows(){
+ for(const c of [...palette,'#fe6b1a','#ffb32a','#ffb743','#ebebff','#4fc3ff','#82fff2','#ffc249','#cdacf8','#682ef7']){
+  const dot=document.createElement('canvas')
   dot.width=dot.height=96
   const brush=dot.getContext('2d')
   const glow=brush.createRadialGradient(48,48,0,48,48,48)
@@ -40,8 +44,10 @@ function light(x,y,r,c,a){
   brush.fillStyle=glow;brush.fillRect(0,0,96,96)
   glows.set(c,dot)
  }
+}
+function light(x,y,r,c,a){
  ctx.globalAlpha=Math.min(1,Math.max(0,a))
- ctx.drawImage(dot,x-r,y-r,r*2,r*2)
+ ctx.drawImage(glows.get(c),x-r,y-r,r*2,r*2)
 }
 function torch(x,y,t,k){
  ctx.save()
@@ -101,7 +107,7 @@ function draw(t){
  }else if(scene===2){
   gear(9,h*.36,68,t*.22,16);gear(81,h*.36-69,41,-t*.352,10)
   gear(w-14,h*.475,85,-t*.18,20)
-  for(let i=0;i<14;i++){
+  for(let i=0;i<(compact.matches?7:14);i++){
    const k=(i*.1234+t*.22)%1
    const x=i%2?7:w-18
    light(x+Math.sin(k*7+i)*16,h*(.58-k*.36),9+57*k,'#ebebff',.23*Math.sin(k*Math.PI))
@@ -119,7 +125,7 @@ function draw(t){
    ctx.beginPath();ctx.ellipse(w*.5,h*.34,w*.47,w*.22,n*1.04+t*.09,0,tau);ctx.stroke()
   }
  }
- const count=[29,41,20,69,32,28,44,45,17][scene]
+ const count=(compact.matches?mobileParticles:particles)[scene]
  for(let i=0;i<count;i++){
   const n=i*15.719
   const k=(t*(.03+.013*(i%5))+n)%1
@@ -147,28 +153,28 @@ function sleep(){
 }
 function tick(now){
  frame=0
- if(compact.matches||paused())return
+ if(paused())return
  draw(now*.001)
  // Выравниваем частоту и на 60 Гц, и на 120 Гц. Между кадрами WebView не будим.
- nextTick=Math.max(nextTick+interval,now+interval/2)
+ const interval=1000/(compact.matches?16:22)
+ if(now-nextTick>=interval)nextTick=now
+ nextTick+=interval
  timer=setTimeout(()=>{timer=0;frame=requestAnimationFrame(tick)},Math.max(0,nextTick-performance.now()-5))
 }
 function wake(){
  if(paused())return
  document.documentElement.removeAttribute('data-idle-paused')
  clearTimeout(nap)
- nap=setTimeout(sleep,compact.matches?4000:15000)
- // На телефоне достаточно статичного освещения в CSS. Не запускаем даже первый кадр.
- if(!compact.matches&&!frame&&!timer){
+ nap=setTimeout(sleep,compact.matches?12000:15000)
+ if(!frame&&!timer){
   nextTick=performance.now()
   frame=requestAnimationFrame(tick)
  }
 }
 function refresh(){
  sleep()
- if(!canvas)return
+ if(!canvas||scene<0)return
  resize()
- if(reduced.matches&&foreground)draw(1)
  wake()
 }
 export function setPowerSaving(enabled){

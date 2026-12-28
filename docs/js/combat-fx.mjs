@@ -1008,7 +1008,7 @@ function trigger(ctx,beat,e){
    const accent=heavy||beat.events.some(q=>q.type==='death'||q.type==='phase')
    if(!pulse&&!beat.timed.some(q=>q.time>=e.time&&q.time-e.time<70&&heavyImpact(q)))ctx.buzz(accent?'heavy':'medium')
    if(motion&&accent){
-    ctx.shake=$('#room>svg')?.animate([0,1,-1,.4,-.23,0].map(n=>({
+    ctx.shake=$('#room>:is(svg,canvas,img)')?.animate([0,1,-1,.4,-.23,0].map(n=>({
      transform:'scale('+(1+.035*Math.abs(n))+') translate('+(n*3)+'px,'+(n*2)+'px)'
     })),{duration:160})
    }
