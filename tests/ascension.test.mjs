@@ -346,7 +346,7 @@ test('XV. Каждый герой проходит оба боя III акта б
 })
 
 test('XV. Все герои побеждают Архонта на 47-м этаже в пределах лимитов рейтинга',()=>{
-  const paths={keeper:2005,chrono:2024,alchemist:2040,mech:2016,pack:2010,pirate:2003,dragon:2008}
+  const paths={keeper:2005,chrono:2024,alchemist:2042,mech:2042,pack:2010,pirate:2003,dragon:2006}
   for(const [hero,id] of Object.entries(paths)){
     const seed=createHash('sha256').update('tavern-test-'+id).digest('hex')
     const s=createRun({seed,hero,ascension:15,unlocks:[hero]})

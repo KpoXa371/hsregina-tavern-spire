@@ -157,7 +157,7 @@ export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){
     }
     const d={sid:b.nextSpirit++,kind,gold,reborn:reborn||kind==='phoenix',hp:spiritHp(b,kind,n,gold),bonus:b.growth,jumps:0}
     if(!d.reborn&&!b.plume&&trigger(s,'emberPlume'))b.plume=d.reborn=true
-    if(!d.reborn&&b.status.barrow>=2&&b.lanternTurn!==b.turn&&trigger(s,'graveLantern')){
+    if(!d.reborn&&b.status.barrow>=3&&b.lanternTurn!==b.turn&&trigger(s,'graveLantern')){
       b.lanternTurn=b.turn
       d.reborn=true
     }
@@ -172,7 +172,7 @@ export function packRules({fx,add,block,draw,trigger,hit,aoe,targetIndices}){
     if(trigger(s,'howlStone'))add(b.status,'packPower',2)
     if(trigger(s,'moonTotem'))add(b.status,'rattleEcho',1)
     if(trigger(s,'soulLantern'))summon(s,'wolf')
-    if(trigger(s,'boneWhistle'))summon(s,'frog')
+    if(trigger(s,'boneWhistle'))summon(s,'frog',5)
   }
   function turn(s){
     const b=s.battle,p=b.status

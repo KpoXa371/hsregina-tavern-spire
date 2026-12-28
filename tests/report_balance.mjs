@@ -46,7 +46,7 @@ const total=results(groups.map(g=>g.total))
 const base=id=>groups.map(g=>g.heroes[id])
 const keys=ids.flatMap(id=>heroBuilds[id])
 const branchBase=key=>results(groups.map(g=>g.branches[key]))
-const v54=['5.4','5.8','5.9'].includes(data.version)
+const v54=['5.4','5.8','5.9','5.10'].includes(data.version)
 const v531=data.version==='5.3.1'||v54
 const v53=data.version==='5.3'||v531
 if(v53||['5.0','5.2'].includes(data.version)){
@@ -85,6 +85,9 @@ function targets(){
   })
   return [label,lo+'–'+hi+'%',number(rows[0].runs),heroRange(rows),rate(results(rows)),(ids.length-misses.length)+' / '+ids.length,misses.map(id=>short[id]+' '+rate(read(id))).join(', ')||'—']
  }))
+ if(data.version==='5.10'){
+  table(['Герой','0','V','X','XV','Три Осколка'],ids.map(id=>[short[id],...control.map(([,,,read])=>rate(read(id)))]))
+ }
  if(secret.branches){
   paragraph('### Разброс по 35 веткам')
   paragraph('Поход попадает в строку ветки, когда бот разыграл две разные карты этой ветки. У гибрида может быть несколько строк. Ранние поражения до второго розыгрыша не входят в эти доли. Для сравнения силы сборок ниже есть отдельная серия с выбором ветки до старта.')
@@ -195,20 +198,30 @@ function tactics({before:b,after}){
 }
 function targetedBranches({before:{audit:before},after:{audit:after}}){
  const runs=after.branch[keys[0]].runs
+ const extended=!!after.shards
  const priorXV=!!before.summit
  for(const key of keys){
-  for(const series of [before.branch,after.branch,after.summit,...(priorXV?[before.summit]:[])]){
+  for(const series of [before.branch,after.branch,after.summit,...(extended?[after.fifth,after.tenth,after.shards]:[]),...(priorXV?[before.summit]:[])]){
    if(series[key]?.runs!==runs||!series[key].battles)throw Error('Неполная проверка ветки '+key)
   }
  }
  const branchRows=render=>ids.flatMap(id=>heroBuilds[id].map(key=>[short[id],builds[key],...render(key)]))
  paragraph('## '+keys.length+' веток с выбором направления на старте')
- paragraph('Для каждой ветки бот провёл по '+number(runs)+' походов на ступенях 0 и XV. Всего в новой версии '+number(keys.length*runs*2)+' таких проверок. Направление задаётся до первого узла. Бот собирает три разные профильные карты из доступных наград и Лавки и предпочитает профильный аксессуар. Если нужного предложения нет, он продолжает поход. Ранние поражения остаются в знаменателе, даже если не удалось найти ни одной подходящей карты.')
+ const routes=extended?'на ступенях 0, V, X, XV и по маршруту Трёх Осколков на 0':'на ступенях 0 и XV'
+ paragraph('Для каждой ветки бот провёл по '+number(runs)+' походов '+routes+'. Всего в новой версии '+number(keys.length*runs*(extended?5:2))+' таких проверок. Направление задаётся до первого узла. Бот собирает три разные профильные карты из доступных наград и Лавки и предпочитает профильный аксессуар. Если нужного предложения нет, он продолжает поход. Ранние поражения остаются в знаменателе, даже если не удалось найти ни одной подходящей карты.')
  paragraph('Сиды '+range(3000,runs)+' одинаковы для всех веток. Принадлежность карты учитывает дополнительные связи с ветками. В столбцах «2+» указана доля походов с двумя разными подходящими картами в конечной колоде. Δ — изменение доли побед в процентных пунктах. '+(priorXV?'Данные обеих версий есть для обеих ступеней.':'Для XV в исходной версии отдельных серий с заданной веткой не было. Поэтому сравнение до и после дано только для ступени 0.'))
  const rangeFor=(group,id)=>heroRange(heroBuilds[id].map(k=>group[k]))
- const tails=keys.filter(k=>{const t=after.branch[k];return t.wins/t.runs<.35||t.wins/t.runs>.65})
+ if(extended){
+  paragraph('На тайном маршруте бот отдаёт приоритет покупке Осколка. В зачёт идёт только победа над Архонтом. Целевые доли побед героев относятся к основной серии со свободным выбором карт.')
+  const series=[after.branch,after.fifth,after.tenth,after.summit,after.shards]
+  const rows=list=>series.map(group=>heroRange(list.map(k=>group===after.shards?{runs:group[k].runs,wins:group[k].trueWins}:group[k])))
+  const columns=['0','V','X','XV','Три Осколка']
+  table(['Разброс по веткам',...columns],[...ids.map(id=>[short[id],...rows(heroBuilds[id])]),['Все 35',...rows(keys)]])
+  table(['Герой','Ветка',...columns],branchRows(k=>[...series.slice(0,4).map(group=>rate(group[k])),percent(after.shards[k].trueWins,runs)]),2)
+ }
+ const tails=keys.filter(k=>{const t=after.branch[k];return extended?t.wins/t.runs<.36||t.wins/t.runs>=.52:t.wins/t.runs<.35||t.wins/t.runs>.65})
  const xvWins=keys.filter(k=>after.summit[k].wins>0).length
- paragraph('На 0 в ориентир 35–65% попали **'+(keys.length-tails.length)+' из '+keys.length+'** веток. '+(tails.length?'За его пределами остались '+tails.map(k=>'«'+builds[k]+'» ('+rate(after.branch[k])+')').join(', ')+'. ':'')+'На XV хотя бы одну победу получили **'+xvWins+' из '+keys.length+'** веток.')
+ paragraph('На 0 в диапазон '+(extended?'от 36% включительно до 52% исключительно':'35–65%')+' попали **'+(keys.length-tails.length)+' из '+keys.length+'** веток. '+(tails.length?'За его пределами остались '+tails.map(k=>'«'+builds[k]+'» ('+rate(after.branch[k])+')').join(', ')+'. ':'')+'На XV хотя бы одну победу получили **'+xvWins+' из '+keys.length+'** веток.')
  table(['Герой','0 до','0 после','XV после','Сильнейшая на 0','Слабейшая на 0','Разрыв, п. п.'],ids.map(id=>{
   const ranking=heroBuilds[id].slice().sort((x,y)=>after.branch[y].wins-after.branch[x].wins)
   const high=ranking[0],low=ranking.at(-1)
@@ -283,16 +296,16 @@ if(v53){
  paragraph((v531?'[Выдача карт](#как-часто-приходит-карта-нужной-ветки) · [Алхимик](#алхимик--сравнение-с-v53) · ':'')+'[Лестница](#возвышения) · [35 сборок](#35-веток-с-выбором-направления-на-старте) · [Тайный маршрут](#маршрут-печати) · [Сюжетные награды](#сюжетные-развилки-и-цены-обмена) · [События](#проверка-всех-вариантов-событий) · [Карты и ковка](#карты-в-наградах-и-ценность-ковки)')
  targets()
 }
-if(data.version==='5.9'){
+if(['5.9','5.10'].includes(data.version)){
  paragraph('## Состав каталога')
  paragraph('Всего '+coverage.cards+' карт, '+coverage.relics+' реликвий, '+coverage.potions+' зелий, '+coverage.events+' событий и '+coverage.enemies+' противника с учётом Призмы. Золотые версии не считаются отдельными картами.')
- paragraph('В каждой ветке появилось по три карты. Первая связывает две сборки, вторая зависит от ситуации в бою, третья даёт новый способ разыграть основную комбинацию. В таблице каждая карта учтена только по своей основной ветке.')
+ paragraph('В версии 5.9 в каждой ветке появилось по три карты. Первая связывает две сборки, вторая зависит от ситуации в бою, третья даёт новый способ разыграть основную комбинацию. В таблице каждая карта учтена только по своей основной ветке.')
  const cards=Object.values(CARDS),shared=cards.filter(c=>c.hero==='all')
  table(['Герой','Всего','Без основной ветки','Карты по веткам'],ids.map(id=>{
   const own=cards.filter(c=>c.hero===id)
   return [short[id],own.length,own.filter(c=>!c.build).length,heroBuilds[id].map(key=>builds[key]+' — '+own.filter(c=>c.build===key).length).join(' · ')]
  }))
- paragraph('Общих карт — '+shared.length+'. Из них '+shared.filter(c=>!c.token).length+' можно получить в наградах. Остальные — Самоцвет, статусы и проклятия. В число общих карт вошли 14 новых — по четыре обычных, редких и эпических, две легендарные.')
+ paragraph('Общих карт — '+shared.length+'. Из них '+shared.filter(c=>!c.token).length+' можно получить в наградах. Остальные — Самоцвет, статусы и проклятия. В версии 5.9 в число общих карт вошли 14 новых — по четыре обычных, редких и эпических, две легендарные.')
 }
 paragraph('## Обычный поход')
 paragraph('На Возвышении 0 бот выиграл **'+number(total.wins)+' из '+number(total.runs)+'** походов (**'+rate(total)+'**). Ориентир для каждого героя — 44–47%. Каждая строка объединяет две серии с разными наборами начальных значений генератора.')

@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict')
 
 module.exports=async function checkGuide(open,snap){
- const {createRun,makeMap,act}=await import('../docs/js/engine.mjs')
+ const {createRun,makeMap,act,available}=await import('../docs/js/engine.mjs')
  const {tutorialPlan,heroLessons}=await import('../docs/js/tutorial.mjs')
  const {heroGuides}=await import('../docs/js/hero-guide.mjs')
  const {terms}=await import('../docs/js/glossary.mjs')
@@ -52,10 +52,11 @@ module.exports=async function checkGuide(open,snap){
    }
   },step?.target)
   assert(state.inert&&state.visible&&!state.clipped&&!state.overlap&&state.count>0,id+' '+JSON.stringify(state))
-  if(['finish','rest','energy','tags'].includes(id))assert.equal(state.count,2,id)
+  if(['rest','energy','tags'].includes(id))assert.equal(state.count,2,id)
+  if(id==='finish')assert.equal(state.count,1)
   if(['map','rooms'].includes(id)){
    assert.equal(state.count,await p.locator('.node.live').count())
-   assert.equal(await p.locator('.coach-key svg').count(),5)
+   assert.equal(await p.locator('.coach-key svg').count(),id==='rooms'?5:0)
   }
   if(step){
    assert(state.aligned&&state.heightOK,id+' '+JSON.stringify(state))
@@ -121,21 +122,19 @@ module.exports=async function checkGuide(open,snap){
   await tap('skip')
   await guided('map')
   await p.reload()
-  await guided('rooms')
   await ready('.node.live')
-  assert.deepEqual((await read()).profile.tutorial.seen,['map','rooms'])
+  assert.deepEqual((await read()).profile.tutorial.seen,['map'])
   await tap('node:a1f1x0')
   const keeperIds=ids(heroLessons('keeper'))
-  const basic=['intent','energy','tags',...keeperIds,'finish']
+  const basic=['intent','energy','finish']
   assert.deepEqual(ids(tutorialPlan('battle','keeper')),basic)
-  for(const id of basic)await guided(id)
-  // У Слизня и Кабана уже первое намерение может накладывать дебафф.
-  const firstRun=(await read()).run
-  assert.equal(firstRun.hero,'keeper')
-  const extras=ids(tutorialPlan('battle',firstRun.hero,false,firstRun)).slice(basic.length)
-  for(const id of extras)await guided(id)
+  for(const [index,id] of basic.entries()){
+   await check(id)
+   assert((await p.locator('.coach small').textContent()).endsWith((index+1)+' / 3'))
+   await next()
+  }
   await ready('.battle')
-  await repeatHero('keeper')
+  assert.equal((await read()).run.hero,'keeper')
   // Словарь и просмотр карты используют одни и те же теги, но подсветка нужна только на карте.
   await tap('dictionary')
   assert.equal(await p.locator('.dictionary .tag-hint').count(),0)
@@ -180,6 +179,7 @@ module.exports=async function checkGuide(open,snap){
   await p.reload()
   await ready('.prize')
   await tap('claim:0')
+  await guided('rooms')
   await ready('.node.live')
   assert.deepEqual((await read()).run.deck.at(-1),prize.reward.cards[0])
   await tap('node:a1f2x0')
@@ -201,8 +201,20 @@ module.exports=async function checkGuide(open,snap){
   await guided('rest')
   await ready('.campfire')
   const visit=await read()
-  assert.deepEqual(visit.profile.tutorial.seen,['map','rooms',...basic,...extras,'reward','shop','seal','rest'])
+  assert.deepEqual(visit.profile.tutorial.seen,['map',...basic,'reward','rooms','shop','seal','rest'])
+  // После Лавки и Привала номер этажа меняется, число проведённых боёв остаётся прежним.
+  const second=structuredClone(visit)
+  act(second.run,{type:'rest'})
+  const node=available(second.run)[0]
+  node.type='fight'
+  act(second.run,{type:'node',id:node.id})
+  assert.equal(second.run.stats.fights,1)
+  second.run.battle.enemies=[{id:'goblin',hp:50,maxHp:50,status:{},step:0,scale:1,phase:1,block:0}]
+  await load(second)
+  await guided(keeperIds[0])
   await p.reload()
+  await ready('.battle')
+  await load(visit)
   await ready('.campfire')
   // Возврат к обучению через настройки. Пропуск сохраняется и при перезагрузке.
   await tap('sound');await tap('learn')
@@ -232,8 +244,8 @@ module.exports=async function checkGuide(open,snap){
   await tap('learn')
   assert.equal(await p.locator('.sheet h2').textContent(),'Обучение включено')
   await tap('back');await tap('resume')
-  await check('map',false)
-  assert.deepEqual((await read()).profile.tutorial,{seen:keeperIds,skipped:false})
+  await check('rooms',false)
+  assert.deepEqual((await read()).profile.tutorial,{seen:[],skipped:false})
   await tap('coachSkip')
   await ready('.node.live')
   const saved=await read()
@@ -241,7 +253,8 @@ module.exports=async function checkGuide(open,snap){
    // Уроки появляются в уже идущем бою после розыгрыша и при следующей раздаче.
    const run=createRun({mode:'normal',hero:'keeper',seed:'guide-411',date:'2026-03-19',runId:'context'})
    act(run,{type:'node',id:'a1f1x0'})
-   const b=run.battle,seen=tutorialPlan('battle',run.hero).map(v=>v.id)
+   const b=run.battle,seen=ids(tutorialPlan('battle',run.hero,false,null,true))
+   run.stats.fights=4
    b.enemies=[{id:'goblin',hp:50,maxHp:50,status:{},step:0,scale:1,phase:1,block:0}]
    b.hand[0].id='shout'
    b.draw.at(-2).id='scam'
@@ -290,20 +303,17 @@ module.exports=async function checkGuide(open,snap){
   await p.emulateMedia({reducedMotion:'reduce'})
   // Старый общий урок hero не должен блокировать три новых. Пропуск только
   // класса оставляет общие подсказки, включая следующий шаг, включёнными.
-  const lessonRun=createRun({mode:'normal',hero:'keeper',seed:'guide-hero',date:'2026-03-19',runId:'guide-keeper'})
-  act(lessonRun,{type:'node',id:'a1f1x0'})
-  const legacy=['intent','energy','tags','hero']
+  const lessonRun=second.run
+  const legacy=[...basic,'tags','hero']
+  lessonRun.battle.status.weak=1
   await load({...saved,run:lessonRun,profile:{...saved.profile,tutorial:{seen:legacy,skipped:false}}})
   await check(keeperIds[0],false)
   await tap('coachSkip')
-  await check('finish',false)
+  await check('debuffs',false)
   const skippedClass=(await read()).profile.tutorial
   assert.equal(skippedClass.skipped,false)
   for(const id of [...legacy,...keeperIds])assert(skippedClass.seen.includes(id),id)
   await next()
-  for(const id of ids(tutorialPlan('battle','keeper',false,lessonRun)).slice(basic.length)){
-   await check(id,false);await next()
-  }
   await ready('.battle')
   await p.reload()
   await ready('.battle')
@@ -311,9 +321,7 @@ module.exports=async function checkGuide(open,snap){
 
   // Один профиль меняет всех шестерых героев через меню игры. После
   // пропуска общих подсказок знакомство с новым героем остаётся доступным.
-  await load({...saved,run:lessonRun,profile:{...saved.profile,tutorial:{seen:['hero'],skipped:false}}})
-  await check('intent',false)
-  await tap('coachSkip')
+  await load({...saved,run:lessonRun,profile:{...saved.profile,runs:1,tutorial:{seen:['hero'],skipped:true}}})
   const newBattle=async hero=>{
    await tap('pause');await tap('home')
    await tap('hero:'+hero);await tap('new');await tap('normal')
@@ -331,13 +339,21 @@ module.exports=async function checkGuide(open,snap){
     assert.equal((await read()).run.hero,hero)
     await next()
     watched.push(step.id)
-    if(hero==='chrono'&&index===0)await p.reload()
+    await ready('.battle')
+    if(index<2){
+     await p.reload()
+     await ready('.battle')
+     assert.equal(await p.locator('.coach').count(),0)
+     const data=await read()
+     data.run.stats.fights++
+     await load(data)
+    }
    }
    await ready('.battle')
    const current=await read()
    assert.equal(current.profile.tutorial.skipped,true)
    assert.deepEqual(current.profile.tutorial.seen.filter(id=>id.startsWith('hero:')),watched)
-   assert.equal(current.run.stats.cardsPlayed,0)
+   assert.equal(current.run.stats.cardsPlayed,hero==='keeper'?lessonRun.stats.cardsPlayed:0)
    assert.equal(current.run.battle.turn,1)
    await p.reload()
    await ready('.battle')

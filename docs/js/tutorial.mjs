@@ -12,7 +12,8 @@ export function restartTutorial(profile){
  const seen=profile.tutorial?.seen||[]
  profile.tutorial={...profile.tutorial,seen:seen.filter(classStep),skipped:false}
 }
-export function rememberLesson(profile,id,skip=false){
+const fightKey=run=>[run.runId||run.seed,run.hero,run.stats?.fights].join(':')
+export function rememberLesson(profile,id,skip=false,run=null){
  // У старых профилей без tutorial не включаем общий курс при первом уроке героя.
  const state=profile.tutorial??={skipped:true,seen:[]}
  state.seen??=[]
@@ -20,8 +21,14 @@ export function rememberLesson(profile,id,skip=false){
  if(!skip)remember(id)
  else if(classStep(id))heroLessons(id.split(':')[1]).forEach(step=>remember(step.id))
  else state.skipped=true
+ // После розыгрыша карты или перезагрузки это всё ещё тот же бой.
+ if(run?.battle&&!skip&&(classStep(id)||id==='debuffs'||id==='curses')){
+  const key=fightKey(run)
+  if(state.battle?.key!==key)state.battle={key,steps:[]}
+  state.battle.steps.push(id)
+ }
 }
-const shard=lesson('seal','.shardshop, .node.live.elite, .shards','Осколок Печати','Три осколка открывают тайного босса. За один поход соберите их на Привале, в Лавке и в бою с усиленной элитой.')
+const shard=lesson('seal','.shardshop, .node.live.elite, .shards','Осколок Печати','Соберите три осколка за поход, чтобы встретить тайного босса. Ищите их на Привале, в Лавке и у усиленной элиты.')
 const harmful=['weak','vuln','poison','bleed']
 function debuffTarget(s){
  const b=s.battle
@@ -44,13 +51,13 @@ function contextLessons(s,repeat){
  if(!s?.battle)return []
  const list=[],target=debuffTarget(s)
  if(target||repeat){
-  const step=lesson('debuffs',target||'.player .statuses','Баффы и дебаффы','Слабость снижает урон атак на 25%. Уязвимость усиливает удар в 1,5 раза. Яд и Кровотечение обходят Блок. Нажмите любой значок под полоской ХП героя или врага и узнайте эффект и длительность.')
+  const step=lesson('debuffs',target||'.player .statuses','Баффы и дебаффы','Слабость снижает урон атак, а Яд обходит Блок. Нажмите на значок под ХП, чтобы узнать эффект и длительность.')
   if(!target)step.example='Здесь появятся эффекты. Например, под Слабостью вместо 8 урона вы нанесёте 6.'
   list.push(step)
  }
  const slot=s.battle.hand.findIndex(c=>['curse','status'].includes(CARDS[c.id]?.type))
  if(slot>=0||repeat){
-  const step=lesson('curses',slot>=0?'.hand [data-hand="'+slot+'"]':'.hand','Проклятия и карты-помехи','Помехи от врагов и событий занимают место в руке. В конце хода «Скам» без ★ отнимет 3 ХП, «Долг трактиру» без ★ — 2. Сыграйте их, сожгите или удалите из колоды в Лавке.')
+  const step=lesson('curses',slot>=0?'.hand [data-hand="'+slot+'"]':'.hand','Проклятия и карты-помехи','Помехи занимают место в руке. Проверьте текст карты перед концом хода — некоторые помехи отнимают ХП.')
   if(slot<0)step.example='Сейчас рука чиста. Если попадётся «Скам», разыграйте его до конца хода, чтобы не потерять ХП.'
   list.push(step)
  }
@@ -58,29 +65,40 @@ function contextLessons(s,repeat){
 }
 export function tutorialPlan(page,hero,seal=false,run=null,repeat=false){
  let list=[]
- if(page==='map')list.push(
-   lesson('map','.node.live','Путь по Шпилю','Нажмите на сияющий узел и двигайтесь вверх. Мечи означают бой, знак вопроса — случайную встречу.'),
-   lesson('rooms','.node.live','Что взять в дорогу','В Лавке покупают карты, на Привале лечатся или улучшают карту до ★. За победу над элитой вы получите реликвию.'))
- if(page==='battle')list.push(
-   lesson('intent','.foe .intent','Что сделает враг','Значок над врагом показывает его следующий ход. Увидите меч — наберите Блок на указанное число или добейте врага первым.'),
-   lesson('energy','.mana, .hand','Карты и энергия','Молния показывает запас энергии, а кристалл на карте — её цену. Коснитесь карты и выберите цель или потяните карту вверх.'),
-   lesson('tags','.hand, .dictionary-btn','Как работают карты и теги','Выберите карту и нажмите на лупу 🔍 или удерживайте её в руке. В Награде нажмите 🔍, в Лавке и Колоде коснитесь карты. Нажмите на тег под ней, чтобы увидеть описание и пример расчёта.'),
-   ...heroLessons(hero),
-   lesson('finish','.potions, .endbtn','Как закончить ход','Зелья с пояса не требуют энергии. Нажмите «Конец хода», когда готовы к атаке врагов — обычный Блок держится один раунд.'),
-   ...contextLessons(run,repeat))
- if(page==='reward')list.push(lesson('reward','.reward-row','Брать ли карту?','Нажмите на карту, чтобы сразу взять её. Для осмотра нажмите 🔍 справа. Вы увидите карту крупно. Нажмите на тег под ней, чтобы узнать свойство. Можно взять одну карту или пропустить награду.'))
- if(page==='shop')list.push(lesson('shop','.store-row, [data-a^="item:"]','Первая покупка','Коснитесь карты, чтобы увидеть её крупно и сравнить с версией ★. Нажмите на тег под картой, чтобы узнать свойство. Над списком товаров можно удалить карту за монеты.'))
- if(page==='rest')list.push(lesson('rest','[data-a="rest"], [data-a="forge"]','Что выбрать у огня','Отдых вернёт здоровье, а ковка улучшит одну карту до конца похода. На этом Привале можно сделать только одно.'))
- if(seal)list.push(shard)
+ if(page==='map'){
+  if(repeat||!run?.floor)list.push(lesson('map','.node.live','Цель похода','Поднимайтесь по Шпилю, собирайте карты и победите босса на вершине. Нажмите на сияющий узел, чтобы начать первый бой.'))
+  if(!repeat&&!run?.floor)return list
+  list.push(lesson('rooms','.node.live','Куда пойти дальше','В Лавке покупайте карты, на Привале лечитесь или улучшайте карту до ★. За победу над элитой получите реликвию.'))
+ }
+ if(page==='battle'){
+  list.push(
+   lesson('intent','.foe .intent','Ход врага','Над врагом видно его действие. Меч — будет бить на это число, щит — защищаться.'),
+   lesson('energy','.mana, .hand','Энергия и карты','Молния ⚡ — энергия на ход, число на карте — её цена. Жмите на карту или тяните вверх.'))
+  if(repeat)list.push(lesson('tags','.hand, .dictionary-btn','Как работают карты и теги','Удерживайте карту или нажмите на лупу 🔍. Нажмите на тег, чтобы увидеть правило и пример.'),...heroLessons(hero))
+  list.push(lesson('finish','.endbtn','Конец хода','Когда энергия кончилась — жмите «Конец хода». Обычный Блок защищает один ход.'))
+  if(repeat)list.push(...contextLessons(run,true))
+ }
+ if(page==='reward')list.push(lesson('reward','.reward-row','Брать ли карту?','Нажмите на карту, чтобы взять её, или пропустите награду. Для осмотра нажмите 🔍 справа, затем на тег под картой.'))
+ if(page==='shop')list.push(lesson('shop','.store-row, [data-a^="item:"]','Первая покупка','Коснитесь карты, чтобы сравнить её с версией ★. За монеты можно удалить ненужную карту из колоды.'))
+ if(page==='rest')list.push(lesson('rest','[data-a="rest"], [data-a="forge"]','Что выбрать у огня','Выберите отдых или ковку. Отдых вернёт здоровье, а ковка улучшит одну карту до конца похода.'))
+ if(seal&&['shop','rest','map'].includes(page))list.push(shard)
  return list
 }
 export function lessons(profile,page,hero,seal,repeat=false,run=null){
  const state=profile.tutorial,seen=state?.seen||[]
- if(!repeat&&(!state||state.skipped)){
-  return page==='battle'?heroLessons(hero).filter(step=>!seen.includes(step.id)):[]
- }
- const needContext=repeat||!seen.includes('debuffs')||!seen.includes('curses')
- return tutorialPlan(page,hero,seal,needContext?run:null,repeat).filter(l=>repeat||!seen.includes(l.id))
+ if(repeat)return tutorialPlan(page,hero,seal,run,true)
+ const unseen=step=>!seen.includes(step.id)
+ const general=state&&!state.skipped
+ const plan=general?tutorialPlan(page,hero,seal,run).filter(unseen):[]
+ if(page!=='battle'||plan.length)return plan
+ // В первом бою новичка после базовых шагов сразу отдаём управление игроку.
+ if(state&&!profile.runs&&!run?.stats?.fights)return []
+ const shown=run&&state?.battle?.key===fightKey(run)?state.battle.steps:[]
+ if(shown.length>=2)return []
+ const next=!shown.some(classStep)&&heroLessons(hero).find(unseen)
+ if(next)plan.push(next)
+ if(general&&(!seen.includes('debuffs')||!seen.includes('curses')))plan.push(...contextLessons(run,false).filter(unseen))
+ return plan.slice(0,2-shown.length)
 }
 export function newLevel(s){
  const n=s?.openedAscension
@@ -89,7 +107,7 @@ export function newLevel(s){
 }
 
 // Прямоугольники повторяют положение элементов при повороте и изменении высоты WebView.
-export function coach(stage,root,profile,items,commit,legend=''){
+export function coach(stage,root,profile,items,commit,legend='',run=null){
  // Если карманник сбежал, предложений карт нет. Сохраняем урок до настоящей награды.
  items=items.filter(step=>root.querySelector(step.target))
  if(!items.length||stage.querySelector('.coach'))return
@@ -146,7 +164,7 @@ export function coach(stage,root,profile,items,commit,legend=''){
   }
   el.dataset.step=id
   const skipLabel=classStep(id)?'Пропустить подсказки героя':'Пропустить обучение'
-  el.innerHTML='<svg aria-hidden="true"></svg><article><small>ШКОЛА ТАВЕРНЫ · '+(index+1)+' / '+items.length+'</small><h3 id="coachTitle">'+title+'</h3><p>'+copy+'</p>'+(example?'<p class="coach-example">'+example+'</p>':'')+(['rooms','map'].includes(id)?legend:'')+'<button class="goldBtn" data-a="coachNext">'+(index+1===items.length?'Понятно':'Далее')+'</button><button data-a="coachSkip">'+skipLabel+'</button></article>'
+  el.innerHTML='<svg aria-hidden="true"></svg><article><small>ШКОЛА ТАВЕРНЫ · '+(index+1)+' / '+items.length+'</small><h3 id="coachTitle">'+title+'</h3><p>'+copy+'</p>'+(example?'<p class="coach-example">'+example+'</p>':'')+(id==='rooms'?legend:'')+'<button class="goldBtn" data-a="coachNext">'+(index+1===items.length?'Понятно':'Далее')+'</button><button data-a="coachSkip">'+skipLabel+'</button></article>'
   cancelAnimationFrame(frame);layout();frame=requestAnimationFrame(layout)
   el.querySelector('button').focus({preventScroll:true})
  }
@@ -162,7 +180,7 @@ export function coach(stage,root,profile,items,commit,legend=''){
  el.advance=skip=>{
   if(raised){raised.style.removeProperty('z-index');raised=null}
   const {id}=items[index]
-  rememberLesson(profile,id,skip)
+  rememberLesson(profile,id,skip,run)
   commit()
   index++
   if(skip){

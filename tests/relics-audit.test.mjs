@@ -308,7 +308,7 @@ audit('soulLantern boneWhistle greenCollar sunFur howlStone moonTotem emberPlume
   const s=battle('pack'),b=s.battle
   assert.match(RELICS.greenCollar.desc,/\+2 ХП/)
   assert.deepEqual(b.pack.map(d=>[d.kind,d.hp,d.reborn]),[
-    ['wolf',spirits.wolf.hp+2,true],['frog',spirits.frog.hp+2,false],['wolf',spirits.wolf.hp+2,false]
+    ['wolf',spirits.wolf.hp+2,true],['frog',spirits.frog.hp+2+4,false],['wolf',spirits.wolf.hp+2,false]
   ])
   assert.equal(b.status.packPower,2)
   assert.equal(b.status.rattleEcho,1)
@@ -388,7 +388,10 @@ audit('stormFork chainCoil ashVial incinerator escapement','Цепной раз�
   assert.equal(b.block,10)
 })
 
-audit('copperStill viperFang spores lapidary nettles evergreen scarlet','Микстура, Шипы, Самоцветы, яд на старте и сохранение стаков',({battle,cast,end})=>{
+audit('copperStill viperFang spores lapidary nettles evergreen scarlet','Микстура, Шипы, Самоцветы, яд на старте и сохранение стаков',({start,visit,battle,cast,end})=>{
+  const opening=start('alchemist',['evergreen','spores'])
+  visit(opening)
+  for(const enemy of opening.battle.enemies)assert.equal(enemy.status.poison,8+7)
   const s=battle('alchemist'),b=s.battle,e=b.enemies[0],p=b.status
   assert.equal(p.thorns,2)
   assert.equal(p.balm,1)
@@ -402,15 +405,21 @@ audit('copperStill viperFang spores lapidary nettles evergreen scarlet','Мик�
   assert.equal(b.block,8)
   e.status.poison=6
   end(s)
-  assert.equal(e.status.poison,6+4)
+  assert.equal(e.status.poison,6+7)
   // На чётном ходу камень даёт только Малый резец.
   assert.deepEqual(b.hand.filter(c=>c.id==='gem').map(c=>c.gold),[false])
   assert.equal(b.block,4)
 })
 
-audit('reactor satellite slagTongs weldMask magnetar horseshoe','Обычные и мега-дроны, импульс после слияния, первый Магнетизм и Перегрев',({battle,cast})=>{
+audit('reactor satellite slagTongs weldMask magnetar horseshoe','Обычные и мега-дроны, импульс после слияния, первый Магнетизм и Перегрев',({battle,cast,end})=>{
+  const solo=battle('mech',['magnetar'])
+  assert.equal(solo.battle.drones.length,0)
+  assert.equal(solo.battle.status.inductor,1)
+  assert.equal(activations(end(solo),'magnetar'),1)
+  assert.deepEqual(solo.battle.drones.map(d=>d.type),['attack'])
+  assert.equal(activations(end(solo),'magnetar'),0)
   const s=battle('mech'),b=s.battle
-  assert.deepEqual(b.drones.map(d=>d.type),['attack','shield','attack'])
+  assert.deepEqual(b.drones.map(d=>d.type),['attack','shield'])
   assert.equal(b.status.inductor,1)
   const before=b.hand.length
   cast(s,'moduleFusion')
@@ -635,7 +644,7 @@ audit('menuBell echoLens acidStopper hivePin boneChime inkMap','Профильн
   const s=start(hero,[id])
   visit(s)
   const b=s.battle
-  assert.equal((['alchemist','pirate'].includes(hero)?b.enemies[0]:b).status[key],{pirate:1,keeper:2,chrono:3,alchemist:5,mech:3}[hero],id)
+  assert.equal((['alchemist','pirate'].includes(hero)?b.enemies[0]:b).status[key],{pirate:1,keeper:2,chrono:5,alchemist:7,mech:3}[hero],id)
  }
  const s=start('pack',['boneChime','soulLantern'])
  visit(s)
@@ -693,7 +702,7 @@ audit('etchedSpoon acidSpur','Коррозия Микстуры снимает �
  assert.equal(other.block,12)
  const thorns=b.status.thorns
  end(s)
- assert.equal(b.status.thorns,thorns+2)
+ assert.equal(b.status.thorns,thorns+3)
 })
 
 audit('ingotMould carbonBrush','Щётка запускает Рой, Изложница требует реальную разборку дрона',({battle,cast})=>{
@@ -711,6 +720,10 @@ audit('ingotMould carbonBrush','Щётка запускает Рой, Излож
 })
 
 audit('memoryKnot graveLantern','Перерождение пополняет Курган и открывает вторую жизнь следующему духу',({battle,cast})=>{
+ const early=battle('pack',['graveLantern'])
+ early.battle.status.barrow=2
+ cast(early,'ghostWolf')
+ assert(!early.battle.pack.at(-1).reborn)
  const s=battle('pack'),b=s.battle
  cast(s,'ashBird')
  cast(s,'feastSpirit')
@@ -736,7 +749,7 @@ audit('signalRocket powderHorn','Чёрная метка приносит боч
 
 audit('eggPouch scaleWall','Первая смена Облика ускоряет Выдержку. Щит учитывает все карты в гнезде',({battle,cast,end})=>{
  const s=battle('dragon'),b=s.battle
- assert.equal(b.block,4)
+ assert.equal(b.block,3)
  b.hand=[{id:'nestEgg',uid:b.nextUid++},{id:'nestEgg',uid:b.nextUid++}]
  cast(s,'flipWing');cast(s,'flipWing')
  assert.deepEqual(b.hand.slice(0,2).map(c=>c.age),[1,1])

@@ -24,7 +24,7 @@ test('Газуем! даёт энергию, а Розыгрыш выбирае�
     const sprint=start('keeper','sprint',gold),sb=sprint.battle,energy=sb.energy
     deal(sb,'guard','guard','guard')
     play(sprint)
-    assert.equal(sb.energy,energy+(gold?2:1))
+    assert.equal(sb.energy,energy+1)
     assert.equal(sb.hand.length,gold?3:2)
     assert.equal(sb.exhaust[0].id,'sprint')
 

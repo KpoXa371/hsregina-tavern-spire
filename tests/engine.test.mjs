@@ -142,7 +142,7 @@ test('Срабатывают все реликвии, включая магаз�
   go(pack)
   pack.battle.hand.unshift(card('feastSpirit',false,pack.battle.nextUid++))
   check(pack,{type:'play',index:0,spirit:0,target:0})
-  pack.battle.status.barrow=2
+  pack.battle.status.barrow=3
   pack.battle.hand.unshift(card('ghostWolf',false,pack.battle.nextUid++))
   pack.battle.energy=3
   check(pack,{type:'play',index:0,target:0})
@@ -478,7 +478,7 @@ test('Удвоенные таланты, добор, копии, Эхо и ог�
   assert.ok(!b.status.echo)
   const surge=copy('sprint')
   withCard(s,surge)
-  assert.equal(b.energy,12-1+4)
+  assert.equal(b.energy,12-1+2)
   assert.equal(b.hand.length,10)
   assert.ok(b.exhaust.includes(surge))
   b.hand=[card('strike',true,205)]

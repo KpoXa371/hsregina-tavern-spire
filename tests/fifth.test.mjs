@@ -192,11 +192,11 @@ test('Метка · одна цель, каждый удар и залп опл�
  cast(s,'powderCharge')
  assert.equal(b.doubloons,2)
  assert.equal(b.block,guard+4+2+2+3)
- assert.match(cardInfo('lastVerdict',s,e).desc,/36 урона/)
+ assert.match(cardInfo('lastVerdict',s,e).desc,/40 урона/)
  e.hp=1000
- assert.match(cardInfo('lastVerdict',s,e).desc,/54 урона/)
+ assert.match(cardInfo('lastVerdict',s,e).desc,/60 урона/)
  cast(s,'lastVerdict')
- assert.equal(e.hp,946)
+ assert.equal(e.hp,940)
 })
 
 test('Премия за Чёрную метку оплачивает следом идущий Залп в рамках той же карты',()=>{

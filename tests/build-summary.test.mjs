@@ -4,10 +4,36 @@ import {createRun,CARDS,RELICS,draftWeights} from '../docs/js/engine.mjs'
 import {builds} from '../docs/js/content.mjs'
 import {heroBuildTips} from '../docs/js/hero-guide.mjs'
 import {cardBranches,heroBuilds} from '../docs/js/synergy.mjs'
-import {buildSummary,specialization,accessoryMatch,deckBuild} from '../docs/js/build-summary.mjs'
+import {buildSummary,specialization,relicCategory,accessoryMatch,deckBuild} from '../docs/js/build-summary.mjs'
 
 const run=(hero='keeper')=>createRun({hero,seed:'build-424',date:'2026-12-27',runId:'build-424'})
 const paths=['ward','tavern','bastion','rush']
+
+test('У всех 147 реликвий есть категория, в том числе у 53 аксессуаров',()=>{
+  const all=Object.values(RELICS)
+  const accessories=all.filter(r=>r.tier==='small'||r.tier==='large')
+  assert.equal(all.length,147)
+  assert.equal(accessories.length,53)
+  assert.deepEqual(accessories.filter(r=>!r.build).map(r=>r.id).sort(),['ashTinder','glassSpur','pageTab','spareWheel'])
+  const summary=buildSummary(run())
+  for(const r of all){
+    const category=relicCategory(r)
+    const fallback=accessories.includes(r)?'Универсальный аксессуар':r.tier==='boss'?'Артефакт босса':'Общая реликвия'
+    assert.equal(category,r.build?builds[r.build]:fallback,r.id)
+    assert.doesNotMatch(category,/undefined|null/,r.id)
+    if(!r.build)assert.equal(accessoryMatch(summary,r.build),'',r.id)
+  }
+})
+
+test('Пустое или неизвестное направление не создаёт подпись сборки или значок совпадения',()=>{
+  for(const key of [null,undefined,'unknown','constructor']){
+    const summary={active:[key],counts:{}}
+    assert.equal(relicCategory({tier:'small',build:key}),'Универсальный аксессуар')
+    assert.equal(accessoryMatch(summary,key),'')
+    assert.deepEqual(specialization(summary,[key]).rows,[])
+    assert.doesNotMatch(deckBuild(summary),/undefined|null|previewBuild:/)
+  }
+})
 
 test('На старте видны именные карты и нулевые счётчики, базовые карты не задают направление',()=>{
   const s=run()

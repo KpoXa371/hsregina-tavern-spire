@@ -143,7 +143,7 @@ test('Отложенные заклинания срабатывают отде�
   const b=s.battle
   cast(s,'omen',true);cast(s,'pendulum')
   const fx=end(s)
-  assert.equal(fx.filter(e=>e.type==='lightning'&&e.value===6).length,3)
+  assert.equal(fx.filter(e=>e.type==='lightning'&&e.value===6).length,4)
   assert.equal(b.block,10)
   assert(!b.status.delayedGuard&&!b.status.delayedBolt)
   b.discard=[drawCard('strike',true),drawCard('epoch'),drawCard('cloak')]
@@ -228,7 +228,7 @@ test('Все новые пассивные предметы действител
     b.energy=20
     if(s.hero==='pack')observe(cast(s,'ghostWolf'))
     if(id==='boneChime')observe(cast(s,'feastSpirit'))
-    if(id==='graveLantern'){b.status.barrow=2;observe(cast(s,'ghostWolf'))}
+    if(id==='graveLantern'){b.status.barrow=3;observe(cast(s,'ghostWolf'))}
     if(id==='skyPrism')b.status.echo=1
     if(id==='acidSpur')foe(s).status.corrosion=2
     if(id==='signalRocket')observe(cast(s,'inkBolt'))
@@ -429,7 +429,7 @@ test('Таверна · выбор карты не тратит энергию �
  cast(s,'tapUp',true);assert.equal(b.status.tavernLevel,6)
  const shield=b.status.shield
  cast(s,'highTable');assert.equal(b.status.shield,shield+1)
- assert.equal(b.block,16)
+ assert.equal(b.block,18)
 })
 test('Крепость, рикошет и скидки · показанный Блок и контрудар совпадают с движком',()=>{
  const s=setup(),b=deal(s,'doubleWall','burnish','guard')

@@ -28,7 +28,29 @@ module.exports=async function road(open,snap){
    assert.deepEqual(await p.evaluate(()=>window.feedbackArgs),['https://t.me/hsregina_spire_bot?start=feedback','_blank','noopener,noreferrer'])
   }
   try{
+   const settings=p.getByRole('button',{name:'Настройки',exact:true})
+   const gear=()=>settings.evaluate(async button=>{
+    const {icon}=await import('./js/art.mjs')
+    const box=document.createElement('span')
+    box.innerHTML=icon('settings')
+    return box.firstElementChild.isEqualNode(button.querySelector('svg'))
+   })
+   assert.equal(await settings.count(),1)
+   assert.equal(await settings.getAttribute('title'),'Настройки')
+   assert(await gear())
    await tap('sound')
+   const menu=p.getByRole('dialog',{name:'Настройки'})
+   assert.equal(await menu.locator('h3').innerText(),'Настройки')
+   assert.deepEqual(await menu.locator('h4').allTextContents(),['Звук','Устройство','Игра'])
+   assert.equal(await menu.locator('[data-a="feedback"]').innerText(),'Обратная связь')
+   assert(await menu.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().bottom<=innerHeight))
+   if(w===390)assert(await menu.evaluate(el=>el.scrollHeight<=el.clientHeight+1))
+   await tap('mute')
+   assert.equal(await menu.locator('[data-a="mute"]').innerText(),'Включить звук')
+   assert(await gear())
+   await tap('mute')
+   assert.equal(await menu.locator('[data-a="mute"]').innerText(),'Выключить звук')
+   assert(await gear())
    await feedback('settings')
    await tap('mixclose')
    await load(null,'[data-a="normal"]')
@@ -59,6 +81,19 @@ module.exports=async function road(open,snap){
    await tap('giveup')
    await tap('surrender')
    await ready('.results')
+   const results=p.locator('.results')
+   assert.deepEqual(await results.locator('button').evaluateAll(nodes=>nodes.slice(0,7).map(b=>b.dataset.a)),
+    ['deck','relics','home','top','challenge','download','share'])
+   for(const selector of ['.goldBtn[data-a="home"]','.purpleBtn[data-a="top"]']){
+    const button=results.locator(selector)
+    assert.equal(await button.locator('svg').count(),1)
+    assert(await button.evaluate(el=>{
+     const rect=el.getBoundingClientRect(),style=getComputedStyle(el)
+     return rect.height>=44&&rect.bottom<=innerHeight&&parseFloat(style.borderTopWidth)>0&&style.backgroundImage!=='none'&&
+      rect.bottom<=document.querySelector('[data-a="challenge"]').getBoundingClientRect().top
+    }),selector)
+   }
+   assert.equal(await results.locator('.result-social button').count(),3)
    await feedback('result')
    await load(run('ui1',true),'.parcels')
    await snap('road-'+w+'-upgrade',p)

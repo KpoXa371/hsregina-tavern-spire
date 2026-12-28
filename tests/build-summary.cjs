@@ -3,6 +3,7 @@ const assert=require('node:assert/strict')
 module.exports=async function checkBuildSummary(open,snap){
  const {createRun,makeMap,act,draftWeights,CARDS,RELICS}=await import('../docs/js/engine.mjs')
  const {builds}=await import('../docs/js/content.mjs')
+ const {relicCategory}=await import('../docs/js/build-summary.mjs')
  const {heroBuildTips}=await import('../docs/js/hero-guide.mjs')
  const p=await open(390,844)
  const read=()=>p.evaluate(()=>JSON.parse(localStorage['spire.game.v2.guest']).run)
@@ -18,8 +19,8 @@ module.exports=async function checkBuildSummary(open,snap){
   await p.reload()
   await p.waitForFunction(sel=>!!document.querySelector(sel)&&!document.querySelector('#game').inert,selector)
  }
- const fixture=(hybrid=true)=>{
-  const s=createRun({hero:'keeper',seed:'wings-2',date:'2026-12-27',runId:'wings-2'})
+ const fixture=(hybrid=true,seed='wings-2')=>{
+  const s=createRun({hero:'keeper',seed,date:'2026-12-27',runId:'wings-2'})
   if(hybrid){
    s.deck.push(...['gilt','goldleaf','signetMark','fortune','tapUp','highTable'].map(id=>({id,gold:false})))
    s.relics.push('tripleStamp')
@@ -88,7 +89,7 @@ module.exports=async function checkBuildSummary(open,snap){
   assert.equal(after.gold,s.gold-27)
   assert.equal(CARDS[after.deck[0].id].build,'rush')
 
-  const visit=fixture()
+  const visit=fixture(true,'universal-96')
   Object.assign(visit,{phase:'rest',floor:7,totalFloor:7})
   act(visit,{type:'rest'})
   const i=visit.accessory.options.indexOf('stamp')
@@ -101,6 +102,14 @@ module.exports=async function checkBuildSummary(open,snap){
   assert.match(await items.nth(i).locator('.build-tally').textContent(),/4\s+карты/)
   await snap('v424-accessory',p)
   await fits('.accessory-item,.accessory-item .build-match,.accessory-item .build-tally')
+  for(const id of ['ashTinder','spareWheel']){
+   const index=visit.accessory.options.indexOf(id)
+   assert.ok(index>=0,id)
+   await tap('study:'+index)
+   assert.equal(await sheet.locator('.rule').textContent(),'Универсальный аксессуар')
+   await snap('v510-'+id,p)
+   await tap('back')
+  }
   await tap('study:'+i)
   assert.equal(await sheet.locator('h2').textContent(),RELICS.stamp.name)
   assert.match(await sheet.locator('.build-match').textContent(),/В ваш билд/i)
@@ -126,6 +135,35 @@ module.exports=async function checkBuildSummary(open,snap){
   }
   await tap('back')
   assert.deepEqual(await read(),visit)
+
+  const all=Object.values(RELICS)
+  const accessories=all.filter(r=>r.tier==='small'||r.tier==='large')
+  const gallery=fixture()
+  Object.assign(gallery,{phase:'accessory',floor:7,totalFloor:7,relics:all.map(r=>r.id),
+   accessory:{tier:'small',options:accessories.map(r=>r.id)}})
+  await load(gallery,'.trinkets')
+  for(const [selector,entries] of [['.accessory-item',accessories],['.trinket[data-relic]',all]]){
+   const rendered=await p.locator(selector).evaluateAll(buttons=>buttons.map(button=>{
+    button.click()
+    const sheet=document.querySelector('.sheet.iteminfo')
+    const name=sheet.querySelector('h2').textContent
+    const category=sheet.querySelector('.rule')?.textContent
+    const label=button.querySelector('small')?.textContent
+    const invalid=/undefined|null/.test(button.outerHTML+sheet.innerHTML)
+    const badge=!!(button.querySelector('.build-match')||sheet.querySelector('.build-match'))
+    sheet.querySelector('[data-a="back"]').click()
+    return {name,category,label,invalid,badge}
+   }))
+   assert.equal(rendered.length,entries.length)
+   for(const [i,r] of entries.entries()){
+    const {name,category,label,invalid,badge}=rendered[i]
+    assert.equal(name,r.name)
+    assert.equal(invalid,false,r.id)
+    assert.equal(category,relicCategory(r),r.id)
+    if(selector==='.accessory-item')assert.equal(label,category,r.id)
+    if(!r.build)assert.equal(badge,false,r.id)
+   }
+  }
 
   await load(blueprint(false),'.encounter')
   await tap('deck')

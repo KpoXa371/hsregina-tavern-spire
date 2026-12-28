@@ -52,7 +52,7 @@ export function diagnose({hero,kind,n,branch,level=0,base=0}){
  const report=stats(),opponents={},rooms={},choices={},shop={},rules={}
  const early=report.early
  for(let i=0;i<n;i++){
-  const day=kind==='daily',secret=kind==='secret'
+  const day=kind==='daily',secret=kind==='secret'||kind==='shards'
   let date='2026-01-01',seed
   if(day){
    let count=0
@@ -73,7 +73,8 @@ export function diagnose({hero,kind,n,branch,level=0,base=0}){
   }
   while(s.phase!=='result'){
    if(++turns>6000)throw Error([hero,i,kind,branch,s.phase,s.floor])
-   const a=offered(s,secret?decideSecret(s):decide(s),branch)
+   const decision=secret?decideSecret(s):decide(s)
+   const a=decision.type==='shard'?decision:offered(s,decision,branch)
    const b=s.battle
    if(a.type==='play'){
     const c=b.hand[a.index]
@@ -152,7 +153,9 @@ export async function audit({plain=500,build=350,summit=0,secret=200,daily=80,hi
  const jobs=[['plain',plain],['secret',secret],['high',high],['daily',daily]].flatMap(([kind,n])=>
    heroes.map(hero=>({kind,n,hero,level:kind==='high'?15:0,base:kind==='secret'?2000:0})))
  jobs.push(...heroes.flatMap(hero=>heroBuilds[hero].map(branch=>({kind:'branch',n:build,hero,branch,base:3000}))))
- if(summit)jobs.push(...heroes.flatMap(hero=>heroBuilds[hero].map(branch=>({kind:'summit',level:15,n:summit,hero,branch,base:3000}))))
+ if(summit)for(const [kind,level] of [['summit',15],['fifth',5],['tenth',10],['shards',0]]){
+  jobs.push(...heroes.flatMap(hero=>heroBuilds[hero].map(branch=>({kind,level,n:summit,hero,branch,base:3000}))))
+ }
  const out={},todo=jobs.filter(t=>t.n>0)
  for(const j of todo)(out[j.kind]??={})[j.branch||j.hero]=null
  async function run(){

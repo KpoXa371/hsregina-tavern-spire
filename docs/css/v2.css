@@ -1,16 +1,24 @@
-/* Звук и справочник в бою */
-#mixer{position:absolute;z-index:24;right:max(12px,var(--inset-right,0px));width:min(270px,92%);padding:11px 16px 8px;
+/* Настройки и справочник в бою */
+#mixer{position:absolute;z-index:24;right:max(12px,var(--inset-right,0px));width:min(310px,92%);padding:11px 16px 8px;
  background:linear-gradient(145deg,#392552,#19122a 75%);box-shadow:0 12px 45px #0c031ee0,inset 0 1px #dcaef52a;
- border-color:#ae79ed90;max-height:70%;overflow:auto;animation:open .16s ease-out}
+ top:var(--mixer-top);max-height:calc(100% - var(--mixer-top) - max(10px,env(safe-area-inset-bottom),var(--inset-bottom,0px)));
+ border-color:#ae79ed90;overflow:auto;overscroll-behavior:contain;animation:open .16s ease-out}
 #mixer header,#mixer label{display:flex;align-items:center;justify-content:space-between}
-#mixer h3{color:#ffe49d}#mixer header{margin-bottom:10px}
+#mixer h3{display:flex;align-items:center;gap:8px;color:#ffe49d}
+#mixer h4{display:flex;align-items:center;gap:10px;margin:12px 0 4px;color:#d9b7ff;font-size:11px;letter-spacing:1.6px;text-transform:uppercase}
+#mixer h4:after{content:'';flex:1;height:1px;background:var(--rim)}
 #mixer label{font-size:14px;font-weight:700}
 #mixer output{color:#dfbaff;font-size:13px;font-weight:750}
-#mixer input{display:block;width:100%;margin:1px 0 8px;height:29px;accent-color:#c691ff;touch-action:pan-y}
+#mixer input{display:block;width:100%;margin:0 0 3px;height:29px;accent-color:#c691ff;touch-action:pan-y}
 #mixer #vol-effects{accent-color:#ffca53}
 #mixer.silence input{opacity:.55}
-#mixer .quiet{border-top:1px solid var(--rim);font-size:13px;color:#ffe383}
+#mixer [data-a=mute]{background:#150a254d;border-radius:12px;border:1px solid var(--rim);color:#ffe383}
+#mixer .vibration-switch{border-top:0}
 #mixer .eco-switch{border-top:1px solid var(--rim);min-height:44px;font-size:14px;justify-content:start;gap:6px}
+#mixer .game-settings button{justify-content:start;gap:8px;color:#faf6ff;min-height:44px}
+#mixer .game-settings button+button{border-top:1px solid var(--rim)}
+#mixer .game-settings .ico{color:#e3b4ff;width:18px}
+#mixer .game-settings button:after{content:'';margin-left:auto;margin-right:4px;width:7px;height:7px;border:solid #d9b7ff;border-width:2px 2px 0 0;transform:rotate(45deg)}
 .eco-switch .ico{color:#fbdc56;width:17px}
 .eco-switch>span:last-child{margin-left:auto}
 :is(.eco-switch,.vibration-switch)>span:last-child{width:36px;height:21px;padding:3px;background:#574765;border-radius:20px;box-shadow:0 0 0 1px #ebceff57 inset}

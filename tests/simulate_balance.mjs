@@ -989,7 +989,7 @@ assert(scoreBound<=32500)
 delete process.env.SIM_HERO
 const [all]=await Promise.all([series(),checks])
 const report={
-  version:'5.9',tuning:enemyTuning,draft:'Smart Synergy Draft',
+  version:'5.10',tuning:enemyTuning,draft:'Smart Synergy Draft',
   pace:Object.fromEntries(Object.keys(HEROES).map(hero=>[hero,[0,5,10,15].map(ascension=>encounterPace({hero,ascension,act:2,version:4}))])),
   mode:'normal',ascension:0,seed:'SHA256(tavern-test-<integer index>)',
   policy:'Scripted heuristic. No hidden information or search of future outcomes.',
@@ -1042,8 +1042,11 @@ const report={
   if(process.env.SPIRE_REPORT_DIAGNOSTIC)writeFileSync(process.env.SPIRE_REPORT_DIAGNOSTIC,JSON.stringify(report))
   for(const [id,b] of Object.entries(report.telemetry.after.audit.branch)){
     assert(b.runs===350&&b.twoPlus>0&&b.wins>0,'0 · '+id)
-    assert(report.telemetry.after.audit.summit[id].wins>0,'XV · '+id)
-    if(b.wins/b.runs<.35||b.wins/b.runs>.65)console.warn('Ветка для проверки',id,b.wins,b.runs)
+    for(const kind of ['fifth','tenth','summit','shards']){
+      const row=report.telemetry.after.audit[kind][id]
+      assert(row.runs===350&&row.twoPlus>0&&(kind==='shards'?row.trueWins:row.wins)>0,kind+' · '+id)
+    }
+    if(b.wins/b.runs<.36||b.wins/b.runs>=.52)console.warn('Ветка для проверки',id,b.wins,b.runs)
   }
   for(const [id,t] of Object.entries(report.secret.heroes)){
     assert(report.telemetry.after.audit.daily[id].wins>0,'Аномалии · '+id)

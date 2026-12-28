@@ -10,40 +10,40 @@ import {act,available,createRun} from '../docs/js/engine.mjs'
 const ids=items=>items.map(step=>step.id)
 const classSteps=hero=>[1,2,3].map(n=>'hero:'+hero+':'+n)
 const tip={keeper:/Триплет/i,chrono:/молни/i,alchemist:/Кровавый самоцвет/i,mech:/Магнетизм/i,pack:/Хрип/i,pirate:/Дублон/i,dragon:/Дыхани/i}
-test('Уроки для карты, боя и комнат подсвечивают конкретные элементы экрана',()=>{
+const basic=['intent','energy','finish']
+test('Первые шаги объясняют цель похода и три действия в бою. Развилка появляется после победы',()=>{
  for(const [page,list] of Object.entries({
-  map:['map','rooms'],battle:['intent','energy','tags',...classSteps('keeper'),'finish'],reward:['reward'],shop:['shop'],rest:['rest'],
+  map:['map'],battle:basic,reward:['reward'],shop:['shop'],rest:['rest'],
   event:[],home:[],scene:[],result:[],accessory:[]
  })){
   const steps=tutorialPlan(page,'keeper')
   assert.deepEqual(ids(steps),list)
   for(const step of steps){
    assert(step.title.trim()&&step.copy.trim()&&step.target.trim())
-   assert(step.copy.length<=(step.id.startsWith('hero:')?235:190),step.id)
+   assert(step.copy.split(' ').length<=22,step.id)
   }
-  if(['map','rest','shop'].includes(page))assert.deepEqual(ids(tutorialPlan(page,'keeper',true)),[...list,'seal'])
+  if(['rest','shop'].includes(page))assert.deepEqual(ids(tutorialPlan(page,'keeper',true)),[...list,'seal'])
  }
+ const p={tutorial:{seen:[],skipped:false}}
+ const [goal]=lessons(p,'map','keeper',false,false,{floor:0})
+ assert.equal(goal.title,'Цель похода')
+ assert.match(goal.copy,/Шпилю.+карты.+босса.+сияющий узел/)
+ rememberLesson(p,'map')
+ assert.deepEqual(lessons(p,'map','keeper',false,false,{floor:0}),[])
+ assert.deepEqual(ids(lessons(p,'map','keeper',true,false,{floor:1})),['rooms','seal'])
+ assert.deepEqual(ids(lessons(p,'map','keeper',true,true,{floor:1})),['map','rooms','seal'])
 })
-test('Осмотр карт и свойства объясняются в бою, при выборе награды и в Лавке',()=>{
+test('Осмотр и теги появляются в награде и при ручном повторе',()=>{
+ const [prize]=tutorialPlan('reward','keeper')
+ assert.match(prize.copy,/на карту.+пропустите награду.+🔍 справа.+на тег под/i)
+ const [shop]=tutorialPlan('shop','keeper')
+ assert.match(shop.copy,/★.+монеты/)
+ assert.doesNotMatch(shop.copy,/тег|лупу/)
  for(const hero of heroIds){
-  const step=tutorialPlan('battle',hero).find(v=>v.id==='tags')
-  assert.equal(step.title,'Как работают карты и теги')
+  const step=tutorialPlan('battle',hero,false,null,true).find(v=>v.id==='tags')
   assert.equal(step.target,'.hand, .dictionary-btn')
-  for(const key of ['лупу','удерживайте','Награде','Лавке','Колоде','тег','пример расчёта'])assert.ok(step.copy.includes(key),key)
+  assert.match(step.copy,/лупу 🔍.+тег.+пример/)
  }
- for(const page of ['reward','shop']){
-  const [step]=tutorialPlan(page,'keeper')
-  assert.match(step.copy,/на карту|Коснитесь карты/i)
-  assert.match(step.copy,/увеличить|крупно/)
-  assert.match(step.copy,/на тег под/i)
-  if(page==='reward'){
-   assert.match(step.copy,/сразу взять/)
-   assert.match(step.copy,/🔍 справа/)
-  }
- }
- const player={tutorial:{seen:['intent','energy','tags'],skipped:false}}
- assert.deepEqual(ids(lessons(player,'battle','keeper')),[...classSteps('keeper'),'finish'])
- assert.ok(ids(lessons(player,'battle','keeper',false,true)).includes('tags'))
 })
 function teachingFight(){
  const s=createRun({hero:'keeper',seed:'guide-411',runId:'guide',date:'2026-03-19'})
@@ -52,7 +52,7 @@ function teachingFight(){
  s.battle.enemies=[{id:'goblin',hp:50,maxHp:50,status:{},step:0,scale:1,phase:1,block:0}]
  return s
 }
-const taught=()=>({tutorial:{seen:ids(tutorialPlan('battle','keeper')),skipped:false}})
+const taught=()=>({runs:1,tutorial:{seen:ids(tutorialPlan('battle','keeper',false,null,true)),skipped:false}})
 const contextual=(s,profile=taught(),manual=false)=>lessons(profile,'battle',s.hero,false,manual,s)
 test('Первый дебафф на герое или живой цели подсвечивает его значок. Усиление не запускает урок',()=>{
  const s=teachingFight()
@@ -66,8 +66,8 @@ test('Первый дебафф на герое или живой цели по�
    assert.equal(step.id,'debuffs')
    assert.equal(step.title,'Баффы и дебаффы')
    assert.equal(step.target,prefix+' .status[data-a="status:'+key+'"]')
-   for(const phrase of ['Слабость','25%','Уязвимость','1,5 раза','Яд','Кровотечение','Блок','любой значок под полоской ХП героя или врага','эффект и длительность'])assert(step.copy.includes(phrase),phrase)
-   assert(step.copy.length<=190)
+   for(const phrase of ['Слабость','Яд','Блок','значок под ХП','эффект и длительность'])assert(step.copy.includes(phrase),phrase)
+   assert(step.copy.split(' ').length<=22)
    delete actor.status[key]
   }
  }
@@ -109,8 +109,8 @@ test('Проклятия и статусы запускают урок толь�
   assert.equal(step.id,'curses')
   assert.equal(step.title,'Проклятия и карты-помехи')
   assert.equal(step.target,'.hand [data-hand="2"]')
-  for(const phrase of ['врагов','событий','руке','3 ХП','Долг трактиру','2','Лавке','сожгите'])assert(step.copy.includes(phrase),phrase)
-  assert(step.copy.length<=190)
+  for(const phrase of ['руке','перед концом хода','отнимают ХП'])assert(step.copy.includes(phrase),phrase)
+  assert(step.copy.split(' ').length<=22)
  }
  s.battle.status.weak=1
  assert.deepEqual(ids(contextual(s,profile)),['debuffs','curses'])
@@ -127,11 +127,11 @@ test('У каждого героя три собственных шага и п�
  for(const hero of heroIds){
   const steps=heroLessons(hero)
   assert.deepEqual(ids(steps),classSteps(hero))
-  assert.deepEqual(tutorialPlan('battle',hero).slice(3,6),steps)
+  assert.deepEqual(tutorialPlan('battle',hero,false,null,true).slice(3,6),steps)
   assert.match(steps.map(v=>v.copy).join(' '),tip[hero])
   for(const [index,{id,...step}] of steps.entries()){
    assert.deepEqual(step,heroGuides[hero].steps[index])
-   assert(step.target.trim()&&step.title.trim()&&step.copy.trim()&&step.copy.length<=235,id)
+   assert(step.target.trim()&&step.title.trim()&&step.copy.trim()&&step.copy.length<=125&&step.copy.split('. ').length===2,id)
    texts.add(step.copy)
   }
  }
@@ -155,64 +155,87 @@ test('Памятки семи героев объясняют защиту, ре
  assert.equal(covered.size,35)
  assert.deepEqual([...covered].sort(),Object.keys(heroBuildTips).sort())
 })
+test('У новичка только три шага даже при дебаффах и помехах. После первого боя по одному уроку героя за бой',()=>{
+ const s=teachingFight(),p={runs:0,tutorial:{seen:[],skipped:false}}
+ s.battle.status.weak=1
+ s.battle.hand[2]={id:'scam'}
+ assert.deepEqual(ids(contextual(s,p)),basic)
+ for(const id of basic)rememberLesson(p,id,false,s)
+ assert.deepEqual(contextual(s,p),[])
+ s.floor=4
+ assert.deepEqual(contextual(s,p),[])
+ for(const [i,id] of classSteps(s.hero).entries()){
+  s.stats.fights++
+  const plan=contextual(s,p)
+  assert.deepEqual(ids(plan),[[id,'debuffs'],[id,'curses'],[id]][i])
+  for(const step of plan)rememberLesson(p,step.id,false,s)
+  const copy=JSON.parse(JSON.stringify(p))
+  assert.deepEqual(contextual(s,copy),[])
+ }
+ assert.deepEqual(ids(contextual(s,p,true)),['intent','energy','tags',...classSteps(s.hero),'finish','debuffs','curses'])
+})
 test('Пропуски общего курса и подсказок героя независимы, шаги сохраняются раздельно',()=>{
- const p={tutorial:{seen:['rooms'],skipped:false}}
+ const p={runs:2,tutorial:{seen:['rooms'],skipped:false}}
  rememberLesson(p,'hero:keeper:1')
  const restored=JSON.parse(JSON.stringify(p))
- assert.deepEqual(ids(lessons(restored,'battle','keeper')),['intent','energy','tags',...classSteps('keeper').slice(1),'finish'])
+ assert.deepEqual(ids(lessons(restored,'battle','keeper')),basic)
  rememberLesson(restored,'hero:keeper:2',true)
  assert.equal(restored.tutorial.skipped,false)
- assert.deepEqual(ids(lessons(restored,'battle','keeper')),['intent','energy','tags','finish'])
- assert.deepEqual(ids(lessons(restored,'battle','chrono')),ids(tutorialPlan('battle','chrono')))
+ assert.deepEqual(ids(lessons(restored,'battle','keeper')),basic)
+ assert.deepEqual(ids(lessons(restored,'battle','chrono')),basic)
  rememberLesson(restored,'intent',true)
  assert(restored.tutorial.skipped)
- assert.deepEqual(ids(lessons(restored,'battle','chrono')),classSteps('chrono'))
+ assert.deepEqual(ids(lessons(restored,'battle','chrono')),['hero:chrono:1'])
  for(const key of classSteps('chrono'))rememberLesson(restored,key)
  assert.deepEqual(lessons(restored,'battle','chrono'),[])
- assert.deepEqual(ids(lessons(restored,'battle','pack')),classSteps('pack'))
+ assert.deepEqual(ids(lessons(restored,'battle','pack')),['hero:pack:1'])
  const before=structuredClone(restored)
  for(const {id} of heroLessons('chrono'))rememberLesson(restored,id)
  assert.deepEqual(restored,before)
  restartTutorial(restored)
  assert.deepEqual(restored.tutorial,{seen:[...classSteps('keeper'),...classSteps('chrono')],skipped:false})
- assert.deepEqual(ids(lessons(restored,'battle','chrono')),['intent','energy','tags','finish'])
- assert.deepEqual(ids(lessons(restored,'battle','chrono',false,true)),ids(tutorialPlan('battle','chrono')))
+ assert.deepEqual(ids(lessons(restored,'battle','chrono')),basic)
+ assert.deepEqual(lessons(restored,'battle','chrono',false,true),tutorialPlan('battle','chrono',false,null,true))
 })
-test('После Хранительницы пять новых классов по очереди показывают только свои уроки',()=>{
+test('Опытный игрок получает по одному шагу каждого нового героя. Счётчик работает и между походами',()=>{
  for(const skipped of [false,true]){
-  let profile={tutorial:{seen:['hero'],skipped}}
-  for(const step of lessons(profile,'battle','keeper'))rememberLesson(profile,step.id)
-  for(const hero of ['pack','mech','pirate','chrono','alchemist']){
-   profile=JSON.parse(JSON.stringify(profile))
-   const pending=lessons(profile,'battle',hero)
-   assert.deepEqual(ids(pending),classSteps(hero))
-   for(const step of pending)rememberLesson(profile,step.id)
-   assert.deepEqual(lessons(profile,'battle',hero),[])
-   assert.deepEqual(lessons(profile,'battle','keeper'),[])
+  let player={runs:7,tutorial:{seen:[...basic,'hero'],skipped}}
+  const run=teachingFight()
+  for(const hero of heroIds){
+   run.hero=hero
+   for(const [i,id] of classSteps(hero).entries()){
+    run.runId='run-'+i
+    assert.deepEqual(ids(contextual(run,player)),[id])
+    rememberLesson(player,id,false,run)
+    player=JSON.parse(JSON.stringify(player))
+    assert.deepEqual(contextual(run,player),[])
+   }
+   run.stats.fights++
+   assert.deepEqual(contextual(run,player),[])
   }
  }
 })
 test('Старый профиль без обучения получает только свой класс и не начинает общий курс',()=>{
  const p={runs:31}
  assert.deepEqual(lessons(p,'map','mech'),[])
- assert.deepEqual(ids(lessons(p,'battle','mech')),classSteps('mech'))
+ assert.deepEqual(ids(lessons(p,'battle','mech')),['hero:mech:1'])
  assert.equal(p.tutorial,undefined)
  rememberLesson(p,'hero:mech:1',true)
  assert.deepEqual(p.tutorial,{seen:classSteps('mech'),skipped:true})
  assert.deepEqual(lessons(p,'battle','mech'),[])
  assert.deepEqual(lessons(p,'reward','mech'),[])
- assert.deepEqual(ids(lessons(p,'battle','pirate')),classSteps('pirate'))
+ assert.deepEqual(ids(lessons(p,'battle','pirate')),['hero:pirate:1'])
 })
 test('Возобновление без повторов, единая подсказка о печати, пропуск и ручной повтор',()=>{
- const profile={tutorial:{seen:['intent','hero','shop','seal'],skipped:false}}
- assert.deepEqual(ids(lessons(profile,'battle','pack')),['energy','tags',...classSteps('pack'),'finish'])
+ const profile={runs:3,tutorial:{seen:['intent','hero','shop','seal'],skipped:false}}
+ assert.deepEqual(ids(lessons(profile,'battle','pack')),['energy','finish'])
  assert.deepEqual(ids(lessons(profile,'shop','pack',true)),[])
  assert.deepEqual(ids(lessons(profile,'rest','pack',true)),['rest'])
- assert.deepEqual(ids(lessons(profile,'map','pack',true)),['map','rooms'])
+ assert.deepEqual(ids(lessons(profile,'map','pack',true,false,{floor:2})),['rooms'])
  profile.tutorial.skipped=true
  for(const existing of [profile,{runs:17}]){
-  assert.deepEqual(ids(lessons(existing,'battle','pirate')),classSteps('pirate'))
-  assert.deepEqual(lessons(existing,'battle','pirate',false,true),tutorialPlan('battle','pirate'))
+  assert.deepEqual(ids(lessons(existing,'battle','pirate')),['hero:pirate:1'])
+  assert.deepEqual(lessons(existing,'battle','pirate',false,true),tutorialPlan('battle','pirate',false,null,true))
  }
 })
 const profile=()=>({runs:0,wins:0,best:0,cards:[],achievements:[],unlocks:[]})

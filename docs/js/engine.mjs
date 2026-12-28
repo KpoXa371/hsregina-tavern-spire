@@ -64,22 +64,22 @@ const foes=values(ENEMIES)
 // для класса на весь поход. Ни состав колоды, ни серия побед на врагов не влияют.
 // Опорные ступени 0, V, X, XV. Между ними поправка к ХП меняется плавно.
 export const encounterHealth={
-  keeper:[1.029,0.955,1.018,0.96],
-  chrono:[0.973,0.912,0.93,0.951],
-  alchemist:[1.013,1.026,0.9,0.91],
-  mech:[0.9,1.005,1.035,1.034],
-  pack:[0.907,0.903,0.969,0.957],
-  pirate:[1.1,1.1,1.005,1.029],
-  dragon:[1.025,1.061,1.069,1.022]
+  keeper:[1.021,0.955,1.018,0.943],
+  chrono:[0.973,0.904,0.93,0.909],
+  alchemist:[1.017,1.03,0.9,0.9],
+  mech:[0.9,1.005,1.035,1.041],
+  pack:[0.9,0.903,0.923,0.905],
+  pirate:[1.1,1.1,0.97,1.019],
+  dragon:[1.003,1.055,1.069,1.026]
 }
 export const encounterDamage={
-  keeper:[0.988,0.925,0.967,0.95],
-  chrono:[0.948,0.905,0.927,0.932],
-  alchemist:[0.973,0.978,0.9,0.9],
-  mech:[1.056,0.974,1.01,1.029],
-  pack:[0.908,0.9,0.929,0.937],
-  pirate:[1.1,1.096,0.965,0.988],
-  dragon:[1.047,1.018,1.013,0.977]
+  keeper:[0.98,0.925,0.967,0.924],
+  chrono:[0.948,0.9,0.927,0.903],
+  alchemist:[0.98,0.984,0.9,0.9],
+  mech:[1.008,0.974,1.01,1.032],
+  pack:[0.9,0.9,0.901,0.902],
+  pirate:[1.1,1.096,0.94,0.977],
+  dragon:[1.025,1.01,1.013,0.981]
 }
 // Незавершённые классические походы продолжаются с исходными настройками.
 const classicHealth={
@@ -1475,11 +1475,11 @@ function initEquipment(s){
   if(trigger(s,'stormFork'))add(p,'storm',1)
   if(trigger(s,'lapidary'))add(p,'enrich',1)
   if(trigger(s,'nettles')){add(p,'thorns',2);add(p,'balm',1)}
-  if(trigger(s,'evergreen'))alive(s).forEach(e=>poison(s,e,4))
+  if(trigger(s,'evergreen'))alive(s).forEach(e=>poison(s,e,8))
   if(trigger(s,'scarlet'))add(p,'prism',1)
   if(trigger(s,'porcupine'))add(p,'thorns',6)
   if(trigger(s,'carrierDock')){launch(s,'attack');launch(s,'shield')}
-  if(trigger(s,'magnetar')){launch(s,'attack');add(p,'inductor',1)}
+  if(trigger(s,'magnetar'))add(p,'inductor',1)
   if(trigger(s,'sunDebt'))add(p,'weak',2)
   if(trigger(s,'frozenHeart')){add(p,'str',3);add(p,'dex',3);add(p,'vuln',2)}
   if(trigger(s,'snowshoe')){block(s,5);add(p,'reserve',2)}
@@ -1498,16 +1498,16 @@ function openEquipment(s){
   const b=s.battle,p=b.status
   const opening=b.turn===1
   if(trigger(s,'sunDebt'))gainEnergy(b)
-  if(trigger(s,'scaleWall'))block(s,4)
+  if(trigger(s,'scaleWall'))block(s,3)
   if(trigger(s,'siegeRam'))add(p,'thorns',4)
   if(b.turn<=2&&trigger(s,'opalMask')){add(p,'shield',1);fx('divine','hero',1)}
   if(b.turn%2===1&&trigger(s,'borrowedBell'))add(p,'duplicate',1)
   if(own(s,'signalRocket')&&alive(s).some(e=>e.status.blackMark)&&trigger(s,'signalRocket'))pirate.barrels(b,1)
-  if(own(s,'acidSpur')&&alive(s).some(e=>e.status.corrosion)&&trigger(s,'acidSpur'))add(p,'thorns',2)
+  if(own(s,'acidSpur')&&alive(s).some(e=>e.status.corrosion)&&trigger(s,'acidSpur'))add(p,'thorns',3)
   if(b.turn===2&&trigger(s,'brokenClock'))b.energy--
   if(trigger(s,'ironVeil')){block(s,8);if(opening)b.energy--}
   if(trigger(s,'rainCrown'))aoe(s,8,'lightning')
-  if(trigger(s,'spores'))alive(s).forEach(e=>poison(s,e,4))
+  if(trigger(s,'spores'))alive(s).forEach(e=>poison(s,e,7))
   if(own(s,'viperFang')&&alive(s).some(e=>e.status.poison)&&trigger(s,'viperFang'))block(s,4)
   if(s.hp*2<=s.maxHp&&trigger(s,'thornHeart'))add(p,'thorns',2)
   if(b.turn%2===0&&trigger(s,'paladin')){add(p,'shield',1);fx('divine','hero',1)}
@@ -1517,6 +1517,7 @@ function openEquipment(s){
     resolveTimers(s)
     if(p.assembly)launch(s,'attack',p.assembly)
     if(p.turbine)launch(s,'energy',p.turbine)
+    if(b.turn===2&&trigger(s,'magnetar'))launch(s,'attack')
     if(p.inductor&&b.turn%2===0)magnet(s,p.inductor)
     if(b.turn%3===0&&trigger(s,'carrierDock'))sortie(s)
     if(trigger(s,'sundial'))salvage(s,1)

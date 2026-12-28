@@ -130,7 +130,7 @@ test('Полярная звезда. Магнетизм усиливает ор�
   const s=game('twinPoles',gold),b=s.battle
   b.drones.push({type:'shield',power:5})
   b.status.shield=1
-  const amount=gold?3:2,hit=(gold?13:8)+12
+  const amount=gold?3:2,hit=(gold?10:6)+12
   preview(s,hit)
   assert.deepEqual(damage(play(s)),[hit])
   assert.deepEqual(b.drones.map(d=>d.power),[3+amount,5+amount])
@@ -186,7 +186,7 @@ test('Клад контрабандиста. Компас даёт Блок, п�
  for(const gold of variants)for(const coins of [0,1,4]){
   const s=game('royalCache',gold),b=s.battle
   b.doubloons=coins;b.status.dex=2
-  const armor=(gold?15:10)+2,spent=Math.min(coins,gold?3:2)
+  const armor=(gold?17:12)+2,spent=Math.min(coins,gold?3:2)
   preview(s,armor)
   play(s)
   assert.equal(b.block,armor+(spent?3:0))

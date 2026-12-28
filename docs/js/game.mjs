@@ -7,7 +7,7 @@ import {poisonTick} from './fifth.mjs'
 import {heroBuilds} from './synergy.mjs'
 import {fullBelt,potionReward} from './potion-belt.mjs'
 import {draftWeights} from './draft.mjs'
-import {buildSummary,specialization,accessoryMatch,deckBuild} from './build-summary.mjs'
+import {buildSummary,specialization,buildName,relicCategory,accessoryMatch,deckBuild} from './build-summary.mjs'
 import {readLoadout,journalEntries,journalOutcome,recordName,normalizeHeroName,randomHeroName} from './records.mjs'
 import {handState} from './hand.mjs'
 import {turnGuard,busyPresses} from './turn-guard.mjs'
@@ -59,7 +59,7 @@ const ib=(a,key,title,cls='')=>btn(a,I(key),'round '+cls,`aria-label="${title}" 
 const banner=(title)=>`<div class="rule"><span>${title}</span></div>`
 const line=(art,title,desc,cls='')=>`<div class="line ${cls}"><span class="mini">${art}</span><div><b>${title}</b><div class="sub">${desc}</div></div></div>`
 const stat=(key,v,cls='')=>`<span class="stat ${cls}">${I(key)}${v}</span>`
-const soundBtn=()=>ib('sound',isMuted()?'mute':'sound','Звук, вибрация и экономия заряда')
+const soundBtn=()=>ib('sound','settings','Настройки')
 const motion=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches
 let s=null,home=true,hero='keeper',ascension=0,selected=-1,pot=-1,layers=[],busy=false,timer,previous='',shopPose='shop',phrase='',period='day',filter='all'
 const dirty=syncLabel
@@ -200,7 +200,7 @@ function vibrationSwitch(){
  return btn('haptics',phone+'Вибрация <small>'+(on?'Вкл':'Выкл')+'</small><span aria-hidden="true"></span>',
   'vibration-switch wide','role="switch" aria-label="Вибрация" aria-checked="'+on+'"')
 }
-const feedbackButton=()=>btn('feedback','💬 Отзыв / Баг','quiet feedback-btn wide')
+const feedbackButton=(label='💬 Отзыв / Баг')=>btn('feedback',label,'quiet feedback-btn wide')
 function showPatchNotes(){
  const patch=PATCH_NOTES[0]
  const items=patch.items.map(item=>`<li>${I(item.icon)}<div><b>${item.title}</b><p>${item.text}</p></div></li>`).join('')
@@ -213,17 +213,20 @@ function soundMenu(){
  if(current)return dismissMix()
  const el=document.createElement('section')
  el.id='mixer';el.className='glass';el.role='dialog';el.setAttribute('aria-label','Настройки')
- el.innerHTML='<header><h3>Настройки</h3>'+ib('mixclose','close','Закрыть настройки')+'</header>'+
+ el.innerHTML='<header><h3>'+I('settings')+'Настройки</h3>'+ib('mixclose','close','Закрыть настройки')+'</header>'+
+  '<h4>Звук</h4>'+
   ['music','effects'].map(id=>{
    const name=id==='music'?'Музыка':'Эффекты'
    return '<label for="vol-'+id+'">'+name+'<output id="out-'+id+'"></output></label>'+
     '<input aria-label="'+name+'" type="range" id="vol-'+id+'" min="0" max="100" step="1" value="'+mix()[id]+'">'
-  }).join('')+btn('mute','','quiet wide')+vibrationSwitch()+
+  }).join('')+btn('mute','','quiet wide')+
+  '<h4>Устройство</h4>'+vibrationSwitch()+
   btn('powerSaving',I('energy')+'Экономия заряда<span aria-hidden="true"></span>','eco-switch wide','role="switch" aria-describedby="eco-hint"')+
-  '<small id="eco-hint">В обычном режиме Таверну оживляют лёгкие эффекты. Экономия отключает их и дыхание героев. Фон остаётся.</small>'+btn('learn','🎓 Обучение','quiet wide')+
-  btn('patchNotes',I('book')+PATCH_NOTES[0].title,'quiet wide')+feedbackButton()
+  '<small id="eco-hint">Экономия отключает фоновые эффекты и дыхание героев. Фон остаётся.</small>'+
+  '<h4>Игра</h4><div class="game-settings">'+btn('learn',I('help')+'Обучение','quiet wide')+
+  btn('patchNotes',I('book')+PATCH_NOTES[0].title,'quiet wide')+feedbackButton(I('chat')+'Обратная связь')+'</div>'
  const btnRect=$('[data-a="sound"]').getBoundingClientRect()
- el.style.top=(btnRect.bottom-stage.getBoundingClientRect().top+7)+'px'
+ el.style.setProperty('--mixer-top',(btnRect.bottom-stage.getBoundingClientRect().top+7)+'px')
  stage.append(el)
  el.addEventListener('input',e=>{
   if(e.target.type==='range'){setLevel(e.target.id.slice(4),e.target.valueAsNumber);refreshMix()}
@@ -232,19 +235,17 @@ function soundMenu(){
  refreshMix();updateBack()
 }
 function refreshMix(){
- const data=mix()
- const toggle=$('[data-a="sound"]')
- toggle.outerHTML=soundBtn()
  const menu=by('mixer')
  if(!menu)return
+ const data=mix(),muted=isMuted()
  $('[data-a="sound"]').setAttribute('aria-expanded','true')
- menu.classList.toggle('silence',data.muted)
+ menu.classList.toggle('silence',muted)
  menu.querySelector('.eco-switch').setAttribute('aria-checked',String(account.profile.powerSaving))
  for(const key of ['music','effects']){
   by('out-'+key).value=data[key]+'%'
   by('vol-'+key).value=data[key]
  }
- menu.querySelector('[data-a="mute"]').innerHTML=I(isMuted()?'sound':'mute')+(isMuted()?'Включить звук':'Выключить звук')
+ menu.querySelector('[data-a="mute"]').innerHTML=I(muted?'mute':'sound')+(muted?'Включить звук':'Выключить звук')
 }
 function dismissMix(){
  by('mixer')?.remove()
@@ -462,12 +463,12 @@ function accessory(){
  return `<section class="view scroll trinkets">${banner('Акт '+s.act+' · Этаж 7')}<h2>${tier==='small'?'Малый':'Большой'} Аксессуар</h2><p>Оставьте себе одну из четырёх реликвий до конца похода.</p>
  ${options.map((id,i)=>{
  const r=RELICS[id],match=accessoryMatch(summary,r.build)
- return btn('study:'+i,`<span class="trinket-icon">${relicArt(id)}</span><div class="grow"><small>${builds[r.build]}</small><b>${r.name}</b>${match}<p>${r.desc}</p></div>${I('right')}`,'accessory-item glass wide'+(match?' build-secondary':''))
+ return btn('study:'+i,`<span class="trinket-icon">${relicArt(id)}</span><div class="grow"><small>${relicCategory(r)}</small><b>${r.name}</b>${match}<p>${r.desc}</p></div>${I('right')}`,'accessory-item glass wide'+(match?' build-secondary':''))
  }).join('')}</section>`
 }
 function study(i){
  const id=s.accessory.options[i],r=RELICS[id]
- layer(r.name,`<div class="sceneicon">${relicArt(id)}</div>${banner(builds[r.build])}${accessoryMatch(buildSummary(s),r.build)}<p>${r.desc}</p><small>${esc(r.lore)}</small>${textChips(r.desc)}${btn('accessory:'+i,'Взять аксессуар','goldBtn')}${btn('back','К вариантам','quiet wide')}`,'iteminfo')
+ layer(r.name,`<div class="sceneicon">${relicArt(id)}</div>${banner(relicCategory(r))}${accessoryMatch(buildSummary(s),r.build)}<p>${r.desc}</p><small>${esc(r.lore)}</small>${textChips(r.desc)}${btn('accessory:'+i,'Взять аксессуар','goldBtn')}${btn('back','К вариантам','quiet wide')}`,'iteminfo')
 }
 function apothecary(i,selection=[]){
  const options=potionOptions(s,i),discover=s.potions[i]==='discover'
@@ -998,15 +999,15 @@ function eventPicker(i,encoded){
   layer(opt.label,desc+banner('Выберите направление')+hint+rows.map(({key,style,match,tally})=>{
    const examples=byBuild[key].filter(c=>!c.token&&!c.unlock)
    const sample=examples.slice(0,2).map(c=>'«'+c.name+'»').join(' или ')
-   const main=btn(step(selected,potionIndex,key),line(cardArt(examples[0].id),builds[key],
+   const main=btn(step(selected,potionIndex,key),line(cardArt(examples[0].id),buildName(key),
     match+tally+'<span class="branch-sample">Например, '+sample+'</span>'),'glass service wide '+style)
-   return `<div class="choice-with-zoom event-choice-row build-option">${main}${ib('previewBuild:'+key,'search','Посмотреть карты направления «'+builds[key]+'»','choice-zoom event-zoom')}</div>`
+   return `<div class="choice-with-zoom event-choice-row build-option">${main}${ib('previewBuild:'+key,'search','Посмотреть карты направления «'+buildName(key)+'»','choice-zoom event-zoom')}</div>`
   }).join(''))
   return
  }
  const action={copy:'Копировать',goldcopy:'Создать копию ★',convert:'Преобразовать',cull:'Отдать',cleanbad:'Очистить',cleanse:'Сжечь',temper:'Улучшить',upgrade:'Улучшить ★',drink:'Обменять',specialize:'Преобразовать'}[kind]
  layer(opt.label,desc+payment+selected.map(index=>listing(s.deck[index],'look:deck:'+index)).join('')+
-  (build?banner('Направление · '+builds[build]):'')+
+  (buildName(build)?banner('Направление · '+buildName(build)):'')+
   (result?'<p class="trade-quote final" aria-live="polite">'+esc(tradeCaption(result))+'</p>':'')+
   btn('eventApply:'+i+':'+encoded,result?'Подтвердить':action,'goldBtn')+btn('back','Изменить выбор','quiet wide'))
 }
@@ -1093,12 +1094,11 @@ function results(){
  ${banner(s.mode==='daily'?'Забег дня · '+s.date:'Обычный поход'+(s.ascension?' · '+rank[s.ascension]:''))}
  <h1 data-text="${title}">${title}</h1>
  <p>${HEROES[s.hero].name} · ${styles[look(account.profile,'title')][1]}</p>
- ${level?'<section class="rise-toast"><strong>'+level.name+'</strong><b>'+I('fire')+level.level+'</b><small>'+level.text+'</small></section>':''}
  <div class="metrics"><div><b>${s.totalFloor}/${lastFloor(s)}</b>Этаж</div><div><b class="yellow">${score(s)}</b>Очки</div><div><b>${t.fights}</b>Победы</div></div>
  <div class="resultlinks">${btn('deck',I('deck')+plural(s.deck.length,'карта','карты','карт'))}${btn('relics',I('relic')+plural(s.relics.length,'реликвия','реликвии','реликвий'))}</div>
- ${btn('challenge',I('sword')+'Вызвать друга','goldBtn')}
- <div class="result-actions">${btn('download',I('download')+'Скачать PNG','purpleBtn')}${btn('share',I('share')+'Поделиться','purpleBtn')}</div>
- <div class="resultlinks">${btn('top',I('trophy')+'Рейтинг')}${btn('home',I('home')+'В Таверну')}</div>
+ <div class="result-actions">${btn('home',I('home')+'В Таверну','goldBtn')}${btn('top',I('trophy')+'Рейтинг','purpleBtn')}</div>
+ ${level?'<section class="rise-toast"><strong>'+level.name+'</strong><b>'+I('fire')+level.level+'</b><small>'+level.text+'</small></section>':''}
+ <div class="result-social">${btn('challenge',I('sword')+'Вызвать друга')}${btn('download',I('download')+'Скачать PNG')}${btn('share',I('share')+'Поделиться')}</div>
  ${feedbackButton()}
   ${account.unlocked?.length?btn('stats','Открыто · '+account.unlocked.map(k=>account.profile.badges[k]).join(', '),'earned'):''}<small id="sync">${dirty()}</small></section>`
 }
@@ -1138,8 +1138,8 @@ function teach(page,manual=false){
   if(manual)layer('Обучение включено','<p>На карте подсветятся пути. В бою разберём карты, намерения врага и приёмы героя. Подсказки можно пропустить или заново включить в настройках.</p>'+btn('back','Понятно','goldBtn'))
   return
  }
- const legend=page==='map'?['fight','event','shop','rest','elite'].map(id=>'<span>'+nodeArt(id)+names[id]+'</span>').join(''):''
- coach(stage,root,profile,plan,()=>persist(true),'<div class="coach-key">'+legend+'</div>')
+ const legend=plan.some(step=>step.id==='rooms')?['fight','event','shop','rest','elite'].map(id=>'<span>'+nodeArt(id)+names[id]+'</span>').join(''):''
+ coach(stage,root,profile,plan,()=>persist(true),'<div class="coach-key">'+legend+'</div>',manual?null:s)
 }
 function announceBiome(){
  if(!enteringBiome||currentPage()!=='map'||$('.coach'))return
@@ -1302,7 +1302,8 @@ function inspect(c,action='',live=false,owner=null){
  const base=live&&cardInfo(c)
  const comparison=base&&(v.desc!==base.desc||v.cost!==base.cost)?
   '<div class="base-compare"><b>Базовый эффект · '+base.cost+' эн.</b><div>'+esc(base.desc)+'</div></div>':''
- layer(v.name,`${CARDS[c.id].build?banner(builds[CARDS[c.id].build]):''}${card(c,'full',live)}${action}${glossary}${comparison}${!v.gold?`<div class="upgrade"><b>★ Золотая версия · ${better.cost} эн.</b><div>${cardText(better)}</div></div>`:''}`,'cardinfo')
+ const branch=buildName(CARDS[c.id].build)
+ layer(v.name,`${branch?banner(branch):''}${card(c,'full',live)}${action}${glossary}${comparison}${!v.gold?`<div class="upgrade"><b>★ Золотая версия · ${better.cost} эн.</b><div>${cardText(better)}</div></div>`:''}`,'cardinfo')
 }
 const pileNames={draw:'Стопка добора',powers:'Активные таланты',discard:'Сброс',exhaust:'Сожжено',deck:'Колода',hand:'Рука'}
 function smith(index){
@@ -1361,7 +1362,7 @@ function guideBody(id){
  ${live?banner('Сейчас в бою')+live:''}
  ${banner('Пять веток сборки')}
  <div class="manual-branches">${heroBuilds[id].map(key=>btn('build:'+key,
-  '<span class="branch-art">'+cardArt(byBuild[key][0].id)+'</span><span class="grow"><b>'+builds[key]+'</b><small>'+esc(plans[key])+'</small></span>'+I('right'),'guide-branch wide')).join('')}</div>`
+  '<span class="branch-art">'+cardArt(byBuild[key][0].id)+'</span><span class="grow"><b>'+buildName(key)+'</b><small>'+esc(plans[key])+'</small></span>'+I('right'),'guide-branch wide')).join('')}</div>`
 }
 function heroManual(id){
  if(heroes.includes(id))layer('Как играть за героя',guideBody(id),'hero-manual')
@@ -1477,12 +1478,12 @@ function buildIndex(){
  return '<div class="build-index">'+heroes.map(h=>'<h3>'+heroArt(h)+HEROES[h].name+'</h3>'+branches(h).map(id=>{
    const cards=byBuild[id]
    const known=cards.filter(c=>count.includes(c.id)).length
-   return btn('build:'+id,line(cardArt(cards.at(-1).id),builds[id],plans[id])+ '<small>'+known+'/'+cards.length+'</small>','service wide build-link')
+   return btn('build:'+id,line(cardArt(cards.at(-1).id),buildName(id),plans[id])+ '<small>'+known+'/'+cards.length+'</small>','service wide build-link')
  }).join('')).join('')+'</div>'
 }
 function buildPicker(){
  return '<label class="build-picker">'+I('cards')+'<select id="branch" aria-label="Фильтр по сборке"><option value="">Все сборки · '+Object.keys(builds).length+'</option>'+
- heroes.map(h=>'<optgroup label="'+HEROES[h].name+'">'+branches(h).map(id=>'<option value="'+id+'" '+(branchFilter===id?'selected':'')+'>'+builds[id]+'</option>').join('')+'</optgroup>').join('')+
+ heroes.map(h=>'<optgroup label="'+HEROES[h].name+'">'+branches(h).map(id=>'<option value="'+id+'" '+(branchFilter===id?'selected':'')+'>'+buildName(id)+'</option>').join('')+'</optgroup>').join('')+
  '</select>'+I('down')+'</label>'+(branchFilter?'<p>'+plans[branchFilter]+'</p>':'')
 }
 popup.addEventListener('change',e=>{
@@ -1552,7 +1553,7 @@ function showLoadout(i){
  if(data){
   const cards=data.cards.map((c,index)=>listing(c,'recordCard:'+index,'',I('search'))).join('')
   const relics=data.relics.map(id=>btn('relic:'+id,relicArt(id),'round','aria-label="'+esc(RELICS[id].name)+'" title="'+esc(RELICS[id].name)+'"')).join('')
-  details='<div class="record-build">'+I('cards')+'<div class="grow"><b>'+(builds[data.build]||'Смешанная сборка')+'</b><small>Карт в колоде · '+data.deckSize+'</small></div></div>'+
+  details='<div class="record-build">'+I('cards')+'<div class="grow"><b>'+(buildName(data.build)||'Смешанная сборка')+'</b><small>Карт в колоде · '+data.deckSize+'</small></div></div>'+
    (cards?banner('Лучшие карты')+cards:'')+(relics?banner('Реликвии · '+data.relics.length)+'<div class="record-relics">'+relics+'</div>':'')
  }
  const outcome=archive?`<div class="journal-outcome ${t.win?'won':''}">${I(t.win?'trophy':t.foe==='surrender'?'book':'skull')}
@@ -1757,11 +1758,11 @@ async function handle(command,source){
  case 'pick':closeAll();return selectCard(+j)
  case 'info':return inspect({id:k})
  case 'previewCard':return inspect({id:k,gold:j==='1'})
- case 'previewBuild':return byBuild[k]?layer(builds[k],`<p>${esc(plans[k])}</p>`+byBuild[k].filter(c=>!c.token).map(c=>listing({id:c.id},'info:'+c.id,'',I('search'))).join('')):undefined
+ case 'previewBuild':return byBuild[k]?layer(buildName(k),`<p>${esc(plans[k])}</p>`+byBuild[k].filter(c=>!c.token).map(c=>listing({id:c.id},'info:'+c.id,'',I('search'))).join('')):undefined
  case 'relics':return showRelics()
  case 'relic':{
   const r=RELICS[k],lore=r.lore||relicLore[k]
-  return layer(r.name,`<div class="sceneicon">${relicArt(k)}</div>${r.build?banner(builds[r.build]):''}<p>${r.desc}</p>${lore?'<small>'+esc(lore)+'</small>':''}${textChips(r.desc)}`,'iteminfo')
+  return layer(r.name,`<div class="sceneicon">${relicArt(k)}</div>${banner(relicCategory(r))}<p>${r.desc}</p>${lore?'<small>'+esc(lore)+'</small>':''}${textChips(r.desc)}`,'iteminfo')
  }
  case 'status':{
   const foe=source.closest('.foe'),owner=foe?s.battle.enemies[Number(foe.id.slice(3))]:s.battle

@@ -47,5 +47,5 @@
 .update-notice button{flex:none;min-height:36px;border-radius:10px}
 .update-notice [data-a=applyUpdate]{padding:0 12px;background:linear-gradient(#ffeb98,#ffc248);color:#36162a;font-weight:800}
 .update-notice [data-a=dismissUpdate]{width:36px;font-size:22px;color:#dfc7f5}
-.results:has(+.update-notice) .outcome-pose{min-height:clamp(170px,24dvh,250px)}
+.results:has(+.update-notice,.rise-toast) .outcome-pose{min-height:100px}
 #game[inert] .update-notice,#stage:has(>#mixer) .update-notice,body:has(>.png-preview[open]) .update-notice{display:none}

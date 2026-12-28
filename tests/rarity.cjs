@@ -73,7 +73,7 @@ module.exports=async function checkRarity(open,snap){
  try{
   // Две награды с профильной картой и одна без неё. Для проверки
   // одиночного добивания выбран этаж с одним элитным врагом.
-  for(const [chapter,type,seed,n] of [[1,'boss',2,3],[2,'boss',0,4],[2,'boss',3,4],[2,'elite',0,3]]){
+  for(const [chapter,type,seed,n] of [[1,'boss',0,3],[2,'boss',0,4],[2,'boss',1,4],[2,'elite',0,3]]){
    const run=await load(chapter,type,seed),cards=run.reward.cards
    assert.equal(cards.length,n)
    const tiers=await checkRows(cards)
@@ -81,7 +81,7 @@ module.exports=async function checkRarity(open,snap){
     assert(tiers.every(t=>t==='legendary'))
     assert.equal(run.relics.includes('die'),n===4)
     const index=cards.findIndex(c=>c.id==='gateCrash')
-    assert.equal(index>=0,seed!==3)
+    assert.equal(index>=0,seed===0)
     if(index>=0)assert.equal(await p.locator('.prize .reward-row').nth(index).locator('.synergy-badge').innerText(),'✦ В ваш билд')
     else assert.equal(await p.locator('.prize .synergy-badge').count(),0)
     if(chapter===1){

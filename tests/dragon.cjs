@@ -45,6 +45,9 @@ module.exports=async function checkDragon(open,snap){
     localStorage[key]=JSON.stringify(profile)
    },run)
    await p.reload()
+   await ready('.battle')
+   await tap('mechanic')
+   await tap('showHeroSteps')
    for(let i=1;i<=3;i++){
     const coach=p.locator('.coach[data-step="hero:dragon:'+i+'"]')
     await coach.waitFor()
