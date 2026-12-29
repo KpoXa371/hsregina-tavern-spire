@@ -38,6 +38,7 @@ import {deal,clearCards,finishEffects,flashFoil,showBiome,showRewards,showScore}
 import {ambient,setPowerSaving} from './idle.mjs'
 import {beforeTravel,afterTravel,workbench,rushForge} from './travel.mjs'
 import {mountScenery} from './scenery.mjs'
+import {sprite,mountSprites,resizeSprites} from './sprite-cache.mjs'
 import {mountMapArt} from './map-art.mjs'
 import {mountGarlands} from './winter.mjs'
 import {shareResult} from './share.mjs'
@@ -519,13 +520,13 @@ function landing(){
  return `<section class="landing scroll">
  <header class="homehead">${btn('stats',logo,'logoBtn')}<span class="grow"></span>${ib('help','help','Как играть')}${soundBtn()}</header>
  <div class="title"><h1 data-text="Шпиль Таверны">Шпиль Таверны</h1>${streakBadge()||banner('HSREGINA EDITION')}</div>
- <div class="showcase">${ib('prev','left','Предыдущий герой','turn')}<div class="fullhero">${heroArt(hero)}</div>${ib('next','right','Следующий герой','turn')}</div>
- <div class="hero-tabs">${heroes.map(id=>btn('hero:'+id,heroArt(id),'portrait '+(hero===id?'active':''),`aria-label="${HEROES[id].name}" aria-pressed="${id===hero}"`)).join('')}</div>
+ <div class="showcase">${ib('prev','left','Предыдущий герой','turn')}<div class="fullhero">${sprite('hero',hero)}</div>${ib('next','right','Следующий герой','turn')}</div>
+ <div class="hero-tabs">${heroes.map(id=>btn('hero:'+id,sprite('hero',id),'portrait '+(hero===id?'active':''),`aria-label="${HEROES[id].name}" aria-pressed="${id===hero}"`)).join('')}</div>
  <div class="hero-details">
  <h2>${h.name} ${stat('hp',h.hp,'health')}</h2>
  <p>${h.desc}</p>
  ${btn('heroGuide',I('book')+'Как играть за героя'+I('right'),'open-manual')}
- <div class="starter">${btn('relic:'+h.relic,relicArt(h.relic)+`<span>${r.name}</span>`,'perk')}${btn('startBrew',potionArt(h.potion),'perk start-brew','aria-label="Стартовое зелье · '+POTIONS[h.potion].name+'"')}${btn('starter',I('deck')+'Колода','perk','aria-label="Стартовая колода"')}</div>
+ <div class="starter">${btn('relic:'+h.relic,sprite('relic',h.relic)+`<span>${r.name}</span>`,'perk')}${btn('startBrew',potionArt(h.potion),'perk start-brew','aria-label="Стартовое зелье · '+POTIONS[h.potion].name+'"')}${btn('starter',I('deck')+'Колода','perk','aria-label="Стартовая колода"')}</div>
  </div>
  ${dial()}
  <div class="launch">
@@ -610,7 +611,7 @@ function hud(){
  <div class="meters">${stat('hp','<span class="current-hp">'+s.hp+'</span><small>/'+s.maxHp+'</small>','health')}${stat('gold',s.gold,'yellow')}${stat('floor',s.totalFloor,'ice')}</div>
  ${btn('deck',I('deck')+s.deck.length,'deckcount','aria-label="Колода"')}${soundBtn()}
  </header>
- <div class="belt">${mode}<div class="relics" role="group" aria-label="Реликвии похода">${s.relics.map(id=>btn('relic:'+id,relicArt(id),'trinket',`data-relic="${id}" aria-label="${RELICS[id].name}"`)).join('')}</div>
+ <div class="belt">${mode}<div class="relics" role="group" aria-label="Реликвии похода">${s.relics.map(id=>btn('relic:'+id,sprite('relic',id),'trinket',`data-relic="${id}" aria-label="${RELICS[id].name}"`)).join('')}</div>
  ${btn('relics',I('collection')+s.relics.length,'relic-count',`aria-label="${relicTitle()}" title="${relicTitle()}" aria-haspopup="dialog"`)}
  <div class="potions${s.reward?.lostPotion?' awaiting-swap':''}">${Array.from({length:potionSlots(s)},(_,i)=>s.potions[i]?btn('potion:'+i,potionArt(s.potions[i]),'bottle '+(pot===i?'on':''),`aria-label="${POTIONS[s.potions[i]].name}"`):`<span class="empty">${I('potion')}</span>`).join('')}</div>
  </div></div>`
@@ -631,13 +632,13 @@ function atlas(){
  }).join('')).join('')
  const nodes=s.map.map(n=>{
   const current=n===cur,live=next.includes(n),done=track.includes(n)
-  return btn(live?'node:'+n.id:'nodeInfo:'+n.id,(n.type==='boss'?enemyArt(boss,facet):nodeArt(n.type))+(done?I('check'):n.hazard?'<span class="hazard-mark">!</span>':''),
+  return btn(live?'node:'+n.id:'nodeInfo:'+n.id,(n.type==='boss'?sprite('enemy',boss,facet):nodeArt(n.type))+(done?I('check'):n.hazard?'<span class="hazard-mark">!</span>':''),
    `node ${n.type}${n.hazard?' hazard':''} ${live?'live':current?'current':done?'visited':n.y<=s.floor?'missed':''}`,`aria-label="${n.hazard?'Засада':names[n.type]} · этаж ${n.y}" style="top:${mapY(n)}px;left:${mapX(n)/3.72}%"`)
  }).join('')
  return `<section class="atlas"><div class="maphead">
  <div><small>${s.mode==='endless'?'∞ Бесконечный Шпиль · Акт '+s.act:(s.mode==='daily'?'Забег дня · ':'')+'Акт '+s.act+' из 3'+(s.ascension?' · Возвышение '+rank[s.ascension]:'')}</small><h2>${biomeFor(s).name}</h2></div>
  ${ib('guide','map','Легенда карты')}</div>
- ${btn('bossPanel',enemyArt(boss,facet)+I('crown')+(facet?facets[facet].name:ENEMIES[boss].name)+I('right'),'summit-btn')}
+ ${btn('bossPanel',sprite('enemy',boss,facet)+I('crown')+(facet?facets[facet].name:ENEMIES[boss].name)+I('right'),'summit-btn')}
  <div class="scroll route"><div class="trail" data-biome="${biomeId(s)}">
  <svg class="roads" viewBox="0 0 372 1360" preserveAspectRatio="none"><path class="road-bed" d="${bed.join('')}"/><g>${paths}</g></svg>
  ${Array.from({length:15},(_,i)=>`<span class="floor-no" style="top:${mapY({y:i+1})}px">${i+1}</span>`).join('')}
@@ -669,7 +670,7 @@ const handBonus=c=>c.handBuff>0?'<span class="hand-buff">+'+c.handBuff+'</span>'
 const foil=v=>v.rarity==='legendary'||v.gold?'<span class="card-foil" aria-hidden="true"></span>':''
 function card(c,mode='mini',live=false,v=cardInfo(c,live?s:undefined,live?enemyFocus:null,spiritFocus)){
  return `<div class="card ${mode} ${v.rarity} ${v.type==='status'?'burnt-status':v.type} ${v.gold?'golden':''}">
- <div class="pip${costStyle(v)}" aria-label="Энергия ${v.cost}${costStyle(v)?' вместо '+v.baseCost:''}">${v.cost}</div><div class="illustration">${cardArt(c.id)}</div><span class="stone-seat">${jewel(v,'stone')}</span>${jewel(v,'crest')}${foil(v)}
+ <div class="pip${costStyle(v)}" aria-label="Энергия ${v.cost}${costStyle(v)?' вместо '+v.baseCost:''}">${v.cost}</div><div class="illustration">${mode==='inhand'?sprite('card',c.id):cardArt(c.id)}</div><span class="stone-seat">${jewel(v,'stone')}</span>${jewel(v,'crest')}${foil(v)}
  ${mode==='inhand'&&v.exhaust?'<span class="exhaust-mark" role="img" title="Сжигание" aria-label="Сжигание">'+I('fire')+'</span>':''}
  ${typeMark(v.type,'medallion')}${handBonus(c)}${v.triplet?'<span class="triplet-badge">×2</span>':''}
  <div class="card-title">${v.name.replace('Броне','Броне<wbr>')}${v.gold?' ★':''}</div>
@@ -895,7 +896,7 @@ function battle(){
   const name=facet?`<span>Архонт${phase} · ${e.layers||0}/${e.phase===1?4:3}</span><strong>${facets[facet].name}</strong>`:enemy.name+phase
   return `<section id="foe${i}" data-rank="${enemy.type}" ${facet?'data-facet="'+facet+'"':''} class="foe ${aim&&!canTarget(s,i)?'guarded':''} ${aim&&!chosen?.reason&&canTarget(s,i)?'aim':''}">
    ${intentButton(i,plan,living>1,living===3)}
-   ${btn('target:'+i,enemyArt(e.id,facet),'creature',`aria-label="${enemy.name}"`)}
+   ${btn('target:'+i,sprite('enemy',e.id,facet),'creature',`aria-label="${enemy.name}"`)}
    <div class="foename">${name}</div>
    ${life(e)}<div class="statuses">${facet?facetState(facet,plan,b):''}${statuses(enemyStatuses(e,plan))}</div>
   </section>`
@@ -913,7 +914,7 @@ function battle(){
  <div class="enemyrow many${living}">${foes}</div>
  ${spiritRow(b,v?.spirit)}
  <div class="player">
- <div id="fighter">${heroArt(s.hero)}${orbit(b)}</div>
+ <div id="fighter">${sprite('hero',s.hero)}${orbit(b)}</div>
  <div class="self"><b>${HEROES[s.hero].name}</b>${life({...s,block:b.block},cover)}
  <div class="statuses">${btn('mechanic',I(s.hero==='murloc'?'tide':s.hero==='dragon'?(b.form==='fire'?'fire':'shield'):s.hero==='pirate'?'gold':b.pack?'sword':s.hero==='keeper'?'star':s.hero==='chrono'?'lightning':s.hero==='mech'?'settings':'poison')+counter,'status mechanic'+(s.hero==='murloc'?' tide-meter':s.hero==='dragon'?' drake-meter':''),'aria-label="Памятка героя · '+guideLabels[s.hero]+' · '+counter+'"')}${statuses(b.status)}</div>${warning}</div>
  </div>
@@ -1233,6 +1234,7 @@ function render(prepared){
  if(changed)mountGarlands(stage)
  stage.dataset.page=page
  root.innerHTML=prepared??pageMarkup(page)
+ mountSprites(root)
  if(updatePages.has(page)){
   if(foundVersion)showUpdate()
   else if(changed&&active)void checkUpdate()
@@ -2161,6 +2163,7 @@ function telegramGate(){
  nav(false)
  pauseAudio(true)
  stage.dataset.page='login'
+ ambient('login')
  document.documentElement.removeAttribute('data-biome')
  root.innerHTML=`<section class="telegram-gate scroll">
   ${logo}
@@ -2223,8 +2226,9 @@ async function init(){
  try{
   mountScenery()
   window.addEventListener('resize',mountMapArt)
-  compact.addEventListener('change',mountMapArt)
-  document.addEventListener('spire-power',mountMapArt)
+  const resizeArt=()=>{mountMapArt();resizeSprites(root)}
+  compact.addEventListener('change',resizeArt)
+  document.addEventListener('spire-power',resizeArt)
   if(!telegramRequired)await restore(toast,()=>{if(by('sync'))by('sync').textContent=dirty()},()=>!busy&&!drag&&selected<0&&pot<0&&!$('.coach,.guestbook,.png-preview'))
   if(telegramRequired)return telegramGate()
   await showAccount()

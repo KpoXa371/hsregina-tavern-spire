@@ -10,9 +10,9 @@ test('Разрешение таверны, атмосферы и боевых э
  try{
   const {sceneryRatio,atmosphereRatio,fxRatio}=await import('../docs/js/display-budget.mjs')
   const ratios=()=>[sceneryRatio(),atmosphereRatio(),fxRatio()]
-  assert.deepEqual(ratios(),[1.5,.75,1.75])
+  assert.deepEqual(ratios(),[1.5,.55,1.25])
   eco=true
-  assert.deepEqual(ratios(),[1,.75,1])
+  assert.deepEqual(ratios(),[1,.55,1])
   media.matches=false
   assert.deepEqual(ratios(),[1,1.5,1])
   eco=false

@@ -85,7 +85,7 @@ test('Пауза похода сохраняет тишину при нажат�
  assert.equal(ctx.state,'running')
 })
 
-test('На телефоне акустика включается при выходе из экономии заряда',async t=>{
+test('После выхода из экономии заряда эхо возвращается только на широком экране',async t=>{
  const {ctx}=await setup(t,true)
  const {compact}=await import('../docs/js/display-budget.mjs')
  const delay=t.mock.method(ctx,'createDelay')
@@ -93,7 +93,36 @@ test('На телефоне акустика включается при вых�
  t.after(()=>{compact.matches=false})
  document.documentElement.hasAttribute=()=>false
  document.dispatchEvent(new Event('spire-power'))
+ assert.equal(delay.mock.callCount(),0)
+ compact.matches=false
+ document.dispatchEvent(new Event('spire-power'))
  assert.equal(delay.mock.callCount(),1)
+})
+
+test('Без музыки телефон засыпает сразу, дождавшись всех голосов эффекта',async t=>{
+ const {ctx,voices,sound,wake,setLevel}=await setup(t)
+ const {compact}=await import('../docs/js/display-budget.mjs')
+ compact.matches=true
+ t.after(()=>{compact.matches=false})
+ setLevel('music',0)
+ await Promise.resolve()
+ assert.equal(ctx.state,'suspended')
+ const suspend=t.mock.method(ctx,'suspend')
+ setLevel('music',0)
+ sound('forge','right')
+ await Promise.resolve()
+ assert.equal(ctx.state,'running')
+ const tail=voices.sort((a,b)=>a.stopAt-b.stopAt).pop()
+ for(const v of voices)v.onended()
+ assert.equal(ctx.state,'running')
+ tail.onended()
+ assert.equal(ctx.state,'suspended')
+ wake()
+ t.mock.timers.tick(2500)
+ assert.equal(ctx.state,'suspended')
+ assert.equal(suspend.mock.callCount(),1)
+ sound('click')
+ assert.equal(ctx.state,'running')
 })
 
 test('Ковка · удар и звон металла, искры, затем аккорд появления ★ на шине эффектов',async t=>{

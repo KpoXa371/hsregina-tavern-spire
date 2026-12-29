@@ -52,8 +52,9 @@ module.exports=async function checkBiomes(open,snap){
     await click('regular:'+node)
     await p.waitForFunction(()=>document.querySelector('.battle')&&!document.querySelector('#game').inert&&!document.querySelector('.dealt-back'))
     assert.ok([2,3].includes(await p.locator('.foe').count()))
+    await p.waitForFunction(()=>!document.querySelector('.battle svg[data-sprite]'))
     await p.evaluate(()=>{
-     window.savedNodes=['.enemyrow','.creature svg','.hand','.handcard svg','#fighter svg'].map(q=>document.querySelector(q))
+     window.savedNodes=['.enemyrow','.creature img.sprite-baked','.hand','.handcard .illustration img.sprite-baked','#fighter img.sprite-baked'].map(q=>document.querySelector(q))
     })
     await p.locator('.handcard[aria-label^="Удар кружкой"]').first().tap()
     await p.locator('.foe.aim').first().waitFor()
@@ -61,7 +62,7 @@ module.exports=async function checkBiomes(open,snap){
     await snap('biome-fight-'+width,p)
     await click('cancel')
     assert.equal(await p.locator('.foe.aim,.handcard.chosen,.preview-note').count(),0)
-    assert.ok(await p.evaluate(()=>savedNodes.every(v=>v?.isConnected)),'Выбор карты не пересоздаёт SVG и поле боя')
+    assert.ok(await p.evaluate(()=>savedNodes.every(v=>v?.isConnected)),'Выбор карты не пересоздаёт спрайты и поле боя')
    }
   }finally{await p.close()}
  }

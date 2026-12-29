@@ -801,7 +801,7 @@ const harmonics={
   choir:[1,.24,.19,.16,.053,.025],pad:[1,.22,.07,.032],timpani:[1,.34,.13,.06]
 }
 const hz=midi=>440*Math.pow(2,(midi-69)/12)
-function bank(ctx,output,initialLight){
+function bank(ctx,output){
   const waves={}
   for(const [name,partials] of Object.entries(harmonics)){
     waves[name]=ctx.createPeriodicWave(new Float32Array(partials.length+1),new Float32Array([0,...partials]))
@@ -869,7 +869,7 @@ function bank(ctx,output,initialLight){
   // При смене режима переподключаем те же пять каналов, в том числе для длинных нот.
   const positions=[-.45,-.22,0,.22,.45],inputs=positions.map(()=>ctx.createGain())
   const panners=[]
-  let light,room,damp,reflection,space=spaces.tavern
+  let light,voiceLimit,room,damp,reflection,space=spaces.tavern
   function acoustic(next){
     space=next
     if(!light){
@@ -877,7 +877,9 @@ function bank(ctx,output,initialLight){
       damp.frequency.setTargetAtTime(space[1],ctx.currentTime,.12)
     }
   }
-  function setLight(enabled){
+  function setLight(eco,mobile){
+    voiceLimit=eco?12:mobile?16:22
+    const enabled=eco||mobile
     if(light===enabled)return
     light=enabled
     if(!light&&!room){
@@ -909,10 +911,26 @@ function bank(ctx,output,initialLight){
       damp.frequency.setValueAtTime(space[1],ctx.currentTime)
     }
   }
-  setLight(initialLight)
 
   // Занятость измеряем по времени AudioContext. onended может прийти уже после следующей ноты.
   const until=new Float64Array(22),priority=new Uint8Array(until.length)
+  // В длинном окне один голос может быть назначен несколько раз. Снимаем назначения
+  // с конца, чтобы сохранить время затухания и приоритет уже звучащей ноты.
+  function cancelFuture(part,time){
+    while(part.future?.at(-1)?.time>time){
+      const {source,slot,before,front}=part.future.pop()
+      source.stop(time)
+      until[slot]=before
+      priority[slot]=front
+    }
+  }
+  // При возврате из меню фанфарам нужны два голоса, акценту второй фазы — десять.
+  // Учитываем затухание предыдущей темы, сохраняя интервалы внутри новой.
+  function bossStart(start,second){
+    priority.fill(0)
+    const needed=second?10:2
+    return Math.max(start,until.slice().sort()[until.length-voiceLimit+needed-1])
+  }
   function play(part,note,time,tick){
     const {voice,note:midi,pan,level,length}=note
     const {boss,elite,second,beats}=part.score
@@ -920,7 +938,7 @@ function bank(ctx,output,initialLight){
     const front=action&&(note.lead||voice==='kick'||voice==='snare'||voice==='timpani'||voice==='crash'||
       voice==='hat'||voice==='brass'||voice==='drive'||voice==='pipe')
     // Занятые ударными и солистом голоса уже входят в резерв. Фон может взять остальные.
-    let slot=-1,free=light?12:action?until.length:20,playing=0,carry=0
+    let slot=-1,free=action?voiceLimit:Math.min(20,voiceLimit),playing=0,carry=0
     // Вторая фаза может войти на любой сильной доле. Через эту границу в
     // экономном режиме пропускаем не более двух длинных голосов сопровождения.
     let boundary=Infinity
@@ -974,6 +992,7 @@ function bank(ctx,output,initialLight){
         env.disconnect()
         source.onended=null
       }
+      part.future?.push({time,source,slot,before:until[slot],front:priority[slot]})
       until[slot]=end+.008
       priority[slot]=front?1:0
       source.start(time);source.stop(until[slot])
@@ -1100,16 +1119,17 @@ function bank(ctx,output,initialLight){
       case 'brush':air(3500,level,.19);break
     }
   }
-  return {inputs,bass,play,setLight,acoustic,release}
+  return {inputs,bass,play,setLight,acoustic,release,cancelFuture,bossStart}
 }
 
 // Небольшой запас запланированных нот защищает ритм от задержек отрисовки.
 // В фоне не копим старые ноты. При возвращении продолжаем со следующей доли.
-export function createMusic(ctx,output,light=false){
+export function createMusic(ctx,output,eco=false,mobile=false){
   // Общая шина для баса, мелодии и отражения. Ползунок громкости остаётся независимым.
   const dip=ctx.createGain()
   dip.connect(output)
-  const synth=bank(ctx,dip,light)
+  const synth=bank(ctx,dip)
+  synth.setLight(eco,mobile)
   const offline=typeof ctx.startRendering==='function'
   const page=globalThis.document
   let current=null,timer=null
@@ -1132,7 +1152,7 @@ export function createMusic(ctx,output,light=false){
     timer=null
   }
   function phrase(part,score,bar,start){
-    part.transition=score.second&&!!part.score
+    part.transition=score.second&&(mobile||!!part.score)
     part.score=score
     part.start=start
     part.bar=bar
@@ -1145,7 +1165,9 @@ export function createMusic(ctx,output,light=false){
     clear()
     if(!current||(!offline&&(page?.hidden||ctx.state!=='running')))return
     const t=ctx.currentTime,part=current
-    const limit=offline?ctx.length/ctx.sampleRate:t+.42
+    const limit=offline?ctx.length/ctx.sampleRate:t+(mobile ? .92:.42)
+    if(part.future)part.future=part.future.filter(n=>n.time>t)
+    else if(mobile&&!offline)part.future=[]
     const next=()=>part.start+part.events[part.index].step*part.tick
     if(next()<t-.035){
       const offset=t+.016-next()
@@ -1166,12 +1188,21 @@ export function createMusic(ctx,output,light=false){
         part.index=0
       }
     }
-    part.until=limit
-    if(!offline)timer=setTimeout(pump,180)
+    // При переходе на широкий экран прежние ноты уже назначены за новым окном.
+    part.until=Math.max(part.until,limit)
+    if(!offline)timer=setTimeout(pump,mobile?400:180)
+  }
+  function setLight(enabled,compact=mobile){
+    synth.setLight(enabled,compact)
+    if(mobile!==compact){
+      mobile=compact
+      pump()
+    }
   }
   function fadeOut(seconds){
     if(!current)return
     const t=ctx.currentTime,outputs=[...current.out,current.low]
+    synth.cancelFuture(current,t)
     for(const out of outputs){
       out.gain.cancelScheduledValues(t)
       out.gain.setTargetAtTime(0,t,seconds/5)
@@ -1191,7 +1222,7 @@ export function createMusic(ctx,output,light=false){
   function set(scene){
     const score=scoreFor(scene)
     if((current?.pending?.score||current?.score)?.key===score.key)return
-    const start=ctx.currentTime+.018
+    let start=ctx.currentTime+.018
     const prev=current?.score
     // За границей уже назначенных нот меняем только партитуру. Хвосты остаются на тех же шинах.
     if(!offline&&score.boss&&prev?.theme===score.theme&&prev.motif===score.motif&&
@@ -1206,6 +1237,7 @@ export function createMusic(ctx,output,light=false){
     }
     if(current)fadeOut(1.37)
     else watch(true)
+    if(mobile&&score.boss&&prev)start=synth.bossStart(start,score.second)
     synth.acoustic(score.space)
     function channel(dest){
       const out=ctx.createGain()
@@ -1223,5 +1255,5 @@ export function createMusic(ctx,output,light=false){
     fadeOut(.35)
     watch(false)
   }
-  return {set,stop,duck,setLight:synth.setLight}
+  return {set,stop,duck,setLight}
 }

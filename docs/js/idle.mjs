@@ -20,6 +20,7 @@ function resize(){
   w=h=0
   return
  }
+ if(canvas.hidden)return
  if(!glows.size)prepareGlows()
  const b=canvas.getBoundingClientRect()
  w=Math.round(b.width);h=Math.round(b.height)
@@ -156,7 +157,7 @@ function tick(now){
  if(paused())return
  draw(now*.001)
  // Выравниваем частоту и на 60 Гц, и на 120 Гц. Между кадрами WebView не будим.
- const interval=1000/(compact.matches?16:22)
+ const interval=1000/(compact.matches?12:22)
  if(now-nextTick>=interval)nextTick=now
  nextTick+=interval
  timer=setTimeout(()=>{timer=0;frame=requestAnimationFrame(tick)},Math.max(0,nextTick-performance.now()-5))
@@ -165,8 +166,9 @@ function wake(){
  if(paused())return
  document.documentElement.removeAttribute('data-idle-paused')
  clearTimeout(nap)
- nap=setTimeout(sleep,compact.matches?12000:15000)
- if(!frame&&!timer){
+ nap=setTimeout(sleep,compact.matches?6000:15000)
+ // Сон управляет и анимациями интерфейса. Для них не нужен кадр скрытого холста.
+ if(!canvas.hidden&&!frame&&!timer){
   nextTick=performance.now()
   frame=requestAnimationFrame(tick)
  }
@@ -205,7 +207,9 @@ export function ambient(page,s){
  }
  const act=['home','shop','rest','result','accessory'].includes(page)?0:s?.act||0
  const next=climates[s?.biomes?.[act-1]]||act
- if(scene!==next){
+ const hidden=page!=='home'&&page!=='battle'
+ if(scene!==next||canvas.hidden!==hidden){
+  canvas.hidden=hidden
   scene=next
   document.getElementById('stage').dataset.climate=String(scene)
   document.getElementById('walls').dataset.climate=String(scene)

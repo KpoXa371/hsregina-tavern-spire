@@ -14,12 +14,20 @@ for(const key of Object.keys(defaults)){
 let muted=read('muted','0')==='1', ctx, bus, musicGain, musicBus, wind
 let scene={place:'home',act:1},sleepTimer=0,foreground=true,paused=false
 let voices=0,voiceLimit=16,lastMascot=-Infinity,bossImpact=-Infinity
-const light=()=>saving()
-function budget(){musicBus?.setLight(light())}
+function budget(){musicBus?.setLight(saving(),compact.matches)}
 document.addEventListener('spire-power',budget)
+compact.addEventListener?.('change',budget)
+function sleepIfSilent(){
+ if(!voices&&(muted||!levels.music)&&ctx.state!=='suspended')ctx.suspend?.().catch(()=>{})
+}
 function deferSleep(){
  clearTimeout(sleepTimer)
  if(!ctx||(!muted&&levels.music))return
+ // В том же обработчике касания ещё может начаться звуковой эффект.
+ if(compact.matches){
+  if(!voices)queueMicrotask(sleepIfSilent)
+  return
+ }
  sleepTimer=setTimeout(()=>{
   if(muted||!levels.music)ctx.suspend?.().catch(()=>{})
  },2500)
@@ -103,7 +111,7 @@ export function wake(){
   wind=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
   const data=wind.getChannelData(0)
   for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
-  musicBus=createMusic(ctx,musicGain,light())
+  musicBus=createMusic(ctx,musicGain,saving(),compact.matches)
   applyMix()
  }
  // После тишины без музыки контекст возобновляет сам эффект.
@@ -118,7 +126,11 @@ function env(src,duration,volume,delay,output=src,attack=.008){
  v.gain.exponentialRampToValueAtTime(volume*Math.min(1,6/voices),at+attack)
  v.gain.exponentialRampToValueAtTime(.0001,at+duration)
  output.connect(v).connect(bus)
- src.onended=()=>{voices--;src.disconnect();if(output!==src)output.disconnect();v.disconnect();src.onended=null}
+ src.onended=()=>{
+  voices--;src.disconnect();if(output!==src)output.disconnect();v.disconnect();src.onended=null
+  // На телефоне не держим аудиопоток открытым после последнего эффекта.
+  if(!voices&&compact.matches)sleepIfSilent()
+ }
  // Одновременные разряды читают разные участки секундного буфера шума.
  if(src.buffer)src.start(at,(voices-1)/voiceLimit*(1-duration))
  else src.start(at)

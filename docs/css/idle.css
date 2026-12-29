@@ -1,4 +1,4 @@
-/* Небольшие движения вложенных SVG независимы от рывков контейнера в бою. */
+/* Небольшие движения спрайтов независимы от рывков контейнера в бою. */
 #atmosphere{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
 /* Смена палитры при переходе в акт обходится без фильтра поверх всего SVG. */
 [data-climate="1"]{--sky:#62446a;--sunset:#fa9651;--arch:#814736;--lamp:#ff9e50}
@@ -29,7 +29,7 @@
     radial-gradient(ellipse 54% 46% at 50% 46%,#ffb464,#a95d76 30%,#443666 59%,#e3966c 60%,#3f202d 61%,#4c1f3a 75%,#9f4d43 76%,#2c1429 77% 86%,#7d3b39 87%,#140d20 88%)
  }
 }
-.creature,.creature>svg,.fullhero>svg,.sceneicon>svg{position:relative}
+.creature,.creature>:is(svg,img.sprite-baked),.fullhero>:is(svg,img.sprite-baked),.sceneicon>svg{position:relative}
 #fighter:before,.creature:before,.fullhero:before{
  content:"";pointer-events:none;position:absolute;inset:4% -4%;border-radius:50%;
  background:radial-gradient(ellipse closest-side,var(--halo,#c388ff66),transparent);
@@ -38,18 +38,18 @@
 .idle-windup .creature:before{--halo:#ff534cbd}
 .idle-hurt .creature:before,#fighter.idle-hurt:before{--halo:#fe2846bb}
 @media (prefers-reduced-motion:no-preference){
- .creature>svg,#fighter>svg:first-child,.fullhero>svg{
+ .creature>:is(svg,img.sprite-baked),#fighter>:is(svg,img.sprite-baked):first-child,.fullhero>:is(svg,img.sprite-baked){
   will-change:transform;transform-origin:50% 88%;animation:idle-breath 3.25s ease-in-out var(--sway-offset,0s) infinite
  }
- .idle-air .creature>svg{animation-name:idle-hover;animation-duration:2.7s}
- .idle-windup .creature>svg{animation-name:idle-windup;animation-duration:1.55s}
- .idle-hurt .creature>svg,#fighter.idle-hurt>svg:first-child{animation-name:idle-weak;animation-duration:1.55s}
+ .idle-air .creature>:is(svg,img.sprite-baked){animation-name:idle-hover;animation-duration:2.7s}
+ .idle-windup .creature>:is(svg,img.sprite-baked){animation-name:idle-windup;animation-duration:1.55s}
+ .idle-hurt .creature>:is(svg,img.sprite-baked),#fighter.idle-hurt>:is(svg,img.sprite-baked):first-child{animation-name:idle-weak;animation-duration:1.55s}
  .idle-windup .intent.danger{animation:idle-threat 1.55s ease-in-out infinite}
- .idle-hurt.idle-windup .creature>svg{animation-name:idle-tense}
- .bfx-running .creature>svg,.bfx-running #fighter>svg:first-child{animation-play-state:paused}
+ .idle-hurt.idle-windup .creature>:is(svg,img.sprite-baked){animation-name:idle-tense}
+ .bfx-running .creature>:is(svg,img.sprite-baked),.bfx-running #fighter>:is(svg,img.sprite-baked):first-child{animation-play-state:paused}
  #fighter:before,.creature:before,.fullhero:before{animation:idle-halo 2.45s ease-in-out var(--sway-offset,0s) infinite}
  .idle-windup .creature:before,#fighter.idle-hurt:before{animation-duration:1.25s}
- .portrait.active>svg{will-change:transform;animation:idle-breath 3.7s ease-in-out infinite;transform-origin:50% 83%}
+ .portrait.active>:is(svg,img.sprite-baked){will-change:transform;animation:idle-breath 3.7s ease-in-out infinite;transform-origin:50% 83%}
  #room [fill="url(#fire)"],#walls [fill="url(#wide-fire)"]{animation:idle-lamp 1.67s ease-in-out infinite}
 }
 @keyframes idle-breath{
@@ -80,7 +80,7 @@
 html[data-power-saving] #atmosphere{display:none}
 html[data-power-saving] :is(
  #room [fill="url(#fire)"],#walls [fill="url(#wide-fire)"],
- .creature>svg,#fighter>svg:first-child,#fighter .drone,.spirit-slot>svg,.fullhero>svg,.portrait.active>svg,
+ .creature>:is(svg,img.sprite-baked),#fighter>:is(svg,img.sprite-baked):first-child,#fighter .drone,.spirit-slot>svg,.fullhero>:is(svg,img.sprite-baked),.portrait.active>:is(svg,img.sprite-baked),
  .idle-windup .intent.danger,.sceneicon>svg,.sceneicon>svg>g>g,.node.rest>svg>g>g,
  .tavern-sprite,.tavern-emotion,.tavern-sparks,.counter-flame,.comic-portrait>svg,
  .comic-mark,.comic-gifts,.comic-prop,.storyactor svg,.gifts>svg,.preview-strip,
@@ -92,7 +92,7 @@ html[data-power-saving] .node.rest:after{animation:none!important;will-change:au
 /* Не останавливаем короткие анимации действий, открытия окон и подтверждения. */
 html[data-idle-paused] :is(
  #room [fill="url(#fire)"],#walls [fill="url(#wide-fire)"],
- .creature>svg,#fighter>svg:first-child,#fighter .drone,.spirit-slot>svg,.fullhero>svg,.portrait.active>svg,
+ .creature>:is(svg,img.sprite-baked),#fighter>:is(svg,img.sprite-baked):first-child,#fighter .drone,.spirit-slot>svg,.fullhero>:is(svg,img.sprite-baked),.portrait.active>:is(svg,img.sprite-baked),
  .idle-windup .intent.danger,.sceneicon>svg,.sceneicon>svg>g>g,.node.rest>svg>g>g,
  .tavern-sprite,.tavern-emotion,.tavern-sparks,.counter-flame,.comic-portrait>svg,
  .comic-mark,.comic-gifts,.comic-prop,.storyactor svg,.gifts>svg,.preview-strip,
@@ -102,6 +102,15 @@ html[data-idle-paused] :is(#fighter,.creature,.fullhero,.sceneicon,.node.live,.f
 html[data-idle-paused] .node.rest:after{animation-play-state:paused!important;will-change:auto!important}
 @media (max-width:520px),(pointer:coarse){
  :is(.creature,.crest,.cardback.design .ico){filter:none!important}
- :is(.creature>svg,#fighter>svg,.fullhero>svg,.portrait.active>svg,.portrait-hero>svg,.portrait-boss>svg,.tavern-sprite,.spirit-slot>svg){will-change:auto!important}
+ :is(.creature>:is(svg,img.sprite-baked),#fighter>:is(svg,img.sprite-baked),.fullhero>:is(svg,img.sprite-baked),.portrait.active>:is(svg,img.sprite-baked),.portrait-hero>svg,.portrait-boss>svg,.tavern-sprite,.spirit-slot>svg){will-change:auto!important}
  .node.rest:after{display:none;animation:none!important}
+ .node.rest>svg>g>g,#fighter:before,.creature:before,.fullhero:before,
+ [data-page=battle] .winter-lights{animation:none!important}
+ .handcard .card{box-shadow:inset 0 0 0 1px #100920,0 2px 5px #0e061cd9}
+ .handcard:not(.tired) .card:is(.rare,.epic,.legendary,.golden){box-shadow:inset 0 0 0 1px #100920,0 1px 6px var(--aura)}
+ .handcard:not(.tired) .card.golden{--aura:#ffae2380}
+ .handcard .card-foil{box-shadow:inset 0 0 4px #ffae2380}
+ .handcard.chosen{box-shadow:0 0 6px #ffdc67}
+ .handcard.aim-source{box-shadow:0 0 6px #e6acff}
+ .hand .handcard.combo-ready:not(.tired,.chosen,.aim-source){box-shadow:0 0 0 2px #ffc342,0 0 6px #ffae21b0}
 }

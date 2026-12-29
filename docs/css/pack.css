@@ -6,7 +6,7 @@
 .tabs:has(>button:nth-child(7)) button{flex:1 0 22%;white-space:nowrap;font-size:clamp(10.5px,3cqw,12px);min-height:36px}
 .level-heroes div{min-width:0}
 .level-heroes b{font-size:clamp(10px,2.9cqw,12px)}
-.with-pack #fighter>svg{height:103%}
+.with-pack #fighter>:is(svg,img.sprite-baked){height:103%}
 .with-pack .actionbar>div{max-height:clamp(50px,8.5dvh,92px);overflow-y:auto;scrollbar-width:thin}
 .spirit-row{
  display:grid;grid-template-columns:1.28fr repeat(4,1fr);align-items:center;

@@ -35,15 +35,16 @@ module.exports=async function checkPower(open,snap){
  }
  async function idle(){
   await p.keyboard.press('Shift')
-  await p.clock.fastForward(5000)
+  await p.clock.fastForward(4000)
   assert((await count()).length>0,'Пока игрок читает карты, дыхание продолжается')
   const active=await screen()
   await p.clock.runFor(1000)
   const after=await screen(),fps=after.frames-active.frames
-  assert(fps>0&&fps<=18,'Частота атмосферы · '+fps)
+  assert(fps>0&&fps<=12,'Частота атмосферы · '+fps)
   assert(after.sprites>active.sprites)
   assert.equal(after.gradients,active.gradients)
-  await p.clock.fastForward(6100)
+  await p.clock.fastForward(1000)
+  assert(await p.locator('html[data-idle-paused]').count())
   await paused()
   console.log('Mobile atmosphere FPS',fps,'gradients per second',after.gradients-active.gradients)
  }
@@ -120,8 +121,8 @@ module.exports=async function checkPower(open,snap){
   assert.equal((await state()).profile.powerSaving,false)
   const home=await checkRoom(1.5)
   assert.equal(home[3],255)
-  assert.deepEqual(await size(),[293,633])
-  assert.equal(await p.locator('#atmosphere').evaluate(c=>c.getContext('2d').getTransform().a),.75)
+  assert.deepEqual(await size(),[215,464])
+  assert(await p.locator('#atmosphere').evaluate(c=>Math.abs(c.getContext('2d').getTransform().a-.55)<1e-6))
   assert.deepEqual(await p.evaluate(()=>{
    const faults=[]
    function inspect(rules){
@@ -135,6 +136,7 @@ module.exports=async function checkPower(open,snap){
   }),[])
   assert.equal(await p.locator('#room svg,#walls svg').count(),0)
   assert((await count()).includes('idle-breath'))
+  assert(!(await count()).includes('idle-halo'))
   await lightEffects()
   await tap('next')
   assert.equal((await screen()).bakes,1)
@@ -147,7 +149,7 @@ module.exports=async function checkPower(open,snap){
     const {ambient}=await import('./js/idle.mjs')
     if(id)document.documentElement.dataset.biome=id
     else delete document.documentElement.dataset.biome
-    ambient(id?'map':'home',{act:id==='vault'?4:1,biomes:[id]})
+    ambient(id?'battle':'home',{act:id==='vault'?4:1,biomes:[id]})
    },id)
    await p.waitForFunction(n=>window.activity.bakes>n,prev.bakes)
    const pixels=await checkRoom(1.5)
@@ -160,12 +162,17 @@ module.exports=async function checkPower(open,snap){
   assert.equal(sky.size,biomeKeys.length+2)
   await p.emulateMedia({reducedMotion:'reduce'})
   await p.locator('html[data-idle-paused]').waitFor()
-  assert.deepEqual(await size(),[293,633])
+  assert.deepEqual(await size(),[215,464])
   const still=await screen()
   await p.evaluate(async()=>{
    const {ambient}=await import('./js/idle.mjs')
    ambient('map',{act:1})
-   ambient('map',{act:1})
+  })
+  assert.equal((await screen()).frames,still.frames,'Скрытая атмосфера не рисует даже статичный кадр')
+  await p.evaluate(async()=>{
+   const {ambient}=await import('./js/idle.mjs')
+   ambient('battle',{act:1})
+   ambient('battle',{act:1})
   })
   assert.equal((await screen()).frames,still.frames+1,'Для новой сцены достаточно одного статичного кадра')
   await paused()
@@ -212,6 +219,10 @@ module.exports=async function checkPower(open,snap){
   assert(await p.locator('html[data-power-saving]').count())
   assert.equal(await p.locator('.hand .legendary .card-foil').count(),1)
   await p.locator('.dealt-back').first().waitFor({state:'detached'})
+  await p.waitForFunction(()=>!document.querySelector('.battle svg[data-sprite]'))
+  const pictures=await p.locator('.hand .illustration img.sprite-baked').evaluateAll(imgs=>imgs.map(img=>img.src))
+  assert.equal(pictures.length,run.battle.hand.length)
+  assert.equal(pictures[0],pictures[2],'Две копии одной карты используют одну иллюстрацию')
   await checkRoom(1)
   assert.deepEqual(await size(),[0,0])
   assert.deepEqual(await count(),[])
@@ -222,9 +233,11 @@ module.exports=async function checkPower(open,snap){
   assert.equal((await state()).profile.powerSaving,false)
   assert.deepEqual((await screen()).widths,[390])
   assert((await count()).includes('spirit-float'))
+  assert(!(await count()).some(name=>['idle-halo','winter-glow'].includes(name)))
+  await p.waitForFunction(()=>document.querySelector('#fighter>img.sprite-baked')?.naturalHeight===450)
   await checkRoom(1.5)
-  assert.deepEqual(await size(),[293,633])
-  assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('.creature,.trinket svg,.stone,.crest')]
+  assert.deepEqual(await size(),[215,464])
+  assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('.creature,.trinket :is(svg,img.sprite-baked),.stone,.crest')]
    .filter(el=>getComputedStyle(el).filter!=='none').map(el=>el.tagName)),[])
   await lightEffects()
   const {bakes}=await screen()
@@ -232,7 +245,7 @@ module.exports=async function checkPower(open,snap){
   await p.waitForFunction(()=>window.activity.widths.length===2&&!document.querySelector('#game').inert)
   const stats=await screen()
   assert.equal(stats.blur,0)
-  assert.deepEqual(stats.widths,[390,683])
+  assert.deepEqual(stats.widths,[390,488])
   assert.equal(stats.layers,1,'Бой повторно использует холст')
   assert.equal(stats.bakes,bakes,'Розыгрыш карты сохраняет фон')
   assert(stats.frames>0)
@@ -244,16 +257,36 @@ module.exports=async function checkPower(open,snap){
   await paused()
   await lightEffects()
   await p.setViewportSize({width:980,height:844})
-  await p.waitForFunction(()=>document.querySelector('#atmosphere').width===330)
+  await p.waitForFunction(()=>document.querySelector('#atmosphere').width===242)
   const stage=await p.locator('#stage').boundingBox()
-  assert.deepEqual(await size(),[330,Math.round(stage.height*.75)],'Сенсорный планшет использует мобильное разрешение')
+  assert.deepEqual(await size(),[242,Math.round(stage.height*.55)],'Сенсорный планшет использует мобильное разрешение')
   await paused()
   assert.equal(await p.locator('#walls>svg').count(),0)
+  const map=await state()
+  map.run=createRun({hero:'pack',seed:'battery-test'})
+  await p.evaluate(a=>{localStorage['spire.game.v2.guest']=JSON.stringify(a)},map)
+  await p.reload()
+  await p.locator('.atlas .map-scenery').waitFor()
+  assert.equal(await p.locator('#room').evaluate(el=>getComputedStyle(el).visibility),'hidden')
+  assert(!(await count()).includes('way-fire'))
+  assert.equal((await screen()).frames,0)
+  for(const page of ['map','shop','event','rest','reward','result','scene','accessory','login']){
+   await p.evaluate(async page=>{
+    const {ambient}=await import('./js/idle.mjs')
+    ambient(page,{act:1})
+   },page)
+   await p.keyboard.press('Shift')
+   await p.clock.runFor(250)
+   assert(await p.locator('#atmosphere').isHidden())
+   assert.equal((await screen()).frames,0,page)
+   assert.equal(await p.locator('html[data-idle-paused]').count(),0,'Анимации интерфейса остаются активны')
+  }
  }finally{await p.close()}
  // На десктопе сохраняем атмосферу, но не рисуем за открытым окном или в фоне.
  const wide=await open(980,844,false)
  try{
   await wide.waitForSelector('#walls>svg')
+  await wide.locator('.fullhero>svg').waitFor()
   const frames=()=>wide.evaluate(()=>window.frameCount)
   await wide.evaluate(()=>{
    const c=document.querySelector('#atmosphere').getContext('2d'),clear=c.clearRect
@@ -270,8 +303,9 @@ module.exports=async function checkPower(open,snap){
   await wide.waitForFunction(n=>window.frameCount>n,before)
   await wide.setViewportSize({width:520,height:844})
   await wide.waitForSelector('#room>canvas.scenery-baked')
+  await wide.locator('.fullhero>img.sprite-baked').waitFor()
   assert.equal(await wide.locator('#room svg,#walls svg').count(),0)
-  await wide.waitForFunction(()=>document.querySelector('#atmosphere').width===330)
+  await wide.waitForFunction(()=>document.querySelector('#atmosphere').width===242)
   console.log('Mobile sleep, no animated filters, pooled combat canvas, DPR, desktop pause and card deal passed')
  }finally{await wide.close()}
 }

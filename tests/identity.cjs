@@ -78,7 +78,7 @@ module.exports=async function checkIdentity(open,snap){
     const btn=one('select:'+i)
     assert.equal(await btn.getAttribute('aria-label'),name)
     assert.equal(await btn.locator('.card-title').textContent(),name)
-    assert.equal(await btn.locator('.illustration svg').count(),1)
+    assert.equal(await btn.locator('.illustration > :is(svg,img.sprite-baked)').count(),1)
     assert(await btn.locator('.card').evaluate(c=>c.scrollHeight<=c.clientHeight+1))
    }
    await checkUI('.rowplay button,.bottle,.creature,.intent,.turnhead button')

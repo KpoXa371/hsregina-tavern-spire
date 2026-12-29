@@ -296,8 +296,8 @@ button.ranking{text-align:left;gap:8px;font-size:14px;padding:8px 4px;min-height
 .tabs.schools button{flex:1 0 auto;min-width:16%;font-size:12px;padding:7px 5px}
 .dragon-gauge{padding:12px;color:#ffe9b2}
 
-.portrait[data-a$=":dragon"] svg{top:-13%;width:180%;height:220%;left:-40%}
-.portrait[data-a$=":murloc"] svg{top:-23%;width:205%;height:255%;left:-46%}
+.portrait[data-a$=":dragon"] :is(svg,img.sprite-baked){top:-13%;width:180%;height:220%;left:-40%}
+.portrait[data-a$=":murloc"] :is(svg,img.sprite-baked){top:-23%;width:205%;height:255%;left:-46%}
 
 /* Облик и оба счётчика остаются на одной строке рядом с портретом. */
 .self .status.drake-meter{font:750 12px/1.2 Inter,sans-serif;gap:3px;padding-inline:5px;font-variant-numeric:tabular-nums}

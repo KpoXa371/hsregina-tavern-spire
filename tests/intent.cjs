@@ -125,7 +125,21 @@ module.exports=async function checkIntents(open,snap){
    e.block=36
   }
   await load(s)
-  assert.equal(await p.locator('#foe0 .creature svg').evaluate(svg=>svg.outerHTML.replaceAll(/av[0-9]+-/g,'art-')),portrait)
+  // Сравниваем пиксели спрайта с портретом той же Грани при входе.
+  const same=await p.locator('#foe0 .creature img.sprite-baked').evaluate(async(img,portrait)=>{
+   await img.decode()
+   const w=img.naturalWidth,h=img.naturalHeight,expected=new Image()
+   expected.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(portrait.replace('<svg ',`<svg width="${w}" height="${h}" `))
+   await expected.decode()
+   const pixels=source=>{
+    const canvas=document.createElement('canvas')
+    canvas.width=w;canvas.height=h
+    canvas.getContext('2d').drawImage(source,0,0)
+    return canvas.toDataURL()
+   }
+   return pixels(img)===pixels(expected)
+  },portrait)
+  assert(same,name)
   for(const [width,height] of [[340,640],[390,844]]){
    await p.setViewportSize({width,height})
    await layout(s)
