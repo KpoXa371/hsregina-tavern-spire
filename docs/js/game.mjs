@@ -1,7 +1,7 @@
 import {BIOMES,biomeFor,biomeId,biomeKeys} from './biomes.mjs'
 import {PATCH_NOTES,markPatchSeen,shouldShowPatchNote} from './changelog.mjs'
 import {createUpdateCheck,updateReloadUrl} from './updates.mjs'
-import {observeActivity} from './display-budget.mjs'
+import {compact,observeActivity} from './display-budget.mjs'
 import {heroGuides,heroBuildTips as plans} from './hero-guide.mjs'
 import {poisonTick} from './fifth.mjs'
 import {heroBuilds} from './synergy.mjs'
@@ -38,6 +38,8 @@ import {deal,clearCards,finishEffects,flashFoil,showBiome,showRewards,showScore}
 import {ambient,setPowerSaving} from './idle.mjs'
 import {beforeTravel,afterTravel,workbench,rushForge} from './travel.mjs'
 import {mountScenery} from './scenery.mjs'
+import {mountMapArt} from './map-art.mjs'
+import {mountGarlands} from './winter.mjs'
 import {shareResult} from './share.mjs'
 import {preloadSprites,waitForSprites} from './sprites.mjs'
 
@@ -620,9 +622,12 @@ function atlas(){
  if(s.map[0].y===16)return secondBoss()
  const boss=bossFor(s),facet=boss==='archon'?facetFor(s):null
  const next=available(s),track=s.map.filter(n=>s.path.includes(n.id)),cur=track.at(-1)
+ const bed=[]
  const paths=s.map.map(n=>n.next.map(id=>{
   const m=s.map.find(v=>v.id===id),x=mapX(n),y=mapY(n),tx=mapX(m),ty=mapY(m)
-  return `<path data-path-to="${id}" data-path-from="${n.id}" class="${track.includes(n)&&track.includes(m)?'taken':n===cur?'lit':''}" d="M${x} ${y} C${x} ${y-45} ${tx} ${ty+45} ${tx} ${ty}"/>`
+  const d=`M${x} ${y} C${x} ${y-45} ${tx} ${ty+45} ${tx} ${ty}`
+  bed.push(d)
+  return `<path data-path-to="${id}" data-path-from="${n.id}" class="${track.includes(n)&&track.includes(m)?'taken':n===cur?'lit':''}" d="${d}"/>`
  }).join('')).join('')
  const nodes=s.map.map(n=>{
   const current=n===cur,live=next.includes(n),done=track.includes(n)
@@ -633,8 +638,8 @@ function atlas(){
  <div><small>${s.mode==='endless'?'∞ Бесконечный Шпиль · Акт '+s.act:(s.mode==='daily'?'Забег дня · ':'')+'Акт '+s.act+' из 3'+(s.ascension?' · Возвышение '+rank[s.ascension]:'')}</small><h2>${biomeFor(s).name}</h2></div>
  ${ib('guide','map','Легенда карты')}</div>
  ${btn('bossPanel',enemyArt(boss,facet)+I('crown')+(facet?facets[facet].name:ENEMIES[boss].name)+I('right'),'summit-btn')}
- <div class="scroll route"><div class="trail">
- <svg class="roads" viewBox="0 0 372 1360" preserveAspectRatio="none"><g>${paths}</g></svg>
+ <div class="scroll route"><div class="trail" data-biome="${biomeId(s)}">
+ <svg class="roads" viewBox="0 0 372 1360" preserveAspectRatio="none"><path class="road-bed" d="${bed.join('')}"/><g>${paths}</g></svg>
  ${Array.from({length:15},(_,i)=>`<span class="floor-no" style="top:${mapY({y:i+1})}px">${i+1}</span>`).join('')}
  ${nodes}
  </div></div>
@@ -1223,6 +1228,9 @@ function render(prepared){
  updateTheme(page,route)
  if(route?.act)document.documentElement.dataset.biome=biomeId(route)
  else delete document.documentElement.dataset.biome
+ // Кэш пейзажа не должен удерживать весь предыдущий экран вместе с узлами.
+ if(stage.dataset.page==='map')root.querySelector('.map-scenery')?.remove()
+ if(changed)mountGarlands(stage)
  stage.dataset.page=page
  root.innerHTML=prepared??pageMarkup(page)
  if(updatePages.has(page)){
@@ -1233,7 +1241,7 @@ function render(prepared){
  if(page==='battle'&&changed)deal(s)
  if(page==='battle'&&(selected>=0||pot>=0))showForecast(selected,pot)
  previous=page
- if(page==='map')focusPath(false)
+ if(page==='map'){mountMapArt();focusPath(false)}
  if(changed&&page==='reward')showRewards()
  if(changed&&page==='result'){
   if(!s.won)sound('defeat')
@@ -2134,6 +2142,7 @@ document.addEventListener('contextmenu',e=>{if(e.target.closest('.hand,[data-sto
 preloadSprites()
 telegram(back)
 observeActivity(value=>{
+ if(value&&!active)mountGarlands(stage)
  if(value&&!active&&previous)void checkUpdate()
  active=value
 })
@@ -2213,6 +2222,9 @@ window.addEventListener('spire-sync',()=>{
 async function init(){
  try{
   mountScenery()
+  window.addEventListener('resize',mountMapArt)
+  compact.addEventListener('change',mountMapArt)
+  document.addEventListener('spire-power',mountMapArt)
   if(!telegramRequired)await restore(toast,()=>{if(by('sync'))by('sync').textContent=dirty()},()=>!busy&&!drag&&selected<0&&pot<0&&!$('.coach,.guestbook,.png-preview'))
   if(telegramRequired)return telegramGate()
   await showAccount()
